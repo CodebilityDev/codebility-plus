@@ -10,16 +10,10 @@
     background-image: var(--cb-accent);
     background-clip: text;
     -webkit-background-clip: text;
-    color: var(--cb-text);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
     padding-bottom: 0.24em;
     margin-bottom: -0.24em;
-  }
-
-  @supports (background-clip: text) or (-webkit-background-clip: text) {
-    .cb-accent-text {
-      color: transparent;
-      -webkit-text-fill-color: transparent;
-    }
   }
 
   .cb-community-text {
