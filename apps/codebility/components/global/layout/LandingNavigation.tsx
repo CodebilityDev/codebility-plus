@@ -116,7 +116,11 @@ export function LandingNavigation() {
           >
             <Link href="/auth/sign-in">Sign in</Link>
           </Button>
-          <Button asChild size="sm" className="hidden lg:inline-flex">
+          <Button
+            asChild
+            size="sm"
+            className="hidden px-[var(--cb-space-16)] lg:inline-flex"
+          >
             <Link href="/bookacall">
               Book a Call
               <ArrowRight className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
