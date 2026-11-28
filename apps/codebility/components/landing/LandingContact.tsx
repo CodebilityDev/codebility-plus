@@ -24,19 +24,19 @@ export function LandingContact() {
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 flex justify-center"
-      >
-        <div className="h-[720px] w-[1120px] shrink-0 rounded-[var(--cb-radius-full)] bg-[radial-gradient(closest-side,var(--cb-focus-glow),transparent)] blur-2xl" />
-      </div>
+        className="pointer-events-none absolute left-0 top-0 h-[520px] w-[720px] bg-[radial-gradient(ellipse_at_top_left,rgb(151_71_255_/_0.45)_0%,rgb(151_71_255_/_0)_70%)] blur-2xl"
+      />
 
       <LandingContainer className="relative">
         <div className="mx-auto flex max-w-[720px] flex-col items-center text-center">
           <Eyebrow variant="outline">{"LET'S CONNECT"}</Eyebrow>
           <h2
             id="contact-heading"
-            className="mt-[var(--cb-space-24)] text-3xl font-bold leading-tight tracking-tight text-[color:var(--cb-text)] sm:text-4xl lg:text-[44px]"
+            className="mt-[var(--cb-space-24)] text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[44px]"
           >
-            Let&apos;s build something together
+            <span className="bg-gradient-to-r from-[#F4F4F4] via-[#E9D5FF] to-[#A5F3FC] bg-clip-text text-transparent">
+              Let&apos;s build something together
+            </span>
           </h2>
           <p className="mt-[var(--cb-space-16)] max-w-[560px] text-sm leading-6 text-[color:var(--cb-text-muted)]">
             Tell us about your project. Then pick a time for a free 30-minute
