@@ -37,11 +37,8 @@ export function LandingFaq() {
           eyebrowVariant="outline"
           eyebrow="FAQS"
           eyebrowClassName="px-[var(--cb-space-20)] tracking-[0.08em]"
-          title={
-            <span className="bg-gradient-to-r from-[#F4F4F4] via-[#E9D5FF] to-[#A5F3FC] bg-clip-text text-transparent">
-              Common questions we get
-            </span>
-          }
+          title=""
+          accent="Common questions we get"
           description="Everything clients and future CoDevs ask before getting started."
         />
 
