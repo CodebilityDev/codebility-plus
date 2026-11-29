@@ -32,12 +32,12 @@ function MemberChip({
       className={cn(
         "inline-flex h-[58px] max-w-full items-center gap-[var(--cb-space-12)] rounded-[var(--cb-radius-full)] border px-2.5 py-[var(--cb-space-8)] pr-[var(--cb-space-20)] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)]",
         highlighted
-          ? "border-[color:color-mix(in_srgb,var(--cb-primary)_60%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_18%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--cb-primary)_26%,transparent)]"
+          ? "border-[color:var(--cb-selected-border)] bg-[color:var(--cb-pill-bg)] hover:bg-[color:var(--cb-primary-subtle)]"
           : "border-[color:var(--cb-border)] bg-[color:var(--cb-surface)] hover:border-[color:color-mix(in_srgb,var(--cb-white)_20%,transparent)] hover:bg-[color:var(--cb-glass)]",
         className,
       )}
     >
-      <span aria-hidden>
+      <span aria-hidden className="flex shrink-0 items-center justify-center">
         <Avatar initials={initials} src={avatarSrc} alt={name} size={40} />
       </span>
       <span className="flex min-w-0 flex-col gap-[var(--cb-space-2)]">

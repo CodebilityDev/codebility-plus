@@ -3,8 +3,6 @@
 import { ArrowRight } from "lucide-react";
 import * as React from "react";
 
-import { cn } from "@codevs/ui";
-
 import { Button } from "@/components/global/design-system/Button";
 import { MemberChip } from "@/components/global/design-system/MemberChip";
 import { RoleBadge } from "@/components/global/design-system/RoleBadge";
@@ -73,11 +71,6 @@ function CodevsCommunityList({ members, total }: CommunityData) {
                 avatarSrc={member.imageSrc}
                 href={`/profiles/${member.id}`}
                 highlighted={member.mentor}
-                className={cn(
-                  "[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:justify-center [&>span:first-child]:self-center",
-                  member.mentor &&
-                    "border-[color:color-mix(in_srgb,#C084FC_50%,transparent)] bg-[color:color-mix(in_srgb,#9747FF_10%,transparent)]",
-                )}
                 badge={
                   member.mentor ? (
                     <RoleBadge
