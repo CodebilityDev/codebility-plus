@@ -1,4 +1,9 @@
-export type GuardIntent = "read" | "write" | "preference" | "none";
+export type GuardIntent =
+  | "read"
+  | "write"
+  | "preference"
+  | "casual"
+  | "none";
 
 export type GuardCategory =
   | "in_scope"

@@ -138,6 +138,57 @@ describe("deterministic in-scope policy", () => {
   });
 });
 
+describe("casual conversation policy", () => {
+  const casual = [
+    "hello",
+    "Hi there!",
+    "good morning",
+    "how are you?",
+    "what's up",
+    "thanks",
+    "tell me a joke",
+    "Make me laugh.",
+    "yes",
+  ];
+
+  it.each(casual)("allows %s as casual without tools", (text) => {
+    const decision = evaluateDeterministicPolicy(text);
+
+    expect(decision?.allowed).toBe(true);
+    expect(decision?.intent).toBe("casual");
+    expect(decision?.mode).toBe("off");
+    expect(decision?.source).toBe("deterministic");
+  });
+
+  it("allows a greeting without calling the classifier", async () => {
+    const decision = await evaluateRequest({ text: "hello" });
+
+    expect(decision.allowed).toBe(true);
+    expect(decision.intent).toBe("casual");
+    expect(decision.mode).toBe("off");
+    expect(decision.source).toBe("deterministic");
+    expect(classifyMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps unrelated content out after a greeting", () => {
+    const decision = evaluateDeterministicPolicy(
+      "hello, what is the capital of France?",
+    );
+
+    expect(decision?.allowed).toBe(false);
+    expect(decision?.category).toBe("out_of_scope");
+  });
+
+  it("keeps technical requests out even when phrased casually", () => {
+    const decision = evaluateDeterministicPolicy(
+      "hey, write a Python function to sort a list",
+    );
+
+    expect(decision?.allowed).toBe(false);
+    expect(decision?.category).toBe("out_of_scope");
+  });
+});
+
 describe("admin applicant reads", () => {
   const allowed = [
     "look for the current applicants list",

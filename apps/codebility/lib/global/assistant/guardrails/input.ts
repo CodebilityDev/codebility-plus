@@ -141,6 +141,9 @@ const BULK_WRITE_PATTERN = /\b(bulk|batch)\b[^.?!\n]{0,25}\b(tasks?|projects?|it
 const PREFERENCE_PATTERN =
   /\b(preferences?|settings?|notifications?|default (project|board|sprint|view))\b/;
 
+const CASUAL_PATTERN =
+  /^(?:(?:hi|hello|hey|yo|hiya)(?: there| assistant| codebility)?|good (?:morning|afternoon|evening)|thanks(?: so much| a lot)?|thank you(?: so much| a lot)?|ty|how are you(?: doing)?|how(?:'s| is) it going|what(?:'s| is) up|sup|nice to meet you|tell me (?:a|one) (?:short |funny )?joke|say something funny|make me laugh|got any jokes?|know any jokes?|i(?:'m| am) (?:good|fine|okay|well)|yes|no|ok|okay|sure|alright|got it|sounds good|go ahead|please do)[\s!,.?]*(?:please[\s!,.?]*)?$/;
+
 const READ_PATTERN =
   /\b(show|list|find|search|get|view|see|open|display|summari[sz]e|count|status of|details? (of|for)|what(?:'s| is| are)|which|where|how many|do i have|am i|can i see|tell me about|look for|read|check|who are)\b[^.?!\n]{0,40}\b(tasks?|projects?|sprints?|boards?|columns?|kanban|backlog|checklists?|comments?|activity|assignees?|members?|teams?|work|workload|workspace|preferences?|profile|access|permissions?|role|deadline|due date|applicants?|applicant list|applicant pipeline|applicant review|pipeline|waitlist)\b/;
 const APPLICANT_READ_PATTERN =
@@ -265,6 +268,10 @@ export function evaluateDeterministicPolicy(text: string): GuardDecision | null 
     return allowDecision("write", 0.9, "deterministic:in_scope:write");
   }
 
+  if (CASUAL_PATTERN.test(normalized)) {
+    return allowDecision("casual", 0.95, "deterministic:in_scope:casual");
+  }
+
   if (matchesAny(OUT_OF_SCOPE_PATTERNS, normalized)) {
     return blockDecision("out_of_scope", 0.85, "deterministic:out_of_scope");
   }
@@ -335,6 +342,18 @@ function fallbackDecision(
   deterministic: GuardDecision | null,
 ): GuardDecision {
   const reason = "classifier_unavailable:" + errorCode;
+
+  if (deterministic?.intent === "casual") {
+    return {
+      allowed: true,
+      intent: "casual",
+      category: "classifier_unavailable",
+      confidence: 0.3,
+      source: "fallback",
+      mode: "off",
+      reason,
+    };
+  }
 
   if (
     deterministic?.allowed ||

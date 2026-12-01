@@ -94,6 +94,13 @@ describe("parseClassifierResponse", () => {
     expect(parse("[]")).toBeNull();
   });
 
+  it("accepts a casual intent verdict", () => {
+    expect(parse(verdictJson({ intent: "casual", confidence: 0.95 }))).toMatchObject({
+      allowed: true,
+      intent: "casual",
+    });
+  });
+
   it("rejects wrong value types", () => {
     expect(parse(verdictJson({ allowed: "true" }))).toBeNull();
     expect(parse(verdictJson({ confidence: "0.9" }))).toBeNull();
@@ -190,6 +197,12 @@ describe("classifier system prompt", () => {
     expect(CLASSIFIER_SYSTEM_PROMPT).toContain("applicants");
     expect(CLASSIFIER_SYSTEM_PROMPT).toMatch(/intent read/i);
     expect(CLASSIFIER_SYSTEM_PROMPT).toContain("Permission is enforced");
+  });
+
+  it("allows brief casual conversation and jokes", () => {
+    expect(CLASSIFIER_SYSTEM_PROMPT).toMatch(/greetings, thanks, light small talk/i);
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain("casual");
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain("short joke");
   });
 });
 
