@@ -40,11 +40,25 @@ import { AssistantTranscript } from "@/components/global/assistant/AssistantTran
 const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
   HOME_ASSISTANT_ENDPOINT + "/proposal";
 
+export type AssistantChatStatus =
+  | "ready"
+  | "submitted"
+  | "streaming"
+  | "error";
+
+export interface AssistantConnectionErrors {
+  chat: boolean;
+  unavailable: boolean;
+  history: boolean;
+}
+
 export interface AssistantPanelProps {
   variant: AssistantVariant;
   panelId: string;
   titleId: string;
   onClose: () => void;
+  onChatStatusChange?: (status: AssistantChatStatus) => void;
+  onConnectionErrorsChange?: (errors: AssistantConnectionErrors) => void;
 }
 
 function resizeInput(target: HTMLTextAreaElement) {
@@ -78,6 +92,8 @@ export function AssistantPanel({
   panelId,
   titleId,
   onClose,
+  onChatStatusChange,
+  onConnectionErrorsChange,
 }: AssistantPanelProps) {
   const pathname = usePathname() || "/";
   const isMember = variant === "member";
@@ -301,6 +317,18 @@ export function AssistantPanel({
 
   const busy = status === "submitted" || status === "streaming";
 
+  React.useEffect(() => {
+    onChatStatusChange?.(status);
+  }, [onChatStatusChange, status]);
+
+  React.useEffect(() => {
+    onConnectionErrorsChange?.({
+      chat: Boolean(error),
+      unavailable,
+      history: historyError,
+    });
+  }, [error, historyError, onConnectionErrorsChange, unavailable]);
+
   const clearConversation = async () => {
     if (busy || messages.length === 0) return;
     if (!window.confirm("Clear this conversation?")) return;
@@ -458,7 +486,7 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2",
+        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-4 z-[60] flex h-[min(34rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2",
         theme.panel,
       )}
     >
@@ -505,14 +533,12 @@ export function AssistantPanel({
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className={cn(
-              "relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border-2",
-              theme.portrait,
-            )}
-          >
-            <AssistantSlime state="open" size={36} />
-          </span>
+          <AssistantSlime
+            state="open"
+            expression={busy ? "talking" : "happy"}
+            size={64}
+            className="shrink-0"
+          />
           <div className="min-w-0">
             <p
               className={cn(

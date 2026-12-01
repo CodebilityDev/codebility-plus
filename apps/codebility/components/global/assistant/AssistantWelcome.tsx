@@ -426,9 +426,7 @@ export function AssistantWelcome() {
         />
 
         <header className="relative z-10 flex items-center gap-3 border-b border-cyan-400/25 px-4 py-3">
-          <div className="shrink-0 border border-cyan-400/40 bg-black/60 p-1.5">
-            <AssistantSlime state="welcome" size={56} />
-          </div>
+          <AssistantSlime state="welcome" size={80} className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.35em] text-fuchsia-400">
               <span className="inline-block h-1.5 w-1.5 bg-fuchsia-400 motion-safe:animate-pulse" />
