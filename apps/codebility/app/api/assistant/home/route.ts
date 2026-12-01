@@ -598,6 +598,7 @@ export async function POST(request: Request): Promise<Response> {
     system: MEMBER_SYSTEM_PROMPT,
     messages: modelMessages,
     tools,
+    toolChoice: toolMode === "off" ? "none" : "auto",
     stopWhen: isStepCount(MAX_STEPS),
     toolApproval: MEMBER_TOOL_APPROVAL,
     experimental_toolApprovalSecret: approvalSecret,
