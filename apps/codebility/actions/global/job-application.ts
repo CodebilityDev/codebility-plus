@@ -1,6 +1,6 @@
 "use server";
 
-import type { applicationSchema } from "@/utils/global/job-application";
+import { applicationSchema } from "@/utils/global/job-application";
 import type { z } from "zod";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 
@@ -9,6 +9,12 @@ export async function submitJobApplication(
   data: z.infer<typeof applicationSchema>,
   resume: File | null,
 ) {
+  const parsed = applicationSchema.safeParse(data);
+
+  if (!parsed.success) {
+    return { error: "Please check your details and try again." };
+  }
+
   const supabase = await createClientServerComponent();
 
   let resumeUrl: string | null = null;

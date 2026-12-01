@@ -59,6 +59,13 @@ export interface ContributorCandidatePage {
   hasMore: boolean;
 }
 
+export interface ContributorRemovalImpact {
+  activeTaskCount: number;
+  activeTaskNames: string[];
+  doneTaskCount: number;
+  isTeamLeader: boolean;
+}
+
 export interface ProjectFormInput {
   name: string;
   description?: string;

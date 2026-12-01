@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 
+import { AssistantWidget } from "@/components/global/assistant/AssistantWidget";
 import { LandingFooter } from "@/components/global/layout/LandingFooter";
 import { LandingNavigation } from "@/components/global/layout/LandingNavigation";
 
@@ -16,6 +17,7 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
       </Suspense>
       <main className="relative">{children}</main>
       <LandingFooter />
+      <AssistantWidget variant="public" />
     </div>
   );
 }

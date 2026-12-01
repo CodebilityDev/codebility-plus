@@ -30,6 +30,7 @@ const config: Config = {
   content: [
     ...baseConfig.content,
     "./{app,actions,components,constants,hooks,lib,providers,store,utils}/**/*.{js,ts,jsx,tsx,mdx}",
+    "!./**/__tests__/**",
     "../../packages/ui/src/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {

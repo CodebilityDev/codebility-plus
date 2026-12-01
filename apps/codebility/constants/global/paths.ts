@@ -14,6 +14,7 @@ const PathsSchema = z.object({
     applicants: z.string().min(1),
     kanban: z.string().min(1),
     projects: z.string().min(1),
+    members: z.string().min(1),
   }),
 });
 
@@ -31,6 +32,7 @@ const pathsConfig = PathsSchema.parse({
     applicants: "/home/applicants",
     kanban: "/home/kanban",
     projects: "/home/projects",
+    members: "/home/members",
   },
 } satisfies z.infer<typeof PathsSchema>);
 

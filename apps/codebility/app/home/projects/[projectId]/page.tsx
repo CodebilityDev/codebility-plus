@@ -16,7 +16,11 @@ import ProjectDetailInfo from "@/components/home/projects/ProjectDetailInfo";
 import ProjectOverlays from "@/components/home/projects/ProjectOverlays";
 import ProjectDetailSkeleton from "@/components/home/projects/ProjectDetailSkeleton";
 import pathsConfig from "@/constants/global/paths";
-import { getAccessibleProjectIds, getAccess } from "@/lib/global/permissions";
+import {
+  getAccess,
+  getAccessibleProjectIds,
+  getProjectAccess,
+} from "@/lib/global/permissions";
 import { getCachedContributors, getCachedProject } from "@/lib/home/projects/projects-cached";
 
 interface ProjectDetailPageProps {
@@ -46,10 +50,12 @@ export default function ProjectDetailPage({
 
 async function ProjectDetailContent({ params }: ProjectDetailPageProps) {
   const { projectId } = await params;
-  const [accessibleProjectIds, { hasFullAccess, roleId }] = await Promise.all([
-    getAccessibleProjectIds(),
-    getAccess(),
-  ]);
+  const [accessibleProjectIds, { hasFullAccess, roleId }, projectAccess] =
+    await Promise.all([
+      getAccessibleProjectIds(),
+      getAccess(),
+      getProjectAccess(projectId),
+    ]);
 
   if (accessibleProjectIds && !accessibleProjectIds.includes(projectId)) {
     redirect(pathsConfig.app.home);
@@ -69,7 +75,7 @@ async function ProjectDetailContent({ params }: ProjectDetailPageProps) {
       <ProjectDetailContributors
         projectId={projectId}
         contributors={contributors}
-        canManage={hasFullAccess}
+        canManage={hasFullAccess || projectAccess.isTeamLeader}
       />
       <ProjectOverlays />
     </div>

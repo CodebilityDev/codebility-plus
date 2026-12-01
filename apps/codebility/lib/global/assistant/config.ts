@@ -1,0 +1,47 @@
+import "server-only";
+
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import type { AssistantModel } from "@/lib/global/assistant/contracts";
+
+export const ASSISTANT_MODEL_ID = "deepseek-v4.1-flash";
+export const OPENCODE_GO_BASE_URL =
+  "https://opencode.ai/inference/go/openai/v1";
+
+const OPENCODE_API_KEY = "OPENCODE_API_KEY";
+const ASSISTANT_APPROVAL_SECRET = "ASSISTANT_APPROVAL_SECRET";
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+
+  if (!value) {
+    throw new Error(`${name} is not configured`);
+  }
+
+  return value;
+}
+
+export function assertAssistantConfigured(): void {
+  requireEnv(OPENCODE_API_KEY);
+  requireEnv(ASSISTANT_APPROVAL_SECRET);
+}
+
+export function assertPublicAssistantConfigured(): void {
+  requireEnv(OPENCODE_API_KEY);
+}
+
+export function getAssistantApprovalSecret(): string {
+  return requireEnv(ASSISTANT_APPROVAL_SECRET);
+}
+
+export function getAssistantModel(sessionId: string): AssistantModel {
+  const provider = createOpenAICompatible({
+    name: "opencode-go",
+    baseURL: OPENCODE_GO_BASE_URL,
+    apiKey: requireEnv(OPENCODE_API_KEY),
+    headers: {
+      "x-opencode-session": sessionId,
+    },
+  });
+
+  return provider(ASSISTANT_MODEL_ID);
+}

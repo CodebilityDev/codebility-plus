@@ -13,6 +13,7 @@ import {
   PERMISSION_COLUMNS,
   PERMISSION_KEYS,
   ROUTE_PERMISSION_MAP,
+  isAdminOnlyRoute,
   isFullAccess,
   requiresFullAccess,
 } from "@/constants/global/permissions";
@@ -40,6 +41,7 @@ const DECLINED = "/auth/declined";
 const WAITING_APPROVAL = "/auth/waiting";
 const APPLICANT = "/applicant";
 const PROFILE_PREFIX = "/profiles/";
+const INACTIVE_PATH = "/auth/inactive";
 
 const PUBLIC_PATHS = new Set([
   "/",
@@ -97,6 +99,8 @@ type Access = "public" | "auth-entry" | "protected";
 interface Account {
   role_id: number | null;
   application_status: string | null;
+  availability_status: boolean | null;
+  internal_status: string | null;
   roles?: Record<string, boolean> | null;
 }
 
@@ -229,8 +233,8 @@ async function fetchAccount(
   withPermissions: boolean,
 ): Promise<Account | null> {
   const columns = withPermissions
-    ? `id, role_id, application_status, roles(${PERMISSION_COLUMNS})`
-    : "id, role_id, application_status";
+    ? `id, role_id, application_status, availability_status, internal_status, roles(${PERMISSION_COLUMNS})`
+    : "id, role_id, application_status, availability_status, internal_status";
 
   const authStartedAt = performance.now();
   const { data, error } = await client.supabase
@@ -350,6 +354,39 @@ export async function proxy(request: NextRequest) {
       return redirectTo(client, request, HOME);
     }
 
+    const isHomePath = pathname === HOME || pathname.startsWith(`${HOME}/`);
+
+    if (isHomePath) {
+      const freshAccount = await fetchAccount(client, userId, true);
+
+      if (!freshAccount) return toSignIn(client, request, pathname);
+
+      permissions = accountPermissions(freshAccount);
+      status = freshAccount.application_status;
+      roleId = freshAccount.role_id;
+
+      if (
+        freshAccount.availability_status === false ||
+        freshAccount.internal_status === "INACTIVE"
+      ) {
+        return redirectTo(client, request, INACTIVE_PATH);
+      }
+    }
+
+    if (pathname === INACTIVE_PATH) {
+      const account = await fetchAccount(client, userId, false);
+
+      if (
+        !account ||
+        (account.availability_status !== false &&
+          account.internal_status !== "INACTIVE")
+      ) {
+        return redirectTo(client, request, HOME);
+      }
+
+      return passThrough(client);
+    }
+
     if (STATUS_EXEMPT_PATHS.has(pathname)) return passThrough(client);
 
     const metadata = claims.user_metadata as
@@ -372,7 +409,9 @@ export async function proxy(request: NextRequest) {
         ? hasFullAccess
         : Boolean(permissions[permission]);
       if (!allowed) {
-        return redirectTo(client, request, denialTarget(pathname));
+        return isAdminOnlyRoute(pathname)
+          ? notFound(request)
+          : redirectTo(client, request, denialTarget(pathname));
       }
     }
 

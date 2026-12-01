@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "cross-env FORCE_COLOR=1 next dev",
     "build": "next build",
@@ -11,6 +13,8 @@
     "start": "next start",
     "lint": "next typegen && eslint .",
     "typecheck": "next typegen && tsc --noEmit --pretty",
+    "test:unit": "vitest run",
+    "test:assistant": "vitest run lib/global/assistant",
     "clean": "rimraf .next node_modules",
     "analyze": "next build --experimental-analyze",
     "format": "prettier --check \"**/*.{js,jsx,ts,tsx}\"",
@@ -20,6 +24,8 @@
     "applicants:cleanup": "pnpm tsx scripts/archive-passed-applicants.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.96",
+    "@ai-sdk/react": "4.0.188",
     "@codevs/ui": "workspace:*",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^8.0.0",
@@ -44,6 +50,7 @@
     "@tiptap/extension-link": "3.31.4",
     "@tiptap/react": "3.31.4",
     "@tiptap/starter-kit": "3.31.4",
+    "ai": "7.0.183",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "country-calling-code": "^0.0.3",
@@ -95,7 +102,9 @@
     "rimraf": "^6.0.1",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2",
+    "zod-to-json-schema": "^3.25.2"
   },
   "prettier": "@codevs/prettier-config"
 }
