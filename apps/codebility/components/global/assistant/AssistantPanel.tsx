@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { cn } from "@codevs/ui";
 import { DefaultChatTransport, isToolUIPart } from "ai";
 import { Loader2, SendHorizontal, Trash2, X } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
 import type {
@@ -29,8 +29,10 @@ import {
   writeAssistantMessages,
   writeMemberMessages,
 } from "@/components/global/assistant/assistant-session";
+import { collectAutoOpenTargets } from "@/components/global/assistant/assistant-navigation";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { readFastProposalData } from "@/components/global/assistant/AssistantProposalCard";
+import { AssistantSlime } from "@/components/global/assistant/AssistantSlime";
 import { AssistantTranscript } from "@/components/global/assistant/AssistantTranscript";
 
 const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
@@ -92,6 +94,9 @@ export function AssistantPanel({
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const stickToBottomRef = React.useRef(true);
   const pendingApprovalRef = React.useRef<string | null>(null);
+  const autoOpenedRef = React.useRef(new Set<string>());
+  const navigationPrimedRef = React.useRef(false);
+  const router = useRouter();
 
   const transport = React.useMemo(
     () =>
@@ -218,6 +223,39 @@ export function AssistantPanel({
     if (!node || !stickToBottomRef.current) return;
     node.scrollTop = node.scrollHeight;
   }, [messages, status, unavailable, historyError]);
+
+  React.useEffect(() => {
+    if (!hydrated) return;
+
+    if (!navigationPrimedRef.current) {
+      navigationPrimedRef.current = true;
+
+      for (const target of collectAutoOpenTargets(
+        messages,
+        autoOpenedRef.current,
+      )) {
+        autoOpenedRef.current.add(target.toolCallId);
+      }
+
+      return;
+    }
+
+    if (status !== "ready") return;
+
+    const targets = collectAutoOpenTargets(messages, autoOpenedRef.current);
+
+    if (targets.length === 0) return;
+
+    for (const target of targets) {
+      autoOpenedRef.current.add(target.toolCallId);
+    }
+
+    const latest = targets.at(-1);
+
+    if (!latest) return;
+
+    router.push(latest.href);
+  }, [hydrated, messages, router, status]);
 
   React.useEffect(() => {
     inputRef.current?.focus();
@@ -391,34 +429,102 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden border",
+        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2",
         theme.panel,
       )}
     >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-40 opacity-70 [background-image:repeating-linear-gradient(to_bottom,rgba(226,246,255,0.07)_0px,rgba(226,246,255,0.07)_1px,transparent_1px,transparent_3px)]"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-40 [background-image:radial-gradient(ellipse_at_center,transparent_62%,rgba(0,0,0,0.35)_100%)]"
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute left-0 top-0 z-50 h-3.5 w-3.5 border-l-2 border-t-2",
+          theme.cornerPrimary,
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute right-0 top-0 z-50 h-3.5 w-3.5 border-r-2 border-t-2",
+          theme.cornerSecondary,
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute bottom-0 left-0 z-50 h-3.5 w-3.5 border-b-2 border-l-2",
+          theme.cornerSecondary,
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute bottom-0 right-0 z-50 h-3.5 w-3.5 border-b-2 border-r-2",
+          theme.cornerPrimary,
+        )}
+      />
       <header
         className={cn(
-          "flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3",
+          "relative z-20 flex shrink-0 items-start justify-between gap-2 border-b px-3 py-2.5",
           theme.header,
         )}
       >
-        <div>
-          <h2 id={titleId} className={cn("text-sm font-semibold", theme.title)}>
-            Codebility Assistant
-          </h2>
-          <p className={cn("mt-0.5 text-[11px] leading-relaxed", theme.muted)}>
-            {isMember
-              ? "Your account thread. Changes wait for your approval."
-              : "Answers about Codebility. Kept in this tab only."}
-          </p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn(
+              "relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border-2",
+              theme.portrait,
+            )}
+          >
+            <AssistantSlime state="open" size={36} />
+          </span>
+          <div className="min-w-0">
+            <p
+              className={cn(
+                "text-[9px] font-medium uppercase tracking-[0.2em]",
+                theme.status,
+              )}
+            >
+              <span className="motion-safe:animate-pulse" aria-hidden>
+                ●
+              </span>{" "}
+              {isMember ? "SYS-01 // MEMBER LINK" : "SYS-02 // PUBLIC LINK"}
+            </p>
+            <h2
+              id={titleId}
+              className={cn(
+                "truncate text-sm font-semibold tracking-wide",
+                theme.title,
+              )}
+            >
+              Codebility Assistant
+            </h2>
+            <p
+              className={cn(
+                "line-clamp-2 text-[10px] leading-relaxed",
+                theme.muted,
+              )}
+            >
+              {isMember
+                ? "Your account thread. Changes wait for your approval."
+                : "Answers about Codebility. Kept in this tab only."}
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {messages.length > 0 ? (
             <button
               type="button"
               onClick={() => void clearConversation()}
               aria-label="Clear conversation"
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2",
                 theme.close,
               )}
             >
@@ -430,7 +536,7 @@ export function AssistantPanel({
             onClick={onClose}
             aria-label="Close assistant"
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2",
               theme.close,
             )}
           >
@@ -441,7 +547,7 @@ export function AssistantPanel({
 
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3"
+        className="relative z-20 min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3"
         onScroll={(event) => {
           const node = event.currentTarget;
           stickToBottomRef.current =
@@ -458,20 +564,30 @@ export function AssistantPanel({
             <p className={cn("text-sm leading-relaxed", theme.title)}>
               {copy.greeting}
             </p>
-            <div className="flex flex-wrap gap-2">
-              {copy.suggestions.map((suggestion) => (
-                <button
-                  key={suggestion.label}
-                  type="button"
-                  onClick={() => submit(suggestion.prompt)}
-                  className={cn(
-                    "rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2",
-                    theme.suggestion,
-                  )}
-                >
-                  {suggestion.label}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <p
+                className={cn(
+                  "text-[9px] font-medium uppercase tracking-[0.2em]",
+                  theme.status,
+                )}
+              >
+                Quick commands
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {copy.suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion.label}
+                    type="button"
+                    onClick={() => submit(suggestion.prompt)}
+                    className={cn(
+                      "rounded-sm border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2",
+                      theme.suggestion,
+                    )}
+                  >
+                    {suggestion.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -485,20 +601,20 @@ export function AssistantPanel({
         )}
 
         {unavailable ? (
-          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+          <p className={cn("rounded-sm border px-3 py-2 text-xs", theme.notice)}>
             The assistant is unavailable right now. It is not configured on this
             environment yet, so your message was not sent.
           </p>
         ) : null}
 
         {clearFailed ? (
-          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+          <p className={cn("rounded-sm border px-3 py-2 text-xs", theme.notice)}>
             Could not clear the saved conversation. Please try again.
           </p>
         ) : null}
 
         {historyError ? (
-          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+          <p className={cn("rounded-sm border px-3 py-2 text-xs", theme.notice)}>
             Could not load your saved conversation. You can still ask a new
             question.
           </p>
@@ -506,7 +622,7 @@ export function AssistantPanel({
 
         {error && !unavailable ? (
           <div
-            className={cn("rounded-xl border px-3 py-2 text-xs", theme.error)}
+            className={cn("rounded-sm border px-3 py-2 text-xs", theme.error)}
           >
             <p>{error.message || "The assistant ran into a problem."}</p>
             <button
@@ -525,11 +641,14 @@ export function AssistantPanel({
           event.preventDefault();
           submit(input);
         }}
-        className={cn("shrink-0 border-t px-3 py-3", theme.header)}
+        className={cn(
+          "relative z-20 shrink-0 border-t px-3 py-2.5",
+          theme.header,
+        )}
       >
         <div
           className={cn(
-            "flex items-end gap-2 rounded-2xl border px-2 py-1.5",
+            "flex items-end gap-2 rounded-sm border px-2 py-1.5",
             theme.composer,
           )}
         >
@@ -562,7 +681,7 @@ export function AssistantPanel({
             aria-label="Send message"
             disabled={!input.trim() || busy || unavailable}
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
               theme.send,
             )}
           >

@@ -3,15 +3,18 @@
 import { cn } from "@codevs/ui";
 import { getToolName, isToolUIPart } from "ai";
 import type { ChatStatus, DynamicToolUIPart, ToolUIPart, UIMessage } from "ai";
-import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
+import { Check, Compass, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
+import type { AssistantNavigationLink } from "@/components/global/assistant/assistant-navigation";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   AssistantProposalCard,
   readAssistantProposalPreview,
   readFastProposalData,
 } from "@/components/global/assistant/AssistantProposalCard";
+import { readNavigationOutput } from "@/components/global/assistant/assistant-navigation";
 import { AssistantMarkdown } from "@/components/global/assistant/AssistantMarkdown";
 
 export interface AssistantTranscriptProps {
@@ -72,7 +75,7 @@ export function AssistantTranscript({
                 <div
                   key={key}
                   className={cn(
-                    "max-w-[85%] break-words rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                    "max-w-[85%] break-words rounded-lg px-3 py-2 text-sm leading-relaxed",
                     message.role === "user"
                       ? theme.userBubble
                       : theme.assistantBubble,
@@ -110,6 +113,23 @@ export function AssistantTranscript({
             }
 
             if (isToolUIPart(part)) {
+              if (
+                getToolName(part) === "openPage" &&
+                part.state === "output-available"
+              ) {
+                const navigation = readNavigationOutput(part.output);
+
+                if (navigation) {
+                  return (
+                    <AssistantNavigationCard
+                      key={key}
+                      variant={variant}
+                      navigation={navigation}
+                    />
+                  );
+                }
+              }
+
               if (part.state === "approval-requested") {
                 return (
                   <AssistantToolCard
@@ -127,7 +147,7 @@ export function AssistantTranscript({
                   <p
                     key={key}
                     className={cn(
-                      "max-w-[85%] rounded-xl border border-amber-300/40 bg-amber-50/60 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200",
+                      "max-w-[85%] rounded-sm border border-[#fbbf24]/40 bg-[#221a08] px-3 py-2 text-[11px] leading-relaxed text-[#fde68a]",
                     )}
                   >
                     That step could not finish. Try asking again.
@@ -183,7 +203,7 @@ function AssistantToolCard({
         return (
           <p
             className={cn(
-              "w-full max-w-[92%] rounded-2xl border px-3 py-2 text-[11px] leading-relaxed",
+              "w-full max-w-[92%] rounded-sm border px-3 py-2 text-[11px] leading-relaxed",
               theme.tool,
               theme.muted,
             )}
@@ -208,7 +228,7 @@ function AssistantToolCard({
   return (
     <div
       className={cn(
-        "w-full max-w-[92%] rounded-2xl border px-3 py-2",
+        "w-full max-w-[92%] rounded-sm border px-3 py-2",
         theme.tool,
       )}
     >
@@ -245,7 +265,7 @@ function AssistantToolCard({
           ) : null}
           <pre
             className={cn(
-              "max-h-28 overflow-auto rounded-lg p-2 text-[11px] leading-relaxed",
+              "max-h-28 overflow-auto rounded-sm p-2 text-[11px] leading-relaxed",
               theme.pre,
             )}
           >
@@ -298,6 +318,55 @@ function AssistantToolCard({
   );
 }
 
+function AssistantNavigationCard({
+  variant,
+  navigation,
+}: {
+  variant: AssistantVariant;
+  navigation: AssistantNavigationLink;
+}) {
+  const theme = assistantTheme[variant];
+
+  return (
+    <div
+      className={cn(
+        "w-full max-w-[92%] rounded-sm border px-3 py-2",
+        theme.tool,
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <p className={cn("text-xs font-medium", theme.toolTitle)}>Page ready</p>
+        <p
+          className={cn(
+            "ml-auto shrink-0 text-[10px] uppercase tracking-[0.18em]",
+            theme.muted,
+          )}
+        >
+          Nav
+        </p>
+      </div>
+
+      <p className={cn("mt-2 text-sm font-medium leading-relaxed", theme.title)}>
+        {navigation.label}
+      </p>
+      <p className={cn("mt-0.5 truncate text-[11px] leading-relaxed", theme.muted)}>
+        {navigation.href}
+      </p>
+
+      <Link
+        href={navigation.href}
+        className={cn(
+          "mt-2 inline-flex h-7 items-center rounded-sm px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+          theme.approve,
+        )}
+      >
+        Open
+      </Link>
+    </div>
+  );
+}
+
 function AssistantTyping({ variant }: { variant: AssistantVariant }) {
   const theme = assistantTheme[variant];
 
@@ -306,14 +375,14 @@ function AssistantTyping({ variant }: { variant: AssistantVariant }) {
       role="status"
       aria-label="Assistant is typing"
       className={cn(
-        "inline-flex items-center gap-1 rounded-2xl px-3 py-2",
+        "inline-flex items-center gap-1 rounded-lg px-3 py-2",
         theme.assistantBubble,
       )}
     >
       {[0, 1, 2].map((index) => (
         <span
           key={index}
-          className="h-1.5 w-1.5 animate-bounce rounded-full bg-current opacity-60"
+          className="h-1.5 w-1.5 rounded-full bg-current opacity-60 motion-safe:animate-bounce"
           style={{ animationDelay: index * 120 + "ms" }}
         />
       ))}

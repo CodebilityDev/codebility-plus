@@ -203,7 +203,7 @@ export function AssistantProposalCard({
   return (
     <div
       className={cn(
-        "w-full max-w-[92%] rounded-2xl border px-3 py-2",
+        "w-full max-w-[92%] rounded-sm border px-3 py-2",
         theme.tool,
       )}
     >
@@ -223,7 +223,7 @@ export function AssistantProposalCard({
           {visibleDiff.map((entry, index) => (
             <div
               key={entry.entity + "-" + entry.field + "-" + index}
-              className={cn("rounded-lg px-2 py-1.5", theme.pre)}
+              className={cn("rounded-sm px-2 py-1.5", theme.pre)}
             >
               <p className={cn("text-[10px] uppercase tracking-wide", theme.muted)}>
                 {entry.entity} · {entry.field}
@@ -270,7 +270,7 @@ export function AssistantProposalCard({
         </ul>
       ) : null}
 
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={onApprove}
