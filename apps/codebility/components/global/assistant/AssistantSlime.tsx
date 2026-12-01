@@ -4,19 +4,29 @@ import { cn } from "@codevs/ui";
 import * as React from "react";
 
 import { clamp, glitchBurst, pointerGaze, smoothGaze } from "./slime/motion";
-import { SLIME_SIZE } from "./slime/palette";
-import type { SlimeState } from "./slime/palette";
+import { DEFAULT_SLIME_SIZE, resolveExpression, SLIME_SIZE } from "./slime/palette";
+import type { SlimeExpression, SlimeState } from "./slime/palette";
 import { renderSlimeFrame } from "./slime/render";
 
 export type AssistantSlimeState = SlimeState;
 
+export type AssistantSlimeExpression = SlimeExpression;
+
 export interface AssistantSlimeProps {
   state?: AssistantSlimeState;
+  expression?: AssistantSlimeExpression;
+  disconnected?: boolean;
   size?: number;
   className?: string;
 }
 
-export function AssistantSlime({ state = "idle", size = SLIME_SIZE, className }: AssistantSlimeProps) {
+export function AssistantSlime({
+  state = "idle",
+  expression,
+  disconnected = false,
+  size = DEFAULT_SLIME_SIZE,
+  className,
+}: AssistantSlimeProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const pointerRef = React.useRef<{ x: number; y: number } | null>(null);
   const gazeRef = React.useRef({ x: 0, y: 0 });
@@ -55,6 +65,8 @@ export function AssistantSlime({ state = "idle", size = SLIME_SIZE, className }:
     const paint = (still: boolean) => {
       const data = renderSlimeFrame({
         state,
+        expression,
+        disconnected,
         time: elapsedRef.current,
         gazeX: gazeRef.current.x,
         gazeY: gazeRef.current.y,
@@ -115,9 +127,10 @@ export function AssistantSlime({ state = "idle", size = SLIME_SIZE, className }:
       reducedQuery.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [state]);
+  }, [state, expression, disconnected]);
 
-  const dimension = Number.isFinite(size) && size > 0 ? size : SLIME_SIZE;
+  const dimension = Number.isFinite(size) && size > 0 ? size : DEFAULT_SLIME_SIZE;
+  const resolved = resolveExpression(state, expression, disconnected);
 
   return (
     <canvas
@@ -126,6 +139,8 @@ export function AssistantSlime({ state = "idle", size = SLIME_SIZE, className }:
       height={SLIME_SIZE}
       aria-hidden="true"
       data-state={state}
+      data-expression={resolved}
+      data-disconnected={disconnected ? "true" : undefined}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={cn("block select-none", className)}

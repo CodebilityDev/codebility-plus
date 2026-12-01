@@ -1,10 +1,24 @@
-import { blinkAt, clamp, clamp01, glitchAt, poseAt, rand01 } from "./motion";
-import type { SlimePose } from "./motion";
-import { getPalette, mixRgb, SLIME_SIZE } from "./palette";
-import type { Rgb, SlimePalette, SlimeState } from "./palette";
+import { drawFace } from "./face";
+import {
+  applyGazeBias,
+  blinkAt,
+  clamp,
+  clamp01,
+  dripLength,
+  glitchAt,
+  meltPulse,
+  poseAt,
+  rand01,
+  staticPose,
+} from "./motion";
+import { getPalette, resolveExpression } from "./palette";
+import type { Rgb, SlimeExpression, SlimePalette, SlimeState } from "./palette";
+import { HEIGHT, WIDTH, writeMaskedPixel, writePixel } from "./pixels";
 
 export interface SlimeFrameParams {
   state?: SlimeState;
+  expression?: SlimeExpression;
+  disconnected?: boolean;
   time?: number;
   gazeX?: number;
   gazeY?: number;
@@ -13,22 +27,45 @@ export interface SlimeFrameParams {
   seed?: number;
 }
 
-const WIDTH = SLIME_SIZE;
-const HEIGHT = SLIME_SIZE;
 const CENTER_X = WIDTH / 2;
-const GROUND = 58;
-const BODY_RADIUS_X = 18;
-const BODY_RADIUS_Y = 17.5;
+const GROUND = 82;
+const BODY_RADIUS_X = 30;
+const BODY_RADIUS_Y = 26.5;
+const MELT_CENTER_Y = 70;
+const MELT_POOL_Y = 77;
+const MELT_POOL_RX = 37.5;
+const MELT_POOL_RY = 9;
+const MELT_MOUND_Y = 67;
+const MELT_MOUND_RX = 22;
+const MELT_MOUND_RY = 16;
+const MELT_DRIP_OFFSETS: readonly number[] = [-23, -7, 9, 25];
+const MELT_DRIP_TOP = 83;
 
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+const HALO_OFFSETS: readonly (readonly [number, number])[] = [
+  [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2],
+  [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1],
+  [-2, 0], [-1, 0], [1, 0], [2, 0],
+  [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1],
+  [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2],
+];
+
 interface BodyGeometry {
+  centerX: number;
+  centerY: number;
   radiusX: number;
   radiusY: number;
-  centerY: number;
   lift: number;
+  lean: number;
   time: number;
-  state: SlimeState;
+  expression: SlimeExpression;
+  melted: boolean;
+  wave: number;
+  pulse: number;
+  drips: readonly number[];
+  wobble: Float64Array;
+  skew: Float64Array;
 }
 
 export function bayer(x: number, y: number): number {
@@ -36,352 +73,314 @@ export function bayer(x: number, y: number): number {
   return ((BAYER_4[index] ?? 0) + 0.5) / 16;
 }
 
-function writePixel(buffer: Uint8ClampedArray, x: number, y: number, color: Rgb, alpha = 1): void {
-  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return;
-  const index = (y * WIDTH + x) * 4;
-  if (alpha >= 1) {
-    buffer[index] = color[0];
-    buffer[index + 1] = color[1];
-    buffer[index + 2] = color[2];
-    buffer[index + 3] = 255;
-    return;
-  }
-  const a = clamp01(alpha);
-  const inverse = 1 - a;
-  buffer[index] = color[0] * a + (buffer[index] ?? 0) * inverse;
-  buffer[index + 1] = color[1] * a + (buffer[index + 1] ?? 0) * inverse;
-  buffer[index + 2] = color[2] * a + (buffer[index + 2] ?? 0) * inverse;
-  buffer[index + 3] = 255;
+function superellipse(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  radiusY: number,
+  exponentX = 2.2,
+  exponentY = 2.2,
+): boolean {
+  const nx = (x - centerX) / radiusX;
+  const ny = (y - centerY) / radiusY;
+  return Math.abs(nx) ** exponentX + Math.abs(ny) ** exponentY <= 1;
 }
 
-function bodyContains(px: number, py: number, geometry: BodyGeometry): boolean {
-  const nx = (px + 0.5 - CENTER_X) / geometry.radiusX;
-  const ny = (py + 0.5 - geometry.centerY) / geometry.radiusY;
-  const wobble =
-    1 +
-    0.045 * Math.sin((px - CENTER_X) * 0.48 + geometry.time * 2.4) +
-    0.03 * Math.sin((px - CENTER_X) * 0.21 - geometry.time * 1.7);
+function segmentDistance(
+  x: number,
+  y: number,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): number {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq > 0 ? clamp01(((x - fromX) * dx + (y - fromY) * dy) / lengthSq) : 0;
+  return Math.hypot(x - (fromX + dx * t), y - (fromY + dy * t));
+}
+
+function feetContain(x: number, y: number, lift: number): boolean {
+  if (lift > 1.2) return false;
+  return (
+    superellipse(x, y, CENTER_X - 16, GROUND - 0.5, 4.8, 2.7, 2, 2) ||
+    superellipse(x, y, CENTER_X + 16, GROUND - 0.5, 4.8, 2.7, 2, 2) ||
+    superellipse(x, y, CENTER_X, GROUND + 0.2, 5.6, 2.5, 2, 2)
+  );
+}
+
+function armContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  if (geometry.expression !== "welcome") return false;
+  const shoulderX = CENTER_X + geometry.radiusX - 2;
+  const shoulderY = geometry.centerY - 3;
+  const handX = CENTER_X + geometry.radiusX + 6;
+  const handY = geometry.centerY - 13 + geometry.wave;
+  return (
+    segmentDistance(x, y, shoulderX, shoulderY, handX, handY) <= 3.4 ||
+    superellipse(x, y, handX, handY, 4.2, 3.8, 2, 2)
+  );
+}
+
+function uprightContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  if (y > GROUND + 3.5) return false;
+  if (y < geometry.centerY - geometry.radiusY - 1) return false;
+  if (x < CENTER_X - geometry.radiusX - 6) return false;
+  if (x > CENTER_X + geometry.radiusX + 13) return false;
+  const skew = geometry.skew[Math.floor(y)] ?? 0;
+  const nx = (x - (CENTER_X + skew)) / geometry.radiusX;
+  const ny = (y - geometry.centerY) / geometry.radiusY;
+  const wobble = geometry.wobble[Math.floor(x)] ?? 1;
   const shape = Math.abs(nx) ** 2.25 + Math.abs(ny) ** 2.55 * wobble;
-  if (shape <= 1 && py + 0.5 <= GROUND) return true;
-  return footContains(px, py, geometry) || armContains(px, py, geometry);
+  if (shape <= 1 && y <= GROUND) return true;
+  return feetContain(x, y, geometry.lift) || armContain(x, y, geometry);
 }
 
-function footContains(px: number, py: number, geometry: BodyGeometry): boolean {
-  if (geometry.lift > 0.9) return false;
-  const lobes: readonly (readonly [number, number, number, number])[] = [
-    [CENTER_X - 11.5, GROUND - 0.4, 3.6, 2.4],
-    [CENTER_X, GROUND + 0.3, 4.6, 2],
-    [CENTER_X + 11.5, GROUND - 0.4, 3.6, 2.4],
-  ];
-  for (const [centerX, centerY, radiusX, radiusY] of lobes) {
-    const dx = (px + 0.5 - centerX) / radiusX;
-    const dy = (py + 0.5 - centerY) / radiusY;
-    if (dx * dx + dy * dy <= 1) return true;
+function meltedContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  if (x < CENTER_X - 42 || x > CENTER_X + 42) return false;
+  if (y < MELT_MOUND_Y - MELT_MOUND_RY - 1 || y > 93) return false;
+  const pulse = geometry.pulse;
+  if (superellipse(x, y, CENTER_X, MELT_POOL_Y, MELT_POOL_RX + pulse * 1.8, MELT_POOL_RY, 2.6, 2.2)) {
+    return true;
+  }
+  if (superellipse(x, y, CENTER_X, MELT_MOUND_Y, MELT_MOUND_RX, MELT_MOUND_RY, 2.1, 2.5)) {
+    return true;
+  }
+  if (superellipse(x, y, CENTER_X - 16, 74, 12.5, 10.5)) return true;
+  if (superellipse(x, y, CENTER_X + 16, 74, 12.5, 10.5)) return true;
+  for (let index = 0; index < MELT_DRIP_OFFSETS.length; index += 1) {
+    const dripX = CENTER_X + (MELT_DRIP_OFFSETS[index] ?? 0);
+    const bottom = geometry.drips[index] ?? MELT_DRIP_TOP;
+    if (Math.abs(x - dripX) <= 1.7 && y >= 82 && y <= bottom) return true;
+    if (superellipse(x, y, dripX, bottom, 2.3, 2.2)) return true;
   }
   return false;
-}
-
-function armContains(px: number, py: number, geometry: BodyGeometry): boolean {
-  if (geometry.state !== "welcome") return false;
-  const wave = Math.sin(geometry.time * 8.5) * 3.2;
-  const handX = (px + 0.5 - (CENTER_X + geometry.radiusX + 2.4)) / 4.2;
-  const handY = (py + 0.5 - (geometry.centerY - 8 + wave)) / 4;
-  if (handX * handX + handY * handY <= 1) return true;
-  const wristX = (px + 0.5 - (CENTER_X + geometry.radiusX - 0.6)) / 4;
-  const wristY = (py + 0.5 - (geometry.centerY - 3.5)) / 4;
-  return wristX * wristX + wristY * wristY <= 1;
 }
 
 function buildMask(geometry: BodyGeometry): Uint8Array {
   const mask = new Uint8Array(WIDTH * HEIGHT);
   for (let y = 0; y < HEIGHT; y += 1) {
     for (let x = 0; x < WIDTH; x += 1) {
-      mask[y * WIDTH + x] = bodyContains(x, y, geometry) ? 1 : 0;
+      const inside = geometry.melted
+        ? meltedContain(x + 0.5, y + 0.5, geometry)
+        : uprightContain(x + 0.5, y + 0.5, geometry);
+      if (inside) mask[y * WIDTH + x] = 1;
     }
   }
   return mask;
 }
 
-function paintBackground(buffer: Uint8ClampedArray, palette: SlimePalette): void {
-  for (let y = 0; y < HEIGHT; y += 1) {
-    for (let x = 0; x < WIDTH; x += 1) {
-      const dx = (x + 0.5 - CENTER_X) / (WIDTH * 0.5);
-      const dy = (y + 0.5 - 34) / (HEIGHT * 0.62);
-      const radial = clamp01(1 - Math.sqrt(dx * dx + dy * dy));
-      const dither = bayer(x, y);
-      const glow = radial * radial * 0.34 * (dither < 0.62 ? 1 : 0.3);
-      let color = mixRgb(palette.background, palette.screen, glow);
-      if (x % 16 === 4 || y % 16 === 4) {
-        if (dither < 0.38) color = mixRgb(color, palette.grid, 0.5);
-      }
-      writePixel(buffer, x, y, color);
-    }
-  }
-}
-
-function paintShadow(buffer: Uint8ClampedArray, palette: SlimePalette, geometry: BodyGeometry, pose: SlimePose): void {
-  const airborne = clamp01(pose.lift / 9);
-  const radiusX = geometry.radiusX * (1.08 - airborne * 0.4);
-  const radiusY = 3.1;
-  const centerY = GROUND + 1.4;
-  for (let y = GROUND - 1; y <= GROUND + 5; y += 1) {
-    for (let x = 0; x < WIDTH; x += 1) {
-      const dx = (x + 0.5 - CENTER_X) / radiusX;
-      const dy = (y + 0.5 - centerY) / radiusY;
-      const distance = dx * dx + dy * dy;
-      if (distance > 1) continue;
-      const strength = (1 - distance) * (0.7 - airborne * 0.4);
-      if (bayer(x, y) > strength + 0.3) continue;
-      writePixel(buffer, x, y, palette.shadow, 0.8);
-      if (distance > 0.5) writePixel(buffer, x, y, palette.ramp[2] ?? palette.hud, 0.1);
-    }
-  }
-}
-
-function paintHud(buffer: Uint8ClampedArray, palette: SlimePalette, time: number): void {
-  const inset = 3;
-  const length = 6;
-  for (let i = 0; i < length; i += 1) {
-    writePixel(buffer, inset + i, inset, palette.hud, 0.55);
-    writePixel(buffer, inset, inset + i, palette.hud, 0.55);
-    writePixel(buffer, WIDTH - 1 - inset - i, inset, palette.hud, 0.55);
-    writePixel(buffer, WIDTH - 1 - inset, inset + i, palette.hud, 0.55);
-    writePixel(buffer, inset + i, HEIGHT - 1 - inset, palette.hud, 0.55);
-    writePixel(buffer, inset, HEIGHT - 1 - inset - i, palette.hud, 0.55);
-    writePixel(buffer, WIDTH - 1 - inset - i, HEIGHT - 1 - inset, palette.hud, 0.55);
-    writePixel(buffer, WIDTH - 1 - inset, HEIGHT - 1 - inset - i, palette.hud, 0.55);
-  }
-  const tickAlpha = 0.3 + 0.25 * Math.sin(time * 3.2);
-  writePixel(buffer, CENTER_X - 4, 2, palette.hudAccent, tickAlpha);
-  writePixel(buffer, CENTER_X + 3, 2, palette.hudAccent, tickAlpha);
-  for (let x = 12; x <= 51; x += 1) {
-    if ((x - 12) % 4 < 2) writePixel(buffer, x, GROUND + 4, palette.hud, 0.2);
-  }
-  writePixel(buffer, CENTER_X - 1, GROUND + 4, palette.hudAccent, 0.45);
-  writePixel(buffer, CENTER_X, GROUND + 4, palette.hudAccent, 0.45);
-  const pulse = 0.35 + 0.3 * Math.sin(time * 2.1);
-  writePixel(buffer, WIDTH - 7, HEIGHT - 7, palette.hudAccent, pulse);
-  writePixel(buffer, WIDTH - 6, HEIGHT - 7, palette.hudAccent, pulse * 0.6);
-}
-
 function paintHalo(buffer: Uint8ClampedArray, mask: Uint8Array, palette: SlimePalette): void {
-  for (let y = 0; y < HEIGHT; y += 1) {
-    for (let x = 0; x < WIDTH; x += 1) {
-      if ((mask[y * WIDTH + x] ?? 0) > 0) continue;
-      let nearest = 9;
-      for (let offsetY = -2; offsetY <= 2; offsetY += 1) {
-        for (let offsetX = -2; offsetX <= 2; offsetX += 1) {
-          const sampleX = x + offsetX;
-          const sampleY = y + offsetY;
-          if (sampleX < 0 || sampleY < 0 || sampleX >= WIDTH || sampleY >= HEIGHT) continue;
-          if ((mask[sampleY * WIDTH + sampleX] ?? 0) === 0) continue;
-          const reach = Math.max(Math.abs(offsetX), Math.abs(offsetY));
-          if (reach < nearest) nearest = reach;
-        }
-      }
-      if (nearest > 2) continue;
-      const strength = (3 - nearest) / 3;
-      if (bayer(x, y) > 0.25 + strength * 0.6) continue;
-      const upperLeft = x < CENTER_X && y < HEIGHT / 2;
-      const color = upperLeft ? (palette.ramp[3] ?? palette.hud) : (palette.rim[2] ?? palette.hudAccent);
-      writePixel(buffer, x, y, color, 0.16 + strength * 0.26);
-    }
-  }
-}
-
-function paintBody(buffer: Uint8ClampedArray, mask: Uint8Array, geometry: BodyGeometry, palette: SlimePalette): void {
-  const ramp = palette.ramp;
-  const rimRamp = palette.rim;
+  const painted = new Uint8Array(WIDTH * HEIGHT);
   for (let y = 0; y < HEIGHT; y += 1) {
     for (let x = 0; x < WIDTH; x += 1) {
       if ((mask[y * WIDTH + x] ?? 0) === 0) continue;
-      const nx = (x + 0.5 - CENTER_X) / geometry.radiusX;
-      const ny = (y + 0.5 - geometry.centerY) / geometry.radiusY;
-      const depth = clamp01((Math.abs(nx) ** 2.2 + Math.abs(ny) ** 2.4) ** (1 / 2.3));
-      const light = clamp01(0.46 - 0.28 * nx - 0.35 * ny - 0.08 * depth);
-      const specular = clamp01(1 - Math.sqrt((nx + 0.4) ** 2 + (ny + 0.46) ** 2) / 0.24);
-      const value = clamp01(Math.max(light, specular));
-      const dither = bayer(x, y);
-      const level = clamp(Math.floor(value * ramp.length + dither - 0.5), 0, ramp.length - 1);
-      let color = ramp[level] ?? palette.background;
-      const rim = clamp01((nx * 0.42 + ny * 0.82) * 1.3 - 0.12);
-      if (rim > 0.24 && dither < rim * 0.85) {
-        const rimLevel = clamp(Math.floor(((rim - 0.24) / 0.76) * rimRamp.length + dither - 0.5), 0, rimRamp.length - 1);
-        color = rimRamp[rimLevel] ?? color;
+      for (const [offsetX, offsetY] of HALO_OFFSETS) {
+        const sampleX = x + offsetX;
+        const sampleY = y + offsetY;
+        if (sampleX < 0 || sampleY < 0 || sampleX >= WIDTH || sampleY >= HEIGHT) continue;
+        const sample = sampleY * WIDTH + sampleX;
+        if ((mask[sample] ?? 0) > 0 || (painted[sample] ?? 0) > 0) continue;
+        const distance = Math.max(Math.abs(offsetX), Math.abs(offsetY));
+        const strength = clamp01(1 - distance / 2.2);
+        if (bayer(sampleX, sampleY) > 0.18 + strength * 0.82) continue;
+        painted[sample] = 1;
+        const lower = offsetY > 0 || (offsetY === 0 && offsetX > 0);
+        const color = lower ? palette.accent : (palette.ramp[4] ?? palette.eye);
+        writePixel(buffer, sampleX, sampleY, color, strength * 0.3);
       }
-      writePixel(buffer, x, y, color);
     }
   }
 }
 
-function paintOutline(buffer: Uint8ClampedArray, mask: Uint8Array, geometry: BodyGeometry, palette: SlimePalette): void {
-  for (let y = 0; y < HEIGHT; y += 1) {
-    for (let x = 0; x < WIDTH; x += 1) {
-      if ((mask[y * WIDTH + x] ?? 0) === 0) continue;
-      const left = x > 0 && (mask[y * WIDTH + x - 1] ?? 0) > 0;
-      const right = x < WIDTH - 1 && (mask[y * WIDTH + x + 1] ?? 0) > 0;
-      const up = y > 0 && (mask[(y - 1) * WIDTH + x] ?? 0) > 0;
-      const down = y < HEIGHT - 1 && (mask[(y + 1) * WIDTH + x] ?? 0) > 0;
-      if (left && right && up && down) continue;
-      const nx = (x + 0.5 - CENTER_X) / geometry.radiusX;
-      const ny = (y + 0.5 - geometry.centerY) / geometry.radiusY;
-      const lit = nx < -0.15 && ny < 0.35;
-      writePixel(buffer, x, y, lit ? palette.ramp[2] ?? palette.outline : palette.outline);
-    }
-  }
-}
-
-function drawEye(
-  buffer: Uint8ClampedArray,
-  mask: Uint8Array,
-  originX: number,
-  originY: number,
-  open: boolean,
-  happy: boolean,
-  gazeX: number,
-  gazeY: number,
-  palette: SlimePalette,
-): void {
-  if (happy) {
-    const pixels: readonly [number, number][] = [
-      [1, 0],
-      [2, 0],
-      [3, 0],
-      [0, 1],
-      [4, 1],
-    ];
-    for (const [offsetX, offsetY] of pixels) {
-      const x = originX + offsetX;
-      const y = originY + offsetY;
-      if ((mask[y * WIDTH + x] ?? 0) > 0) writePixel(buffer, x, y, palette.eye);
-    }
-    return;
-  }
-  if (!open) {
-    for (let offsetX = 1; offsetX <= 3; offsetX += 1) {
-      const x = originX + offsetX;
-      const y = originY + 3;
-      if ((mask[y * WIDTH + x] ?? 0) > 0) writePixel(buffer, x, y, palette.pupil);
-    }
-    return;
-  }
-  const rows: readonly (readonly number[])[] = [
-    [1, 2, 3],
-    [0, 1, 2, 3, 4],
-    [0, 1, 2, 3, 4],
-    [0, 1, 2, 3, 4],
-    [0, 1, 2, 3, 4],
-    [1, 2, 3],
-  ];
-  for (let row = 0; row < rows.length; row += 1) {
-    const columns = rows[row] ?? [];
-    for (const column of columns) {
-      const x = originX + column;
-      const y = originY + row;
-      if ((mask[y * WIDTH + x] ?? 0) > 0) writePixel(buffer, x, y, palette.eye);
-    }
-  }
-  const pupilX = clamp(Math.round(originX + 1.4 + gazeX * 1.3), originX + 1, originX + 3);
-  const pupilY = clamp(Math.round(originY + 2.2 + gazeY * 1.1), originY + 1, originY + 3);
-  for (let offsetY = 0; offsetY < 3; offsetY += 1) {
-    writePixel(buffer, pupilX, pupilY + offsetY, palette.pupil);
-    writePixel(buffer, pupilX + 1, pupilY + offsetY, palette.pupil);
-  }
-  writePixel(buffer, pupilX, pupilY, palette.ramp[4] ?? palette.eye);
-}
-
-function paintFace(
+function paintBody(
   buffer: Uint8ClampedArray,
   mask: Uint8Array,
   geometry: BodyGeometry,
   palette: SlimePalette,
-  state: SlimeState,
-  gazeX: number,
-  gazeY: number,
-  blink: number,
 ): void {
-  const eyeY = Math.round(geometry.centerY - 5);
-  const eyeOffset = 7;
-  const open = blink < 0.55;
-  const happy = state === "welcome";
-  drawEye(buffer, mask, Math.round(CENTER_X - eyeOffset) - 2, eyeY, open, happy, gazeX, gazeY, palette);
-  drawEye(buffer, mask, Math.round(CENTER_X + eyeOffset) - 2, eyeY, open, happy, gazeX, gazeY, palette);
-  const mouthY = Math.round(geometry.centerY + 6);
-  const mouth = palette.mouth;
-  if (state === "welcome") {
-    writePixel(buffer, CENTER_X - 3, mouthY, mouth);
-    writePixel(buffer, CENTER_X + 3, mouthY, mouth);
-    writePixel(buffer, CENTER_X - 2, mouthY + 1, mouth);
-    writePixel(buffer, CENTER_X - 1, mouthY + 1, palette.eye);
-    writePixel(buffer, CENTER_X, mouthY + 1, palette.eye);
-    writePixel(buffer, CENTER_X + 1, mouthY + 1, palette.eye);
-    writePixel(buffer, CENTER_X + 2, mouthY + 1, mouth);
-    writePixel(buffer, CENTER_X - 2, mouthY + 2, mouth);
-    writePixel(buffer, CENTER_X - 1, mouthY + 2, palette.tongue);
-    writePixel(buffer, CENTER_X, mouthY + 2, palette.tongue);
-    writePixel(buffer, CENTER_X + 1, mouthY + 2, palette.tongue);
-    writePixel(buffer, CENTER_X + 2, mouthY + 2, mouth);
-    return;
-  }
-  if (state === "hover") {
-    writePixel(buffer, CENTER_X - 2, mouthY, mouth);
-    writePixel(buffer, CENTER_X + 2, mouthY, mouth);
-    writePixel(buffer, CENTER_X - 1, mouthY + 1, mouth);
-    writePixel(buffer, CENTER_X, mouthY + 1, palette.tongue);
-    writePixel(buffer, CENTER_X + 1, mouthY + 1, mouth);
-    return;
-  }
-  if (state === "open") {
-    writePixel(buffer, CENTER_X - 1, mouthY, mouth);
-    writePixel(buffer, CENTER_X, mouthY, mouth);
-    writePixel(buffer, CENTER_X + 1, mouthY, mouth);
-    writePixel(buffer, CENTER_X - 1, mouthY + 1, mouth);
-    writePixel(buffer, CENTER_X, mouthY + 1, palette.tongue);
-    writePixel(buffer, CENTER_X + 1, mouthY + 1, mouth);
-    return;
-  }
-  writePixel(buffer, CENTER_X - 2, mouthY, mouth);
-  writePixel(buffer, CENTER_X + 2, mouthY, mouth);
-  writePixel(buffer, CENTER_X - 1, mouthY + 1, mouth);
-  writePixel(buffer, CENTER_X, mouthY + 1, mouth);
-  writePixel(buffer, CENTER_X + 1, mouthY + 1, mouth);
-}
-
-function paintGlints(buffer: Uint8ClampedArray, mask: Uint8Array, geometry: BodyGeometry, palette: SlimePalette, time: number): void {
-  const glintX = Math.round(CENTER_X - geometry.radiusX * 0.5);
-  const glintY = Math.round(geometry.centerY - geometry.radiusY * 0.5);
-  const glintPixels: readonly [number, number][] = [
-    [glintX, glintY],
-    [glintX + 1, glintY],
-    [glintX, glintY + 1],
-  ];
-  for (const [x, y] of glintPixels) {
-    if ((mask[y * WIDTH + x] ?? 0) > 0) writePixel(buffer, x, y, palette.spark);
-  }
-  const fringeX = glintX + 2;
-  if (bayer(fringeX, glintY) > 0.4 && (mask[glintY * WIDTH + fringeX] ?? 0) > 0) {
-    writePixel(buffer, fringeX, glintY, palette.ramp[4] ?? palette.eye);
-  }
-  const rimX = Math.round(CENTER_X + geometry.radiusX * 0.6);
-  const rimY = Math.round(geometry.centerY + geometry.radiusY * 0.35);
-  if ((mask[rimY * WIDTH + rimX] ?? 0) > 0) writePixel(buffer, rimX, rimY, palette.rim[3] ?? palette.tongue);
-  if (Math.sin(time * 1.9 + 0.7) > 0.55) {
-    const twinkleX = Math.round(CENTER_X + geometry.radiusX * 0.42);
-    const twinkleY = Math.round(geometry.centerY - geometry.radiusY * 0.62);
-    if ((mask[twinkleY * WIDTH + twinkleX] ?? 0) > 0) writePixel(buffer, twinkleX, twinkleY, palette.spark);
-  }
-}
-
-function paintCrt(buffer: Uint8ClampedArray, time: number): void {
+  const ramp = palette.ramp;
   for (let y = 0; y < HEIGHT; y += 1) {
     for (let x = 0; x < WIDTH; x += 1) {
+      if ((mask[y * WIDTH + x] ?? 0) === 0) continue;
+      const nx = (x + 0.5 - geometry.centerX) / geometry.radiusX;
+      const ny = (y + 0.5 - geometry.centerY) / geometry.radiusY;
+      const light = clamp01(0.62 - 0.2 * nx - 0.27 * ny);
+      const specular = clamp01(1 - Math.hypot(nx + 0.42, ny + 0.5) / 0.3);
+      const gain = geometry.melted ? 0.7 : 0.96;
+      const value = clamp01(Math.max(light, specular) * gain);
+      const dither = bayer(x, y);
+      const level = clamp(Math.floor(value * ramp.length + dither - 0.5), 0, ramp.length - 1);
+      writePixel(buffer, x, y, ramp[level] ?? palette.outline);
+    }
+  }
+}
+
+function buildEdgeDepths(mask: Uint8Array): Uint8Array {
+  const depths = new Uint8Array(WIDTH * HEIGHT);
+  for (let y = 1; y < HEIGHT - 1; y += 1) {
+    for (let x = 1; x < WIDTH - 1; x += 1) {
+      const index = y * WIDTH + x;
+      if ((mask[index] ?? 0) === 0) continue;
+      let edge = false;
+      for (let offsetY = -1; offsetY <= 1 && !edge; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          if (offsetX === 0 && offsetY === 0) continue;
+          if ((mask[(y + offsetY) * WIDTH + x + offsetX] ?? 0) === 0) {
+            edge = true;
+            break;
+          }
+        }
+      }
+      if (edge) depths[index] = 1;
+    }
+  }
+  for (let y = 1; y < HEIGHT - 1; y += 1) {
+    for (let x = 1; x < WIDTH - 1; x += 1) {
+      const index = y * WIDTH + x;
+      if ((mask[index] ?? 0) === 0 || (depths[index] ?? 0) !== 0) continue;
+      let inner = false;
+      for (let offsetY = -1; offsetY <= 1 && !inner; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          if (offsetX === 0 && offsetY === 0) continue;
+          if ((depths[(y + offsetY) * WIDTH + x + offsetX] ?? 0) === 1) {
+            inner = true;
+            break;
+          }
+        }
+      }
+      if (inner) depths[index] = 2;
+    }
+  }
+  return depths;
+}
+
+function paintRim(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  depths: Uint8Array,
+  geometry: BodyGeometry,
+  palette: SlimePalette,
+): void {
+  for (let y = 1; y < HEIGHT - 1; y += 1) {
+    for (let x = 1; x < WIDTH - 1; x += 1) {
+      const index = y * WIDTH + x;
+      const depth = depths[index] ?? 0;
+      if (depth === 0) continue;
+      const fourEdge =
+        (mask[index - 1] ?? 0) === 0 ||
+        (mask[index + 1] ?? 0) === 0 ||
+        (mask[index - WIDTH] ?? 0) === 0 ||
+        (mask[index + WIDTH] ?? 0) === 0;
+      const dither = bayer(x, y);
+      const ny = (y + 0.5 - geometry.centerY) / geometry.radiusY;
+      const lower = ny > 0.12;
+      if (fourEdge) {
+        if (dither < (lower ? 0.35 : 0.25)) {
+          writePixel(buffer, x, y, lower ? palette.accent : (palette.ramp[4] ?? palette.eye), 0.5);
+        }
+        continue;
+      }
+      if (depth === 1) {
+        if (dither > (lower ? 0.55 : 0.6)) continue;
+        writePixel(buffer, x, y, lower ? palette.accent : (palette.ramp[4] ?? palette.eye), 0.65);
+        continue;
+      }
+      if (dither < (lower ? 0.42 : 0.3)) {
+        writePixel(buffer, x, y, lower ? palette.accent : (palette.ramp[4] ?? palette.eye), 0.38);
+      }
+    }
+  }
+}
+
+function paintOutline(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  geometry: BodyGeometry,
+  palette: SlimePalette,
+): void {
+  for (let y = 0; y < HEIGHT; y += 1) {
+    for (let x = 0; x < WIDTH; x += 1) {
+      const index = y * WIDTH + x;
+      if ((mask[index] ?? 0) === 0) continue;
+      const left = x > 0 && (mask[index - 1] ?? 0) > 0;
+      const right = x < WIDTH - 1 && (mask[index + 1] ?? 0) > 0;
+      const up = y > 0 && (mask[index - WIDTH] ?? 0) > 0;
+      const down = y < HEIGHT - 1 && (mask[index + WIDTH] ?? 0) > 0;
+      if (left && right && up && down) continue;
+      const nx = (x + 0.5 - geometry.centerX) / geometry.radiusX;
+      const ny = (y + 0.5 - geometry.centerY) / geometry.radiusY;
+      const dither = bayer(x, y);
+      let color: Rgb = palette.outline;
+      if (nx < -0.05 && ny < 0.45) {
+        color = palette.ramp[3] ?? palette.eye;
+      } else if (dither < 0.55) {
+        color = palette.rim[1] ?? palette.outline;
+      }
+      writePixel(buffer, x, y, color);
+    }
+  }
+}
+
+function paintGlints(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  geometry: BodyGeometry,
+  palette: SlimePalette,
+  expression: SlimeExpression,
+  time: number,
+): void {
+  if (geometry.melted) {
+    for (let index = 0; index < MELT_DRIP_OFFSETS.length; index += 1) {
+      if (Math.sin(time * 2.1 + index) <= 0.2) continue;
+      const x = Math.round(CENTER_X + (MELT_DRIP_OFFSETS[index] ?? 0));
+      const y = Math.round(geometry.drips[index] ?? MELT_DRIP_TOP);
+      writeMaskedPixel(buffer, mask, x, y, palette.spark);
+    }
+    if (Math.sin(time * 1.8) > 0.4) {
+      writeMaskedPixel(buffer, mask, CENTER_X - 9, 79, palette.ramp[4] ?? palette.eye);
+    }
+    return;
+  }
+  const glintX = Math.round(geometry.centerX - geometry.radiusX * 0.5);
+  const glintY = Math.round(geometry.centerY - geometry.radiusY * 0.62);
+  writeMaskedPixel(buffer, mask, glintX, glintY, palette.spark);
+  writeMaskedPixel(buffer, mask, glintX + 1, glintY, palette.spark);
+  writeMaskedPixel(buffer, mask, glintX, glintY + 1, palette.spark);
+  const fringeX = glintX + 2;
+  if (bayer(fringeX, glintY) > 0.4) {
+    writeMaskedPixel(buffer, mask, fringeX, glintY, palette.ramp[4] ?? palette.eye);
+  }
+  if (Math.sin(time * 1.9 + 0.7) > 0.55) {
+    const twinkleX = Math.round(geometry.centerX + geometry.radiusX * 0.44);
+    const twinkleY = Math.round(geometry.centerY - geometry.radiusY * 0.6);
+    writeMaskedPixel(buffer, mask, twinkleX, twinkleY, palette.spark);
+  }
+  if (expression === "excited" || expression === "happy") {
+    const sparkX = Math.round(geometry.centerX + geometry.radiusX * 0.5);
+    const sparkY = Math.round(geometry.centerY - geometry.radiusY * 0.32);
+    if (Math.sin(time * 3.1) > 0) writeMaskedPixel(buffer, mask, sparkX, sparkY, palette.accent);
+  }
+}
+
+function applyScanlines(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  time: number,
+  expression: SlimeExpression,
+): void {
+  const rolling = Math.floor((((time * 7) % HEIGHT) + HEIGHT) % HEIGHT);
+  for (let y = 0; y < HEIGHT; y += 1) {
+    const odd = (y & 1) === 1;
+    if (!odd && y !== rolling) continue;
+    for (let x = 0; x < WIDTH; x += 1) {
+      if ((mask[y * WIDTH + x] ?? 0) === 0) continue;
+      let factor = odd ? 0.85 : 1;
+      if (y === rolling) factor *= 1.08;
+      if (expression === "melted") factor *= 0.96 + 0.04 * Math.sin(time * 6.4 + y * 0.35);
       const index = (y * WIDTH + x) * 4;
-      const dx = (x + 0.5 - CENTER_X) / (WIDTH * 0.5);
-      const dy = (y + 0.5 - HEIGHT / 2) / (HEIGHT * 0.5);
-      const vignette = clamp01((Math.sqrt(dx * dx + dy * dy) - 0.62) / 0.5);
-      let factor = 1 - vignette * 0.4;
-      if ((y & 1) === 1) factor *= 0.84;
-      factor *= 1 + 0.03 * Math.sin((y / HEIGHT) * Math.PI * 2 + time * 0.9);
       buffer[index] = (buffer[index] ?? 0) * factor;
       buffer[index + 1] = (buffer[index + 1] ?? 0) * factor;
       buffer[index + 2] = (buffer[index + 2] ?? 0) * factor;
@@ -389,27 +388,36 @@ function paintCrt(buffer: Uint8ClampedArray, time: number): void {
   }
 }
 
-function applyGlitch(buffer: Uint8ClampedArray, palette: SlimePalette, intensity: number, time: number, seed: number): void {
+function applyGlitch(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  palette: SlimePalette,
+  intensity: number,
+  time: number,
+  seed: number,
+): void {
   if (intensity <= 0.01) return;
   const snapshot = new Uint8ClampedArray(buffer);
   const frameSeed = Math.floor(time * 24);
-  const bands = 2 + Math.floor(intensity * 2);
+  const bands = 2 + Math.floor(intensity * 3);
   for (let band = 0; band < bands; band += 1) {
     const bandSeed = seed * 131 + frameSeed * 977 + band * 37;
     const row = Math.floor(rand01(bandSeed) * HEIGHT);
     const height = 1 + Math.floor(rand01(bandSeed + 1) * 4);
-    const shift = Math.round((rand01(bandSeed + 2) * 2 - 1) * 4 * intensity);
+    const shift = Math.round((rand01(bandSeed + 2) * 2 - 1) * 5 * intensity);
     const chroma = 1 + Math.floor(rand01(bandSeed + 3) * 2);
     for (let y = row; y < Math.min(HEIGHT, row + height); y += 1) {
       for (let x = 0; x < WIDTH; x += 1) {
+        const index = y * WIDTH + x;
+        if ((mask[index] ?? 0) === 0) continue;
         const sourceX = clamp(x + shift, 0, WIDTH - 1);
-        const target = (y * WIDTH + x) * 4;
+        const redSource = clamp(sourceX + chroma, 0, WIDTH - 1);
+        const blueSource = clamp(sourceX - chroma, 0, WIDTH - 1);
+        const target = index * 4;
         const base = (y * WIDTH + sourceX) * 4;
-        const redSource = (y * WIDTH + clamp(sourceX + chroma, 0, WIDTH - 1)) * 4;
-        const blueSource = (y * WIDTH + clamp(sourceX - chroma, 0, WIDTH - 1)) * 4;
-        buffer[target] = snapshot[redSource] ?? 0;
+        buffer[target] = snapshot[(y * WIDTH + redSource) * 4] ?? 0;
         buffer[target + 1] = snapshot[base + 1] ?? 0;
-        buffer[target + 2] = snapshot[blueSource + 2] ?? 0;
+        buffer[target + 2] = snapshot[(y * WIDTH + blueSource) * 4 + 2] ?? 0;
         buffer[target + 3] = 255;
       }
     }
@@ -417,53 +425,99 @@ function applyGlitch(buffer: Uint8ClampedArray, palette: SlimePalette, intensity
   if (intensity > 0.45) {
     const tearY = Math.floor(rand01(seed * 53 + frameSeed * 19) * HEIGHT);
     for (let x = 0; x < WIDTH; x += 1) {
+      if ((mask[tearY * WIDTH + x] ?? 0) === 0) continue;
       if (rand01(seed * 7 + frameSeed * 23 + x) > 0.82) {
-        writePixel(buffer, x, tearY, palette.spark, 0.55);
+        writeMaskedPixel(buffer, mask, x, tearY, palette.spark, 0.55);
       }
     }
   }
-  const noise = Math.round(intensity * 8);
+  const noise = Math.round(intensity * 10);
   for (let index = 0; index < noise; index += 1) {
     const noiseX = Math.floor(rand01(seed * 17 + frameSeed * 31 + index * 7) * WIDTH);
     const noiseY = Math.floor(rand01(seed * 29 + frameSeed * 13 + index * 11) * HEIGHT);
+    if ((mask[noiseY * WIDTH + noiseX] ?? 0) === 0) continue;
     const bright = rand01(seed + frameSeed + index) > 0.5;
-    writePixel(buffer, noiseX, noiseY, bright ? palette.spark : (palette.rim[3] ?? palette.tongue), 0.7);
+    writeMaskedPixel(
+      buffer,
+      mask,
+      noiseX,
+      noiseY,
+      bright ? palette.spark : (palette.rim[3] ?? palette.tongue),
+      0.7,
+    );
   }
 }
 
 export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArray {
   const state = params.state ?? "idle";
+  const expression = resolveExpression(state, params.expression, params.disconnected === true);
   const still = params.still === true;
   const seed = params.seed ?? 0;
   const time = still ? 0 : Math.max(0, params.time ?? 0);
-  const pose: SlimePose = still ? { lift: 0, squash: 0 } : poseAt(time, state);
-  const blink = still ? 0 : blinkAt(time, seed);
-  const gazeX = still ? 0 : clamp(params.gazeX ?? 0, -1, 1);
-  const gazeY = still ? 0 : clamp(params.gazeY ?? 0, -1, 1);
-  const scheduled = still ? 0 : glitchAt(time, seed);
-  const glitch = still ? 0 : Math.max(scheduled, clamp01(params.glitch ?? 0));
-  const palette = getPalette(state, time);
-  const radiusX = BODY_RADIUS_X * (1 + pose.squash * 0.17);
-  const radiusY = BODY_RADIUS_Y * (1 - pose.squash * 0.21);
+  const melted = expression === "melted";
+  const pose = still ? staticPose(expression) : poseAt(time, expression);
+  const blink = still || melted ? 0 : blinkAt(time, seed);
+  const gaze = applyGazeBias(expression, {
+    x: still ? 0 : clamp(params.gazeX ?? 0, -1, 1),
+    y: still ? 0 : clamp(params.gazeY ?? 0, -1, 1),
+  });
+  const glitch = still ? 0 : Math.max(glitchAt(time, seed), clamp01(params.glitch ?? 0));
+  const palette = getPalette(state, time, expression);
+  const radiusX = melted ? MELT_POOL_RX : BODY_RADIUS_X * (1 + pose.squash * 0.17);
+  const radiusY = melted ? 19 : BODY_RADIUS_Y * (1 - pose.squash * 0.21);
+  const centerY = melted ? MELT_CENTER_Y : GROUND - pose.lift - radiusY;
+  const wobble = new Float64Array(WIDTH);
+  const skew = new Float64Array(HEIGHT);
+  for (let x = 0; x < WIDTH; x += 1) {
+    wobble[x] =
+      1 +
+      0.035 * Math.sin((x + 0.5 - CENTER_X) * 0.31 + time * 2.2) +
+      0.025 * Math.sin((x + 0.5 - CENTER_X) * 0.17 - time * 1.5);
+  }
+  for (let y = 0; y < HEIGHT; y += 1) {
+    skew[y] = melted ? 0 : pose.lean * ((centerY - (y + 0.5)) / radiusY) * 4.2;
+  }
   const geometry: BodyGeometry = {
+    centerX: CENTER_X,
+    centerY,
     radiusX,
     radiusY,
-    centerY: GROUND - pose.lift - radiusY,
-    lift: pose.lift,
+    lift: melted ? 0 : pose.lift,
+    lean: melted ? 0 : pose.lean,
     time,
-    state,
+    expression,
+    melted,
+    wave: Math.sin(time * 8.5) * 3.5,
+    pulse: meltPulse(time),
+    drips: MELT_DRIP_OFFSETS.map((_, index) => MELT_DRIP_TOP + dripLength(time, index)),
+    wobble,
+    skew,
   };
   const mask = buildMask(geometry);
+  const depths = buildEdgeDepths(mask);
   const buffer = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
-  paintBackground(buffer, palette);
-  paintShadow(buffer, palette, geometry, pose);
-  paintHud(buffer, palette, time);
   paintHalo(buffer, mask, palette);
   paintBody(buffer, mask, geometry, palette);
+  paintRim(buffer, mask, depths, geometry, palette);
   paintOutline(buffer, mask, geometry, palette);
-  paintFace(buffer, mask, geometry, palette, state, gazeX, gazeY, blink);
-  paintGlints(buffer, mask, geometry, palette, time);
-  paintCrt(buffer, time);
-  applyGlitch(buffer, palette, glitch, time, seed);
+  drawFace(
+    buffer,
+    mask,
+    {
+      centerX: geometry.centerX,
+      centerY: geometry.centerY,
+      lean: geometry.lean,
+      time,
+      melted,
+    },
+    palette,
+    expression,
+    gaze.x,
+    gaze.y,
+    blink,
+  );
+  paintGlints(buffer, mask, geometry, palette, expression, time);
+  applyScanlines(buffer, mask, time, expression);
+  applyGlitch(buffer, mask, palette, glitch, time, seed);
   return buffer;
 }
