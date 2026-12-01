@@ -22,14 +22,14 @@ import type {
   FastProposalData,
 } from "@/lib/global/assistant/contracts";
 import {
+  ASSISTANT_CONVERSATION_HEADER,
+  emptyAssistantHistory,
   HOME_ASSISTANT_ENDPOINT,
   MEMBER_APPROVAL_TOOL_NAMES,
 } from "@/lib/global/assistant/contracts";
 import {
   clearConversation,
-  getConversationHistory,
   getOrCreateConversation,
-  saveUiMessage,
 } from "@/lib/global/assistant/conversations";
 import { parseFastReadCommand } from "@/lib/global/assistant/fast-path/commands";
 import {
@@ -71,7 +71,6 @@ import { reportError } from "@/lib/global/error-reporting";
 
 const BOUNDARY = "assistant-home";
 const MAX_STEPS = 12;
-const CONVERSATION_HEADER = "x-assistant-conversation-id";
 const FAST_PATH_HEADER = "x-assistant-fast-path";
 const FAST_PATH_TOOL_HEADER = "x-assistant-fast-path-tool";
 const FAST_PATH_READ = "read";
@@ -161,26 +160,10 @@ function auditApprovalContinuation(pathname: string | undefined): void {
   }
 }
 
-async function guardRefusalResponse(
-  identity: Identity,
+function guardRefusalResponse(
   conversation: AssistantConversation,
   messages: UIMessage[],
-): Promise<Response> {
-  const userMessage = messages[messages.length - 1];
-
-  if (userMessage?.role === "user") {
-    try {
-      await saveUiMessage(identity, conversation.conversationId, userMessage);
-    } catch (error) {
-      reportError(error, {
-        source: "server",
-        boundary: BOUNDARY,
-        route: HOME_ASSISTANT_ENDPOINT,
-        section: "persist-blocked-message",
-      });
-    }
-  }
-
+): Response {
   const textId = crypto.randomUUID();
 
   const stream = createUIMessageStream<UIMessage>({
@@ -192,28 +175,12 @@ async function guardRefusalResponse(
       writer.write({ type: "text-end", id: textId });
       writer.write({ type: "finish", finishReason: "stop" });
     },
-    onEnd: async ({ responseMessage }) => {
-      try {
-        await saveUiMessage(
-          identity,
-          conversation.conversationId,
-          responseMessage,
-        );
-      } catch (error) {
-        reportError(error, {
-          source: "server",
-          boundary: BOUNDARY,
-          route: HOME_ASSISTANT_ENDPOINT,
-          section: "persist-refusal",
-        });
-      }
-    },
   });
 
   return createUIMessageStreamResponse({
     stream,
     headers: {
-      [CONVERSATION_HEADER]: conversation.conversationId,
+      [ASSISTANT_CONVERSATION_HEADER]: conversation.conversationId,
       [ASSISTANT_GUARD_HEADER]: ASSISTANT_GUARD_BLOCKED_CODE,
       "cache-control": "no-store",
     },
@@ -226,11 +193,9 @@ interface FastPathResponseOptions {
   toolName?: string;
   proposal?: FastProposalData;
   latencyMs?: number;
-  section: string;
 }
 
 function fastPathResponse(
-  identity: Identity,
   conversation: AssistantConversation,
   messages: UIMessage[],
   options: FastPathResponseOptions,
@@ -252,28 +217,12 @@ function fastPathResponse(
 
       writer.write({ type: "finish", finishReason: "stop" });
     },
-    onEnd: async ({ responseMessage }) => {
-      try {
-        await saveUiMessage(
-          identity,
-          conversation.conversationId,
-          responseMessage,
-        );
-      } catch (error) {
-        reportError(error, {
-          source: "server",
-          boundary: BOUNDARY,
-          route: HOME_ASSISTANT_ENDPOINT,
-          section: options.section,
-        });
-      }
-    },
   });
 
   return createUIMessageStreamResponse({
     stream,
     headers: {
-      [CONVERSATION_HEADER]: conversation.conversationId,
+      [ASSISTANT_CONVERSATION_HEADER]: conversation.conversationId,
       [FAST_PATH_HEADER]: options.fastPath,
       ...(options.toolName
         ? { [FAST_PATH_TOOL_HEADER]: options.toolName }
@@ -305,9 +254,11 @@ export async function GET(): Promise<Response> {
   if (identity instanceof Response) return identity;
 
   try {
-    const history = await getConversationHistory(identity);
+    const conversation = await getOrCreateConversation(identity);
 
-    return Response.json(history, { headers: { "cache-control": "no-store" } });
+    return Response.json(emptyAssistantHistory(conversation.conversationId), {
+      headers: { "cache-control": "no-store" },
+    });
   } catch (error) {
     return failure(
       error,
@@ -443,8 +394,6 @@ export async function POST(request: Request): Promise<Response> {
       matched = true;
 
       try {
-        await saveUiMessage(identity, conversation.conversationId, lastMessage);
-
         const fastReadResult = await executeFastReadCommand(fastReadCommand, {
           identity,
           conversationId: conversation.conversationId,
@@ -460,12 +409,11 @@ export async function POST(request: Request): Promise<Response> {
           textLength,
         });
 
-        return fastPathResponse(identity, conversation, messages, {
+        return fastPathResponse(conversation, messages, {
           text: fastReadResult.text,
           fastPath: FAST_PATH_READ,
           toolName: fastReadResult.toolName,
           latencyMs: fastReadResult.latencyMs,
-          section: "persist-fast-path",
         });
       } catch (error) {
         reportError(error, {
@@ -493,8 +441,6 @@ export async function POST(request: Request): Promise<Response> {
       matched = true;
 
       try {
-        await saveUiMessage(identity, conversation.conversationId, lastMessage);
-
         if (fastWriteCommand.kind === "clarification") {
           logFastPathEvent({
             event: "hit",
@@ -503,10 +449,9 @@ export async function POST(request: Request): Promise<Response> {
             textLength,
           });
 
-          return fastPathResponse(identity, conversation, messages, {
+          return fastPathResponse(conversation, messages, {
             text: fastWriteCommand.text,
             fastPath: FAST_PATH_WRITE,
-            section: "persist-fast-path-write",
           });
         }
 
@@ -528,11 +473,10 @@ export async function POST(request: Request): Promise<Response> {
             textLength,
           });
 
-          return fastPathResponse(identity, conversation, messages, {
+          return fastPathResponse(conversation, messages, {
             text: fastWriteResult.text,
             fastPath: FAST_PATH_WRITE,
             latencyMs: fastWriteResult.latencyMs,
-            section: "persist-fast-path-write",
           });
         }
 
@@ -545,13 +489,12 @@ export async function POST(request: Request): Promise<Response> {
           textLength,
         });
 
-        return fastPathResponse(identity, conversation, messages, {
+        return fastPathResponse(conversation, messages, {
           text: fastWriteResult.text,
           fastPath: FAST_PATH_WRITE,
           toolName: "createTask",
           proposal: fastWriteResult.data,
           latencyMs: fastWriteResult.latencyMs,
-          section: "persist-fast-path-write",
         });
       } catch (error) {
         reportError(error, {
@@ -603,7 +546,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   if (!decision.allowed) {
-    return guardRefusalResponse(identity, conversation, messages);
+    return guardRefusalResponse(conversation, messages);
   }
 
   toolMode = decision.mode;
@@ -638,19 +581,6 @@ export async function POST(request: Request): Promise<Response> {
     modelMessages = await convertToModelMessages(messages, { tools });
   } catch {
     return jsonError(400, "invalid-messages", "Messages could not be converted.");
-  }
-
-  try {
-    await saveUiMessage(identity, conversation.conversationId, lastMessage);
-  } catch (error) {
-    return failure(
-      error,
-      500,
-      "internal-error",
-      lastMessage.role === "user"
-        ? "Unable to save the message."
-        : "Unable to save the approval response.",
-    );
   }
 
   let approvalSecret: string;
@@ -692,23 +622,7 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   return result.toUIMessageStreamResponse({
-    headers: { [CONVERSATION_HEADER]: conversation.conversationId },
+    headers: { [ASSISTANT_CONVERSATION_HEADER]: conversation.conversationId },
     originalMessages: messages,
-    onEnd: async ({ responseMessage }) => {
-      try {
-        await saveUiMessage(
-          identity,
-          conversation.conversationId,
-          responseMessage,
-        );
-      } catch (error) {
-        reportError(error, {
-          source: "server",
-          boundary: BOUNDARY,
-          route: HOME_ASSISTANT_ENDPOINT,
-          section: "persist-response",
-        });
-      }
-    },
   });
 }

@@ -13,6 +13,7 @@ import type {
   FastProposalStatus,
 } from "@/lib/global/assistant/contracts";
 import {
+  ASSISTANT_CONVERSATION_HEADER,
   HOME_ASSISTANT_ENDPOINT,
   PUBLIC_ASSISTANT_ENDPOINT,
 } from "@/lib/global/assistant/contracts";
@@ -21,9 +22,12 @@ import type { AssistantVariant } from "@/components/global/assistant/assistant-c
 import { getAssistantCopy } from "@/components/global/assistant/assistant-copy";
 import {
   clearAssistantMessages,
+  clearMemberMessages,
   readAssistantMessages,
   readAssistantSessionId,
+  readMemberMessages,
   writeAssistantMessages,
+  writeMemberMessages,
 } from "@/components/global/assistant/assistant-session";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { readFastProposalData } from "@/components/global/assistant/AssistantProposalCard";
@@ -96,6 +100,12 @@ export function AssistantPanel({
         fetch: async (request: RequestInfo | URL, init?: RequestInit) => {
           const response = await fetch(request, init);
           if (response.status === 503) setUnavailable(true);
+          const responseConversationId = response.headers.get(
+            ASSISTANT_CONVERSATION_HEADER,
+          );
+          if (responseConversationId) {
+            conversationIdRef.current = responseConversationId;
+          }
           return response;
         },
         prepareSendMessagesRequest: ({ messages: outgoing }) => ({
@@ -177,7 +187,7 @@ export function AssistantPanel({
 
         const history = (await response.json()) as AssistantHistory;
         conversationIdRef.current = history.conversationId;
-        setMessages(history.messages);
+        setMessages(readMemberMessages(history.conversationId));
       } catch {
         setHistoryError(true);
       } finally {
@@ -189,8 +199,18 @@ export function AssistantPanel({
   }, [isMember, setMessages]);
 
   React.useEffect(() => {
-    if (isMember || !hydrated) return;
-    writeAssistantMessages(messages);
+    if (!hydrated) return;
+
+    if (!isMember) {
+      writeAssistantMessages(messages);
+      return;
+    }
+
+    const conversationId = conversationIdRef.current;
+
+    if (!conversationId) return;
+
+    writeMemberMessages(conversationId, messages);
   }, [hydrated, isMember, messages]);
 
   React.useEffect(() => {
@@ -226,18 +246,19 @@ export function AssistantPanel({
       return;
     }
 
+    const conversationId = conversationIdRef.current;
+
+    if (conversationId) clearMemberMessages(conversationId);
+
+    setMessages([]);
+    clearError();
+
     try {
       const response = await fetch(HOME_ASSISTANT_ENDPOINT, {
         method: "DELETE",
       });
 
-      if (!response.ok) {
-        setClearFailed(true);
-        return;
-      }
-
-      setMessages([]);
-      clearError();
+      if (!response.ok) setClearFailed(true);
     } catch {
       setClearFailed(true);
     }

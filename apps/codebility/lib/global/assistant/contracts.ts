@@ -3,6 +3,7 @@ import type { Identity } from "@/lib/global/authorize";
 
 export const HOME_ASSISTANT_ENDPOINT = "/api/assistant/home";
 export const PUBLIC_ASSISTANT_ENDPOINT = "/api/assistant/public";
+export const ASSISTANT_CONVERSATION_HEADER = "x-assistant-conversation-id";
 
 export const MEMBER_APPROVAL_TOOL_NAMES = [
   "move_task",
@@ -19,6 +20,12 @@ export interface MemberToolContext {
 export interface AssistantHistory {
   conversationId: string;
   messages: UIMessage[];
+}
+
+export function emptyAssistantHistory(
+  conversationId: string,
+): AssistantHistory {
+  return { conversationId, messages: [] };
 }
 
 export interface AssistantConversation {

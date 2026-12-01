@@ -15,8 +15,12 @@ export default defineConfig({
     environment: "node",
     include: [
       "lib/global/assistant/tooling/__tests__/**/*.test.ts",
+      "lib/global/assistant/navigation/__tests__/**/*.test.ts",
       "lib/global/assistant/guardrails/__tests__/**/*.test.ts",
       "lib/global/assistant/fast-path/__tests__/**/*.test.ts",
+      "lib/global/assistant/__tests__/**/*.test.ts",
+      "components/global/assistant/__tests__/**/*.test.ts",
+      "components/global/assistant/slime/__tests__/**/*.test.ts",
     ],
   },
 });
