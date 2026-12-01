@@ -25,8 +25,10 @@ import {
   clearMemberMessages,
   readAssistantMessages,
   readAssistantSessionId,
+  readMemberConversationId,
   readMemberMessages,
   writeAssistantMessages,
+  writeMemberConversationId,
   writeMemberMessages,
 } from "@/components/global/assistant/assistant-session";
 import { collectAutoOpenTargets } from "@/components/global/assistant/assistant-navigation";
@@ -82,12 +84,25 @@ export function AssistantPanel({
   const theme = assistantTheme[variant];
   const copy = getAssistantCopy(variant, pathname);
 
+  const [cachedMember] = React.useState(() => {
+    if (!isMember) return null;
+
+    const conversationId = readMemberConversationId();
+
+    return conversationId
+      ? { conversationId, messages: readMemberMessages(conversationId) }
+      : null;
+  });
   const [input, setInput] = React.useState("");
-  const [hydrated, setHydrated] = React.useState(false);
+  const [hydrated, setHydrated] = React.useState(
+    () => !isMember || cachedMember !== null,
+  );
   const [unavailable, setUnavailable] = React.useState(false);
   const [historyError, setHistoryError] = React.useState(false);
   const [clearFailed, setClearFailed] = React.useState(false);
-  const conversationIdRef = React.useRef<string | null>(null);
+  const conversationIdRef = React.useRef<string | null>(
+    cachedMember?.conversationId ?? null,
+  );
   const sessionIdRef = React.useRef("");
   const loadedRef = React.useRef(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
@@ -110,6 +125,7 @@ export function AssistantPanel({
           );
           if (responseConversationId) {
             conversationIdRef.current = responseConversationId;
+            if (isMember) writeMemberConversationId(responseConversationId);
           }
           return response;
         },
@@ -140,6 +156,7 @@ export function AssistantPanel({
     clearError,
   } = useChat({
     id: variant + "-assistant",
+    messages: cachedMember?.messages ?? [],
     transport,
     sendAutomaticallyWhen: ({ messages: current }) => {
       const pending = pendingApprovalRef.current;
@@ -163,6 +180,12 @@ export function AssistantPanel({
     },
   });
 
+  const messagesRef = React.useRef(messages);
+
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   React.useEffect(() => {
     if (loadedRef.current) return;
     loadedRef.current = true;
@@ -173,6 +196,8 @@ export function AssistantPanel({
       setHydrated(true);
       return;
     }
+
+    if (conversationIdRef.current) return;
 
     const loadHistory = async () => {
       try {
@@ -192,7 +217,11 @@ export function AssistantPanel({
 
         const history = (await response.json()) as AssistantHistory;
         conversationIdRef.current = history.conversationId;
-        setMessages(readMemberMessages(history.conversationId));
+        writeMemberConversationId(history.conversationId);
+
+        if (messagesRef.current.length === 0) {
+          setMessages(readMemberMessages(history.conversationId));
+        }
       } catch {
         setHistoryError(true);
       } finally {

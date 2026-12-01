@@ -5,6 +5,10 @@ const MESSAGES_KEY = "codebility.assistant.messages";
 const MEMBER_MESSAGES_PREFIX = "codebility.assistant.member.";
 const MEMBER_MESSAGES_LIMIT = 20;
 const SESSION_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+const CONVERSATION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+let memberConversationId: string | null = null;
 
 function createSessionId() {
   return crypto.randomUUID().replace(/-/g, "");
@@ -67,6 +71,20 @@ export function writeAssistantMessages(messages: UIMessage[]) {
   } catch {
     return;
   }
+}
+
+export function readMemberConversationId(): string | null {
+  return memberConversationId;
+}
+
+export function writeMemberConversationId(conversationId: string) {
+  if (!CONVERSATION_ID_PATTERN.test(conversationId)) return;
+
+  memberConversationId = conversationId;
+}
+
+export function clearMemberConversationId() {
+  memberConversationId = null;
 }
 
 export function readMemberMessages(conversationId: string): UIMessage[] {

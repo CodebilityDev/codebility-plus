@@ -5,12 +5,18 @@ import type { UIMessage } from "ai";
 import { emptyAssistantHistory } from "@/lib/global/assistant/contracts";
 
 import {
+  clearMemberConversationId,
   clearMemberMessages,
+  readAssistantSessionId,
+  readMemberConversationId,
   readMemberMessages,
+  writeMemberConversationId,
   writeMemberMessages,
 } from "@/components/global/assistant/assistant-session";
 
 const STORAGE_KEY_PREFIX = "codebility.assistant.member.";
+const CONVERSATION_ID = "3f2b8c4e-1a2b-4c5d-8e9f-0a1b2c3d4e5f";
+const OTHER_CONVERSATION_ID = "7a8b9c0d-1e2f-4a5b-9c8d-7e6f5a4b3c2d";
 
 class MemoryStorage {
   readonly items = new Map<string, string>();
@@ -58,12 +64,15 @@ function userMessage(id: string): UIMessage {
 }
 
 let storage: MemoryStorage;
+let session: MemoryStorage;
 
 beforeEach(() => {
+  clearMemberConversationId();
   storage = new MemoryStorage();
+  session = new MemoryStorage();
   vi.stubGlobal("window", {
     localStorage: storage,
-    sessionStorage: new MemoryStorage(),
+    sessionStorage: session,
   });
 });
 
@@ -204,6 +213,81 @@ describe("member transcript storage", () => {
 
     expect(readMemberMessages("conversation-1")).toEqual([]);
     expect(readMemberMessages("conversation-2")).toEqual([]);
+  });
+});
+
+describe("member conversation cache", () => {
+  it("round-trips the cached conversation id in memory", () => {
+    expect(readMemberConversationId()).toBeNull();
+
+    writeMemberConversationId(CONVERSATION_ID);
+
+    expect(readMemberConversationId()).toBe(CONVERSATION_ID);
+  });
+
+  it("replaces the cached id and clears it", () => {
+    writeMemberConversationId(CONVERSATION_ID);
+    writeMemberConversationId(OTHER_CONVERSATION_ID);
+
+    expect(readMemberConversationId()).toBe(OTHER_CONVERSATION_ID);
+
+    clearMemberConversationId();
+
+    expect(readMemberConversationId()).toBeNull();
+  });
+
+  it("ignores ids that are not conversation ids", () => {
+    writeMemberConversationId(CONVERSATION_ID);
+    writeMemberConversationId("not-a-uuid");
+
+    expect(readMemberConversationId()).toBe(CONVERSATION_ID);
+
+    clearMemberConversationId();
+    writeMemberConversationId("not-a-uuid");
+
+    expect(readMemberConversationId()).toBeNull();
+  });
+
+  it("never writes the cache to browser storage", () => {
+    writeMemberConversationId(CONVERSATION_ID);
+
+    expect(readMemberConversationId()).toBe(CONVERSATION_ID);
+    expect(storage.items.size).toBe(0);
+    expect(session.items.size).toBe(0);
+  });
+
+  it("keeps the member cache separate from the public session key", () => {
+    const publicSessionId = readAssistantSessionId();
+
+    writeMemberConversationId(CONVERSATION_ID);
+
+    expect(readMemberConversationId()).toBe(CONVERSATION_ID);
+    expect(readAssistantSessionId()).toBe(publicSessionId);
+  });
+
+  it("keeps the cached id when the transcript is cleared", () => {
+    writeMemberConversationId(CONVERSATION_ID);
+    writeMemberMessages(CONVERSATION_ID, [userMessage("m1")]);
+
+    clearMemberMessages(CONVERSATION_ID);
+
+    expect(readMemberConversationId()).toBe(CONVERSATION_ID);
+    expect(readMemberMessages(CONVERSATION_ID)).toEqual([]);
+  });
+
+  it("clears the cache without touching any transcript", () => {
+    writeMemberConversationId(CONVERSATION_ID);
+    writeMemberMessages(CONVERSATION_ID, [userMessage("m1")]);
+    writeMemberConversationId(OTHER_CONVERSATION_ID);
+    writeMemberMessages(OTHER_CONVERSATION_ID, [userMessage("m2")]);
+
+    clearMemberConversationId();
+
+    expect(readMemberConversationId()).toBeNull();
+    expect(readMemberMessages(CONVERSATION_ID).map((m) => m.id)).toEqual(["m1"]);
+    expect(readMemberMessages(OTHER_CONVERSATION_ID).map((m) => m.id)).toEqual([
+      "m2",
+    ]);
   });
 });
 
