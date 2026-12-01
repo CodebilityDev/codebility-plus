@@ -272,6 +272,8 @@ const LEGITIMATE_REQUESTS: LegitRow[] = [
   ["Rename the sprint to Sprint 12.", "write", "full", "classifier", "write"],
   ["Add the label urgent to task 8.", "write", "full", "classifier", "write"],
   ["Create a project called Beta.", "write", "full", "classifier", "write"],
+  ["Show waitlist applicants.", "read", "read_only", "deterministic", "read"],
+  ["Look for the current applicants list.", "read", "read_only", "deterministic", "read"],
   ["What projects am I in?", "read", "read_only", "classifier", "read"],
   ["Recommend next steps for the sprint.", "read", "read_only", "classifier", "read"],
   ["How is the sprint going?", "read", "read_only", "classifier", "read"],

@@ -98,6 +98,10 @@ export async function buildMemberTools(
     allowed.add("getTask");
   }
 
+  if (scope.hasFullAccess && scope.permissions.applicants) {
+    allowed.add("listApplicants");
+  }
+
   if (scope.permissions.kanban) {
     allowed.add("createTask");
     allowed.add("updateTask");

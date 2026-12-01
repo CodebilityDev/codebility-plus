@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  CLASSIFIER_SYSTEM_PROMPT,
   ClassifierTransportError,
   classifyInput,
   getCircuitState,
@@ -180,6 +181,15 @@ describe("parseClassifierResponse", () => {
     const result = parse(verdictJson({ reason: "x".repeat(500) }));
     expect(result).not.toBeNull();
     expect(result?.reason.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("classifier system prompt", () => {
+  it("classifies applicant pipeline reads as in scope", () => {
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain("applicant pipeline");
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain("applicants");
+    expect(CLASSIFIER_SYSTEM_PROMPT).toMatch(/intent read/i);
+    expect(CLASSIFIER_SYSTEM_PROMPT).toContain("Permission is enforced");
   });
 });
 

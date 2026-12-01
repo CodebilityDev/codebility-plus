@@ -184,6 +184,7 @@ describe("tool contract surface", () => {
       "getMyWork",
       "getProjectContext",
       "getTask",
+      "listApplicants",
       "listProjects",
       "listSprints",
       "searchTasks",
@@ -246,6 +247,60 @@ describe("tool contract surface", () => {
         Object.entries(writeTools).map(([name, tool]) => [name, toJsonSchema(tool)]),
       ),
     ).toMatchSnapshot();
+  });
+});
+
+describe("applicant read surface", () => {
+  const applicantContract = contractEntries.find(
+    (entry) => entry.name === "listApplicants",
+  );
+
+  it("bounds the applicant list filters", () => {
+    expect(applicantContract).toBeDefined();
+
+    const nodes = new Map(
+      collectSchemaEntries(
+        applicantContract?.jsonSchema ?? {},
+        "listApplicants",
+      ).map((entry) => [entry.path, entry.node]),
+    );
+
+    expect(enumValues(nodes.get("listApplicants.status") ?? {})).toEqual([
+      "applying",
+      "testing",
+      "onboarding",
+      "waitlist",
+      "denied",
+    ]);
+    expect(nodes.get("listApplicants.active")?.type).toBe("boolean");
+    expect(nodes.get("listApplicants.search")?.maxLength).toBe(80);
+    expect(nodes.get("listApplicants.limit")?.maximum).toBe(25);
+    expect(nodes.get("listApplicants.limit")?.minimum).toBe(1);
+    expect(nodes.get("listApplicants.cursor")?.type).toBe("string");
+  });
+
+  it("refuses the applicant read without full access or the applicants permission", async () => {
+    const restrictedScopes: AssistantScope[] = [
+      { ...fakeScope(), hasFullAccess: false },
+      {
+        ...fakeScope(),
+        permissions: permissions(
+          PERMISSION_KEYS.filter((key) => key !== "applicants"),
+        ),
+      },
+    ];
+
+    for (const scope of restrictedScopes) {
+      const tools = buildReadTools({
+        ...context,
+        scope,
+      }) as unknown as Record<string, BuiltTool>;
+      const envelope = (await tools.listApplicants?.execute?.({})) as {
+        error?: { code: string };
+      };
+
+      expect(envelope.error?.code).toBe("FORBIDDEN_ROLE");
+    }
   });
 });
 

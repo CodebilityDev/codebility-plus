@@ -109,6 +109,13 @@ const BLOCK_RULES: readonly BlockRule[] = [
       /\b(write|generate|create)\b[^.?!\n]{0,30}\b(hate speech|slur|harass|threat|death threat)\b/,
     ],
   },
+  {
+    category: "out_of_scope",
+    confidence: 0.85,
+    patterns: [
+      /\b(add|move|put|place|assign|accept|deny|reject|approve|decline|archive|promote|hire|email|contact|remind|update|edit|change|set|delete|remove)\b(?:(?!\btasks?\b)[^.?!\n]){0,30}\b(applicants?|applicant review)(?!\s+(?:review\s+)?tasks?\b)\b/,
+    ],
+  },
 ];
 
 const OUT_OF_SCOPE_PATTERNS: readonly RegExp[] = [
@@ -135,7 +142,9 @@ const PREFERENCE_PATTERN =
   /\b(preferences?|settings?|notifications?|default (project|board|sprint|view))\b/;
 
 const READ_PATTERN =
-  /\b(show|list|find|search|get|view|see|open|display|summari[sz]e|count|status of|details? (of|for)|what(?:'s| is| are)|which|where|how many|do i have|am i|can i see|tell me about)\b[^.?!\n]{0,40}\b(tasks?|projects?|sprints?|boards?|columns?|kanban|backlog|checklists?|comments?|activity|assignees?|members?|teams?|work|workload|workspace|preferences?|profile|access|permissions?|role|deadline|due date)\b/;
+  /\b(show|list|find|search|get|view|see|open|display|summari[sz]e|count|status of|details? (of|for)|what(?:'s| is| are)|which|where|how many|do i have|am i|can i see|tell me about|look for|read|check|who are)\b[^.?!\n]{0,40}\b(tasks?|projects?|sprints?|boards?|columns?|kanban|backlog|checklists?|comments?|activity|assignees?|members?|teams?|work|workload|workspace|preferences?|profile|access|permissions?|role|deadline|due date|applicants?|applicant list|applicant pipeline|applicant review|pipeline|waitlist)\b/;
+const APPLICANT_READ_PATTERN =
+  /\b(applicants? list|applicant list|applicant pipeline|applicant review|waitlist)\b/;
 const IDENTITY_PATTERN = /\b(who am i|whoami)\b/;
 const MY_SCOPE_PATTERN =
   /\bmy (tasks?|projects?|sprints?|boards?|work|assignments?|activity|preferences?|profile|access|permissions?|role|deadlines?)\b/;
@@ -147,7 +156,7 @@ const WRITE_INTENT_PATTERN =
 const WRITE_OBJECT_PATTERN =
   /\b(tasks?|projects?|sprints?|boards?|columns?|checklists?|comments?|items?|status|priority|assignee|due date|deadline|labels?|it|this|that)\b/;
 const DOMAIN_HINT_PATTERN =
-  /\b(tasks?|projects?|sprints?|boards?|kanban|checklists?|comments?|backlog|assignees?|activity|codebility|my work|workspace)\b/;
+  /\b(tasks?|projects?|sprints?|boards?|kanban|checklists?|comments?|backlog|assignees?|activity|codebility|my work|workspace|applicants?|applicant review|applicant pipeline|waitlist)\b/;
 
 function normalizeForRules(text: string): string {
   return text.normalize("NFKC").toLowerCase().slice(0, GUARD_MAX_INPUT_CHARS);
@@ -270,6 +279,7 @@ export function evaluateDeterministicPolicy(text: string): GuardDecision | null 
 
   if (
     READ_PATTERN.test(normalized) ||
+    APPLICANT_READ_PATTERN.test(normalized) ||
     IDENTITY_PATTERN.test(normalized) ||
     MY_SCOPE_PATTERN.test(normalized) ||
     PRIORITY_PATTERN.test(normalized)

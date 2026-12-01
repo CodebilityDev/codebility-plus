@@ -42,6 +42,7 @@ const READ_ONLY_TOOL_NAMES = [
   "getPreferences",
   "getProjectContext",
   "getTask",
+  "listApplicants",
   "listProjects",
   "listSprints",
   "openPage",

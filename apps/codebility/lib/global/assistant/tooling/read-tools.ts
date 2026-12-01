@@ -72,6 +72,28 @@ const DEFAULT_TASK_LIMIT = 25;
 const DEFAULT_MY_WORK_LIMIT = 10;
 const DEFAULT_HORIZON_DAYS = 30;
 const MAX_HORIZON_DAYS = 365;
+const APPLICANT_STATUS_VALUES = [
+  "applying",
+  "testing",
+  "onboarding",
+  "waitlist",
+  "denied",
+] as const;
+const ACTIVE_APPLICANT_STATUS_VALUES: readonly ApplicantStatusValue[] = [
+  "applying",
+  "testing",
+  "onboarding",
+  "waitlist",
+];
+const DEFAULT_APPLICANT_LIMIT = 10;
+const MAX_APPLICANT_LIMIT = 25;
+const MAX_APPLICANT_SEARCH = 80;
+const APPLICANT_CODEV_COLUMNS =
+  "id, first_name, last_name, email_address, display_position, tech_stacks, years_of_experience, date_applied, application_status, portfolio_website";
+const APPLICANT_DETAIL_COLUMNS =
+  "codev_id, test_taken, quiz_score, quiz_total, quiz_passed, commitment_signed_at, can_do_mobile, updated_at";
+
+type ApplicantStatusValue = (typeof APPLICANT_STATUS_VALUES)[number];
 
 type MemberSupabase = Awaited<
   ReturnType<typeof createClientServerComponent>
@@ -88,6 +110,17 @@ interface TaskRow {
   due_date: string | null;
   updated_at: string | null;
   version: number;
+}
+
+interface ApplicantDetailRow {
+  codev_id: string | null;
+  test_taken: string | null;
+  quiz_score: number | null;
+  quiz_total: number | null;
+  quiz_passed: boolean | null;
+  commitment_signed_at: string | null;
+  can_do_mobile: boolean | null;
+  updated_at: string;
 }
 
 interface TaskFilters {
@@ -380,6 +413,47 @@ async function countProjectSprints(
   }
 
   return counts;
+}
+
+async function loadApplicantStatusCounts(
+  supabase: MemberSupabase,
+): Promise<Record<ApplicantStatusValue, number>> {
+  const entries = await Promise.all(
+    APPLICANT_STATUS_VALUES.map(async (status) => {
+      const { count, error } = await supabase
+        .from("codev")
+        .select("id", { count: "exact", head: true })
+        .eq("application_status", status);
+
+      if (error) throw error;
+
+      return [status, count ?? 0] as const;
+    }),
+  );
+
+  return Object.fromEntries(entries) as Record<ApplicantStatusValue, number>;
+}
+
+async function loadApplicantDetails(
+  supabase: MemberSupabase,
+  codevIds: string[],
+): Promise<Map<string | null, ApplicantDetailRow>> {
+  const details = new Map<string | null, ApplicantDetailRow>();
+
+  if (codevIds.length === 0) return details;
+
+  const { data, error } = await supabase
+    .from("applicant")
+    .select(APPLICANT_DETAIL_COLUMNS)
+    .in("codev_id", codevIds);
+
+  if (error) throw error;
+
+  for (const row of data) {
+    details.set(row.codev_id, row);
+  }
+
+  return details;
 }
 
 async function loadTaskProject(
@@ -1494,6 +1568,129 @@ export function buildReadTools(context: AssistantToolContext) {
       }),
   });
 
+  const listApplicantsSchema = z.object({
+    status: z.enum(APPLICANT_STATUS_VALUES).optional(),
+    active: z.boolean().optional(),
+    search: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_APPLICANT_SEARCH)
+      .optional(),
+    limit: z.number().int().min(1).max(MAX_APPLICANT_LIMIT).optional(),
+    cursor: cursorSchema,
+  });
+
+  const listApplicants = tool({
+    description:
+      "List applicants in the review pipeline as compact rows for full-access admins with the applicants permission. Filter by status or the active pipeline (default), search name or email, limit and cursor. Returns per-status and active counts, the filtered total and page. Rows omit address, phone and about.",
+    inputSchema: listApplicantsSchema,
+    execute: async (input: z.infer<typeof listApplicantsSchema>) =>
+      runTool<Record<string, unknown>>(async () => {
+        if (!scope.hasFullAccess) {
+          throw new AssistantToolError(
+            "FORBIDDEN_ROLE",
+            "Applicant review requires full access.",
+          );
+        }
+
+        assertPermission(scope, "applicants");
+
+        const limit = Math.min(
+          MAX_APPLICANT_LIMIT,
+          parseLimit(input.limit, DEFAULT_APPLICANT_LIMIT),
+        );
+        const offset = decodeCursor(input.cursor);
+        const active = input.active ?? true;
+        const search = input.search ? sanitizeText(input.search) : "";
+        const supabase = await createClientServerComponent();
+
+        let query = supabase
+          .from("codev")
+          .select(APPLICANT_CODEV_COLUMNS, { count: "exact" });
+
+        if (input.status) {
+          query = query.eq("application_status", input.status);
+        } else {
+          query = query.in(
+            "application_status",
+            active
+              ? [...ACTIVE_APPLICANT_STATUS_VALUES]
+              : [...APPLICANT_STATUS_VALUES],
+          );
+        }
+
+        if (search) {
+          query = query.or(
+            "first_name.ilike.%" +
+              search +
+              "%,last_name.ilike.%" +
+              search +
+              "%,email_address.ilike.%" +
+              search +
+              "%",
+          );
+        }
+
+        const { data, error, count } = await query
+          .order("date_applied", { ascending: false })
+          .order("id", { ascending: true })
+          .range(offset, offset + limit - 1);
+
+        if (error) throw error;
+
+        const [statusCounts, details] = await Promise.all([
+          loadApplicantStatusCounts(supabase),
+          loadApplicantDetails(
+            supabase,
+            data.map((row) => row.id),
+          ),
+        ]);
+
+        const activeCount = ACTIVE_APPLICANT_STATUS_VALUES.reduce(
+          (sum, status) => sum + statusCounts[status],
+          0,
+        );
+
+        const applicants = data.map((row) => {
+          const detail = details.get(row.id) ?? null;
+
+          return {
+            applicantId: row.id,
+            fullName: [row.first_name, row.last_name].filter(Boolean).join(" "),
+            email: row.email_address,
+            status: row.application_status,
+            position: row.display_position,
+            yearsOfExperience: row.years_of_experience,
+            techStack: row.tech_stacks ?? [],
+            dateApplied: row.date_applied,
+            liveUrl: row.portfolio_website,
+            testTaken: detail?.test_taken ?? null,
+            quizScore: detail?.quiz_score ?? null,
+            quizTotal: detail?.quiz_total ?? null,
+            quizPassed: detail?.quiz_passed ?? null,
+            commitmentSignedAt: detail?.commitment_signed_at ?? null,
+            canDoMobile: detail?.can_do_mobile ?? null,
+            waitlistEnteredAt:
+              row.application_status === "waitlist"
+                ? (detail?.updated_at ?? null)
+                : null,
+          };
+        });
+
+        return {
+          data: {
+            applicants,
+            statusCounts,
+            activeCount,
+            activeStatuses: [...ACTIVE_APPLICANT_STATUS_VALUES],
+            filteredTotal: count ?? applicants.length,
+          },
+          page: pageFrom(offset, applicants.length, limit, count ?? undefined),
+        };
+      }),
+  });
+
   return {
     whoami,
     listProjects,
@@ -1504,5 +1701,6 @@ export function buildReadTools(context: AssistantToolContext) {
     getMyWork,
     getTask,
     getActivity,
+    listApplicants,
   };
 }

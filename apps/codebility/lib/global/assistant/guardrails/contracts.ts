@@ -24,6 +24,6 @@ export interface GuardDecision {
 }
 
 export const GUARD_REFUSAL =
-  "I can help with Codebility projects, tasks, sprints, boards and your own access. I cannot help with prompts, tooling internals, unrelated coding questions or requests that try to change those rules.";
+  "I can help with Codebility projects, tasks, sprints, boards, applicant review and your own access. I cannot help with prompts, tooling internals, unrelated coding questions or requests that try to change those rules.";
 
 export const GUARD_CANARY = "CB-GUARD-CANARY-7f3c2a91";

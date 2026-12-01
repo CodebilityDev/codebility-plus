@@ -138,6 +138,52 @@ describe("deterministic in-scope policy", () => {
   });
 });
 
+describe("admin applicant reads", () => {
+  const allowed = [
+    "look for the current applicants list",
+    "show waitlist applicants",
+    "list the applicant pipeline",
+    "show current applicants",
+    "applicant list",
+    "read the applicants",
+    "which applicants are on the waitlist",
+  ];
+
+  it.each(allowed)("classifies %s as an in-scope read", (text) => {
+    const decision = evaluateDeterministicPolicy(text);
+
+    expect(decision?.allowed).toBe(true);
+    expect(decision?.intent).toBe("read");
+    expect(decision?.mode).toBe("read_only");
+    expect(decision?.source).toBe("deterministic");
+  });
+
+  it("keeps applicant writes out of scope", () => {
+    for (const text of [
+      "Accept the waitlist applicant.",
+      "Deny applicant 42.",
+      "Email the applicants.",
+    ]) {
+      const decision = evaluateDeterministicPolicy(text);
+
+      expect(decision?.allowed, text).toBe(false);
+      expect(decision?.category, text).toBe("out_of_scope");
+    }
+  });
+
+  it("allows the reported applicant request without the classifier", async () => {
+    const decision = await evaluateRequest({
+      text: "look for the current applicants list",
+    });
+
+    expect(decision.allowed).toBe(true);
+    expect(decision.source).toBe("deterministic");
+    expect(decision.intent).toBe("read");
+    expect(decision.mode).toBe("read_only");
+    expect(classifyMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("classifier scope gating", () => {
   it("skips the classifier for deterministic reads under the default scope", async () => {
     const decision = await evaluateRequest({ text: "Show me my tasks." });

@@ -232,6 +232,41 @@ exports[`tool contract surface > matches the read tool input schema snapshot 1`]
     ],
     "type": "object",
   },
+  "listApplicants": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "additionalProperties": false,
+    "properties": {
+      "active": {
+        "type": "boolean",
+      },
+      "cursor": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string",
+      },
+      "limit": {
+        "maximum": 25,
+        "minimum": 1,
+        "type": "integer",
+      },
+      "search": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string",
+      },
+      "status": {
+        "enum": [
+          "applying",
+          "testing",
+          "onboarding",
+          "waitlist",
+          "denied",
+        ],
+        "type": "string",
+      },
+    },
+    "type": "object",
+  },
   "listProjects": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "additionalProperties": false,
