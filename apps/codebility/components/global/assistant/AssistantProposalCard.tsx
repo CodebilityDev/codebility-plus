@@ -5,6 +5,10 @@ import { ShieldQuestion } from "lucide-react";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import type {
+  FastProposalData,
+  FastProposalStatus,
+} from "@/lib/global/assistant/contracts";
 
 export interface AssistantProposalDiffEntry {
   entity: string;
@@ -30,9 +34,19 @@ export interface AssistantProposalPreview {
 export interface AssistantProposalCardProps {
   variant: AssistantVariant;
   proposal: AssistantProposalPreview;
+  status?: FastProposalStatus;
+  disabled?: boolean;
   onApprove: () => void;
   onDecline: () => void;
 }
+
+const PROPOSAL_STATUS_LABELS: Record<FastProposalStatus, string | null> = {
+  pending: null,
+  executing: "Executing...",
+  executed: "Applied.",
+  declined: "Declined.",
+  failed: "Failed.",
+};
 
 const HIDDEN_DIFF_FIELDS = new Set([
   "projectId",
@@ -145,9 +159,36 @@ export function readAssistantProposalPreview(
   };
 }
 
+function readStatus(value: unknown): FastProposalStatus {
+  return value === "executing" ||
+    value === "executed" ||
+    value === "declined" ||
+    value === "failed"
+    ? value
+    : "pending";
+}
+
+export function readFastProposalData(value: unknown): FastProposalData | null {
+  const preview = readAssistantProposalPreview(value);
+
+  if (!preview?.expiresAt) return null;
+
+  return {
+    ...preview,
+    expiresAt: preview.expiresAt,
+    status: readStatus(
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? (value as Record<string, unknown>).status
+        : undefined,
+    ),
+  };
+}
+
 export function AssistantProposalCard({
   variant,
   proposal,
+  status = "pending",
+  disabled = false,
   onApprove,
   onDecline,
 }: AssistantProposalCardProps) {
@@ -156,6 +197,8 @@ export function AssistantProposalCard({
   const visibleDiff = proposal.diff.filter(
     (entry) => !HIDDEN_DIFF_FIELDS.has(entry.field),
   );
+  const interactive = status === "pending" && !disabled;
+  const statusLabel = PROPOSAL_STATUS_LABELS[status];
 
   return (
     <div
@@ -231,8 +274,9 @@ export function AssistantProposalCard({
         <button
           type="button"
           onClick={onApprove}
+          disabled={!interactive}
           className={cn(
-            "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+            "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
             theme.approve,
           )}
         >
@@ -241,14 +285,21 @@ export function AssistantProposalCard({
         <button
           type="button"
           onClick={onDecline}
+          disabled={!interactive}
           className={cn(
-            "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+            "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
             theme.deny,
           )}
         >
           Decline
         </button>
       </div>
+
+      {statusLabel ? (
+        <p className={cn("mt-2 text-[11px] leading-relaxed", theme.muted)}>
+          {statusLabel}
+        </p>
+      ) : null}
     </div>
   );
 }

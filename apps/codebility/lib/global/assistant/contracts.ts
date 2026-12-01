@@ -46,3 +46,49 @@ export type AssistantRateLimitResult =
   | { ok: true; remaining: number; resetAt: string }
   | { ok: false; reason: "rate-limited"; resetAt: string }
   | { ok: false; reason: "unavailable"; error: string };
+
+export type FastProposalStatus =
+  | "pending"
+  | "executing"
+  | "executed"
+  | "declined"
+  | "failed";
+
+export interface FastProposalDiffEntry {
+  entity: string;
+  field: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface FastProposalBlastRadius {
+  taskCount: number;
+  projectCount: number;
+}
+
+export interface FastProposalData {
+  proposalId: string;
+  summary: string;
+  diff: FastProposalDiffEntry[];
+  blastRadius: FastProposalBlastRadius;
+  warnings: string[];
+  expiresAt: string;
+  status: FastProposalStatus;
+}
+
+export interface FastProposalExecutionFailure {
+  index: number;
+  kind: string;
+  message: string;
+}
+
+export interface FastProposalExecutionResult {
+  proposalId: string;
+  status: "executed";
+  replayed: boolean;
+  executedAt: string;
+  applied: number;
+  taskIds: string[];
+  failures: FastProposalExecutionFailure[];
+}
+

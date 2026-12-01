@@ -7,7 +7,11 @@ import { Loader2, SendHorizontal, Trash2, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import * as React from "react";
 
-import type { AssistantHistory } from "@/lib/global/assistant/contracts";
+import type {
+  AssistantHistory,
+  FastProposalExecutionResult,
+  FastProposalStatus,
+} from "@/lib/global/assistant/contracts";
 import {
   HOME_ASSISTANT_ENDPOINT,
   PUBLIC_ASSISTANT_ENDPOINT,
@@ -22,7 +26,11 @@ import {
   writeAssistantMessages,
 } from "@/components/global/assistant/assistant-session";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import { readFastProposalData } from "@/components/global/assistant/AssistantProposalCard";
 import { AssistantTranscript } from "@/components/global/assistant/AssistantTranscript";
+
+const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
+  HOME_ASSISTANT_ENDPOINT + "/proposal";
 
 export interface AssistantPanelProps {
   variant: AssistantVariant;
@@ -34,6 +42,27 @@ export interface AssistantPanelProps {
 function resizeInput(target: HTMLTextAreaElement) {
   target.style.height = "auto";
   target.style.height = Math.min(target.scrollHeight, 96) + "px";
+}
+
+function formatFastProposalExecution(
+  result: FastProposalExecutionResult,
+): string {
+  if (result.failures.length > 0) {
+    return (
+      "Applied " +
+      result.applied +
+      " change" +
+      (result.applied === 1 ? "" : "s") +
+      "; " +
+      result.failures.length +
+      " failed: " +
+      result.failures.map((failure) => failure.message).join(" ")
+    );
+  }
+
+  return result.applied === 1
+    ? "Done. 1 change applied."
+    : "Done. " + result.applied + " changes applied.";
 }
 
 export function AssistantPanel({
@@ -229,6 +258,112 @@ export function AssistantPanel({
     void addToolApprovalResponse({ id: approvalId, approved });
   };
 
+  const updateFastProposalStatus = React.useCallback(
+    (messageId: string, partIndex: number, status: FastProposalStatus) => {
+      setMessages((current) =>
+        current.map((message) => {
+          if (message.id !== messageId) return message;
+
+          return {
+            ...message,
+            parts: message.parts.map((part, index) => {
+              if (index !== partIndex || part.type !== "data-fast-proposal") {
+                return part;
+              }
+
+              const data = readFastProposalData(part.data);
+
+              if (!data) return part;
+
+              return { ...part, data: { ...data, status } };
+            }),
+          };
+        }),
+      );
+    },
+    [setMessages],
+  );
+
+  const appendFastProposalResult = React.useCallback(
+    (messageId: string, text: string) => {
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === messageId
+            ? {
+                ...message,
+                parts: [...message.parts, { type: "text" as const, text }],
+              }
+            : message,
+        ),
+      );
+    },
+    [setMessages],
+  );
+
+  const executeApprovedProposal = React.useCallback(
+    async (messageId: string, partIndex: number, proposalId: string) => {
+      try {
+        const response = await fetch(HOME_ASSISTANT_PROPOSAL_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ proposalId }),
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | {
+              data?: FastProposalExecutionResult;
+              error?: { code?: string; message?: string };
+            }
+          | null;
+
+        if (!response.ok || !payload?.data) {
+          updateFastProposalStatus(messageId, partIndex, "failed");
+          appendFastProposalResult(
+            messageId,
+            payload?.error?.message ??
+              "The change could not be applied. Try again.",
+          );
+          return;
+        }
+
+        updateFastProposalStatus(messageId, partIndex, "executed");
+        appendFastProposalResult(
+          messageId,
+          formatFastProposalExecution(payload.data),
+        );
+      } catch {
+        updateFastProposalStatus(messageId, partIndex, "failed");
+        appendFastProposalResult(
+          messageId,
+          "The change could not be applied. Check your connection and try again.",
+        );
+      }
+    },
+    [appendFastProposalResult, updateFastProposalStatus],
+  );
+
+  const handleFastProposalAction = (
+    messageId: string,
+    partIndex: number,
+    action: "approve" | "decline",
+  ) => {
+    const message = messages.find((entry) => entry.id === messageId);
+    const part = message?.parts[partIndex];
+
+    if (part?.type !== "data-fast-proposal") return;
+
+    const proposal = readFastProposalData(part.data);
+
+    if (proposal?.status !== "pending") return;
+
+    if (action === "decline") {
+      updateFastProposalStatus(messageId, partIndex, "declined");
+      return;
+    }
+
+    updateFastProposalStatus(messageId, partIndex, "executing");
+    void executeApprovedProposal(messageId, partIndex, proposal.proposalId);
+  };
+
   return (
     <section
       id={panelId}
@@ -324,6 +459,7 @@ export function AssistantPanel({
             messages={messages}
             status={status}
             onApprovalResponse={handleApprovalResponse}
+            onFastProposalAction={handleFastProposalAction}
           />
         )}
 

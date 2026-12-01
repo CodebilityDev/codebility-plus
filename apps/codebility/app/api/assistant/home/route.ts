@@ -19,6 +19,7 @@ import type {
   AssistantConversation,
   AssistantRateLimitResult,
   AssistantToolSet,
+  FastProposalData,
 } from "@/lib/global/assistant/contracts";
 import {
   HOME_ASSISTANT_ENDPOINT,
@@ -31,8 +32,11 @@ import {
   saveUiMessage,
 } from "@/lib/global/assistant/conversations";
 import { parseFastReadCommand } from "@/lib/global/assistant/fast-path/commands";
-import type { FastReadResult } from "@/lib/global/assistant/fast-path/execute";
 import { executeFastReadCommand } from "@/lib/global/assistant/fast-path/execute";
+import {
+  executeFastWriteCommand,
+  parseFastWriteCommand,
+} from "@/lib/global/assistant/fast-path/write";
 import { logGuardDecision } from "@/lib/global/assistant/guardrails/audit";
 import type { GuardDecision } from "@/lib/global/assistant/guardrails/contracts";
 import { GUARD_REFUSAL } from "@/lib/global/assistant/guardrails/contracts";
@@ -62,6 +66,7 @@ const CONVERSATION_HEADER = "x-assistant-conversation-id";
 const FAST_PATH_HEADER = "x-assistant-fast-path";
 const FAST_PATH_TOOL_HEADER = "x-assistant-fast-path-tool";
 const FAST_PATH_READ = "read";
+const FAST_PATH_WRITE = "write";
 
 const MEMBER_TOOL_APPROVAL = Object.fromEntries(
   MEMBER_APPROVAL_TOOL_NAMES.map(
@@ -206,21 +211,35 @@ async function guardRefusalResponse(
   });
 }
 
-function fastReadResponse(
+interface FastPathResponseOptions {
+  text: string;
+  fastPath: "read" | "write";
+  toolName?: string;
+  proposal?: FastProposalData;
+  section: string;
+}
+
+function fastPathResponse(
   identity: Identity,
   conversation: AssistantConversation,
   messages: UIMessage[],
-  result: FastReadResult,
+  options: FastPathResponseOptions,
 ): Response {
+  const messageId = crypto.randomUUID();
   const textId = crypto.randomUUID();
 
   const stream = createUIMessageStream<UIMessage>({
     originalMessages: messages,
     execute: ({ writer }) => {
-      writer.write({ type: "start" });
+      writer.write({ type: "start", messageId });
       writer.write({ type: "text-start", id: textId });
-      writer.write({ type: "text-delta", id: textId, delta: result.text });
+      writer.write({ type: "text-delta", id: textId, delta: options.text });
       writer.write({ type: "text-end", id: textId });
+
+      if (options.proposal) {
+        writer.write({ type: "data-fast-proposal", data: options.proposal });
+      }
+
       writer.write({ type: "finish", finishReason: "stop" });
     },
     onEnd: async ({ responseMessage }) => {
@@ -235,7 +254,7 @@ function fastReadResponse(
           source: "server",
           boundary: BOUNDARY,
           route: HOME_ASSISTANT_ENDPOINT,
-          section: "persist-fast-path",
+          section: options.section,
         });
       }
     },
@@ -245,8 +264,10 @@ function fastReadResponse(
     stream,
     headers: {
       [CONVERSATION_HEADER]: conversation.conversationId,
-      [FAST_PATH_HEADER]: FAST_PATH_READ,
-      [FAST_PATH_TOOL_HEADER]: result.toolName,
+      [FAST_PATH_HEADER]: options.fastPath,
+      ...(options.toolName
+        ? { [FAST_PATH_TOOL_HEADER]: options.toolName }
+        : {}),
       "cache-control": "no-store",
     },
   });
@@ -398,9 +419,8 @@ export async function POST(request: Request): Promise<Response> {
     typeof body.pathname === "string" ? body.pathname : undefined;
 
   if (!approvalContinuation && lastMessage.role === "user") {
-    const fastReadCommand = parseFastReadCommand(
-      extractLastUserText(messages),
-    );
+    const lastUserText = extractLastUserText(messages);
+    const fastReadCommand = parseFastReadCommand(lastUserText);
 
     if (fastReadCommand) {
       try {
@@ -412,18 +432,66 @@ export async function POST(request: Request): Promise<Response> {
           pathname,
         });
 
-        return fastReadResponse(
-          identity,
-          conversation,
-          messages,
-          fastReadResult,
-        );
+        return fastPathResponse(identity, conversation, messages, {
+          text: fastReadResult.text,
+          fastPath: FAST_PATH_READ,
+          toolName: fastReadResult.toolName,
+          section: "persist-fast-path",
+        });
       } catch (error) {
         reportError(error, {
           source: "server",
           boundary: BOUNDARY,
           route: HOME_ASSISTANT_ENDPOINT,
           section: "fast-path",
+        });
+      }
+    }
+
+    const fastWriteCommand = parseFastWriteCommand(lastUserText);
+
+    if (fastWriteCommand) {
+      try {
+        await saveUiMessage(identity, conversation.conversationId, lastMessage);
+
+        if (fastWriteCommand.kind === "clarification") {
+          return fastPathResponse(identity, conversation, messages, {
+            text: fastWriteCommand.text,
+            fastPath: FAST_PATH_WRITE,
+            section: "persist-fast-path-write",
+          });
+        }
+
+        const fastWriteResult = await executeFastWriteCommand(
+          fastWriteCommand,
+          {
+            identity,
+            conversationId: conversation.conversationId,
+            pathname,
+          },
+        );
+
+        if (fastWriteResult.status === "clarification") {
+          return fastPathResponse(identity, conversation, messages, {
+            text: fastWriteResult.text,
+            fastPath: FAST_PATH_WRITE,
+            section: "persist-fast-path-write",
+          });
+        }
+
+        return fastPathResponse(identity, conversation, messages, {
+          text: fastWriteResult.text,
+          fastPath: FAST_PATH_WRITE,
+          toolName: "createTask",
+          proposal: fastWriteResult.data,
+          section: "persist-fast-path-write",
+        });
+      } catch (error) {
+        reportError(error, {
+          source: "server",
+          boundary: BOUNDARY,
+          route: HOME_ASSISTANT_ENDPOINT,
+          section: "fast-path-write",
         });
       }
     }

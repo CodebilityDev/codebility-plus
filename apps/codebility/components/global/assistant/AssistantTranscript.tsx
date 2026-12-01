@@ -10,6 +10,7 @@ import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   AssistantProposalCard,
   readAssistantProposalPreview,
+  readFastProposalData,
 } from "@/components/global/assistant/AssistantProposalCard";
 import { AssistantMarkdown } from "@/components/global/assistant/AssistantMarkdown";
 
@@ -18,6 +19,11 @@ export interface AssistantTranscriptProps {
   messages: UIMessage[];
   status: ChatStatus;
   onApprovalResponse: (approvalId: string, approved: boolean) => void;
+  onFastProposalAction: (
+    messageId: string,
+    partIndex: number,
+    action: "approve" | "decline",
+  ) => void;
 }
 
 type AssistantToolPart = ToolUIPart | DynamicToolUIPart;
@@ -37,6 +43,7 @@ export function AssistantTranscript({
   messages,
   status,
   onApprovalResponse,
+  onFastProposalAction,
 }: AssistantTranscriptProps) {
   const theme = assistantTheme[variant];
 
@@ -77,6 +84,28 @@ export function AssistantTranscript({
                     <AssistantMarkdown text={part.text} />
                   )}
                 </div>
+              );
+            }
+
+            if (part.type === "data-fast-proposal") {
+              const proposal = readFastProposalData(part.data);
+
+              if (!proposal) return null;
+
+              return (
+                <AssistantProposalCard
+                  key={key}
+                  variant={variant}
+                  proposal={proposal}
+                  status={proposal.status}
+                  disabled={status === "submitted" || status === "streaming"}
+                  onApprove={() =>
+                    onFastProposalAction(message.id, index, "approve")
+                  }
+                  onDecline={() =>
+                    onFastProposalAction(message.id, index, "decline")
+                  }
+                />
               );
             }
 
