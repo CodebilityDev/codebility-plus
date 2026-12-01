@@ -16,6 +16,7 @@ export default defineConfig({
     include: [
       "lib/global/assistant/tooling/__tests__/**/*.test.ts",
       "lib/global/assistant/guardrails/__tests__/**/*.test.ts",
+      "lib/global/assistant/fast-path/__tests__/**/*.test.ts",
     ],
   },
 });

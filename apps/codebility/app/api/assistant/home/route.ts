@@ -30,6 +30,9 @@ import {
   getOrCreateConversation,
   saveUiMessage,
 } from "@/lib/global/assistant/conversations";
+import { parseFastReadCommand } from "@/lib/global/assistant/fast-path/commands";
+import type { FastReadResult } from "@/lib/global/assistant/fast-path/execute";
+import { executeFastReadCommand } from "@/lib/global/assistant/fast-path/execute";
 import { logGuardDecision } from "@/lib/global/assistant/guardrails/audit";
 import type { GuardDecision } from "@/lib/global/assistant/guardrails/contracts";
 import { GUARD_REFUSAL } from "@/lib/global/assistant/guardrails/contracts";
@@ -56,6 +59,9 @@ import { reportError } from "@/lib/global/error-reporting";
 const BOUNDARY = "assistant-home";
 const MAX_STEPS = 12;
 const CONVERSATION_HEADER = "x-assistant-conversation-id";
+const FAST_PATH_HEADER = "x-assistant-fast-path";
+const FAST_PATH_TOOL_HEADER = "x-assistant-fast-path-tool";
+const FAST_PATH_READ = "read";
 
 const MEMBER_TOOL_APPROVAL = Object.fromEntries(
   MEMBER_APPROVAL_TOOL_NAMES.map(
@@ -195,6 +201,52 @@ async function guardRefusalResponse(
     headers: {
       [CONVERSATION_HEADER]: conversation.conversationId,
       [ASSISTANT_GUARD_HEADER]: ASSISTANT_GUARD_BLOCKED_CODE,
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function fastReadResponse(
+  identity: Identity,
+  conversation: AssistantConversation,
+  messages: UIMessage[],
+  result: FastReadResult,
+): Response {
+  const textId = crypto.randomUUID();
+
+  const stream = createUIMessageStream<UIMessage>({
+    originalMessages: messages,
+    execute: ({ writer }) => {
+      writer.write({ type: "start" });
+      writer.write({ type: "text-start", id: textId });
+      writer.write({ type: "text-delta", id: textId, delta: result.text });
+      writer.write({ type: "text-end", id: textId });
+      writer.write({ type: "finish", finishReason: "stop" });
+    },
+    onEnd: async ({ responseMessage }) => {
+      try {
+        await saveUiMessage(
+          identity,
+          conversation.conversationId,
+          responseMessage,
+        );
+      } catch (error) {
+        reportError(error, {
+          source: "server",
+          boundary: BOUNDARY,
+          route: HOME_ASSISTANT_ENDPOINT,
+          section: "persist-fast-path",
+        });
+      }
+    },
+  });
+
+  return createUIMessageStreamResponse({
+    stream,
+    headers: {
+      [CONVERSATION_HEADER]: conversation.conversationId,
+      [FAST_PATH_HEADER]: FAST_PATH_READ,
+      [FAST_PATH_TOOL_HEADER]: result.toolName,
       "cache-control": "no-store",
     },
   });
@@ -344,6 +396,39 @@ export async function POST(request: Request): Promise<Response> {
 
   const pathname =
     typeof body.pathname === "string" ? body.pathname : undefined;
+
+  if (!approvalContinuation && lastMessage.role === "user") {
+    const fastReadCommand = parseFastReadCommand(
+      extractLastUserText(messages),
+    );
+
+    if (fastReadCommand) {
+      try {
+        await saveUiMessage(identity, conversation.conversationId, lastMessage);
+
+        const fastReadResult = await executeFastReadCommand(fastReadCommand, {
+          identity,
+          conversationId: conversation.conversationId,
+          pathname,
+        });
+
+        return fastReadResponse(
+          identity,
+          conversation,
+          messages,
+          fastReadResult,
+        );
+      } catch (error) {
+        reportError(error, {
+          source: "server",
+          boundary: BOUNDARY,
+          route: HOME_ASSISTANT_ENDPOINT,
+          section: "fast-path",
+        });
+      }
+    }
+  }
+
   let toolMode: MemberToolMode = "full";
 
   let decision: GuardDecision;
