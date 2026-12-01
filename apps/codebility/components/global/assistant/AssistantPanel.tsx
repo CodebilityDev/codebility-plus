@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { cn } from "@codevs/ui";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, isToolUIPart } from "ai";
 import { Loader2, SendHorizontal, Trash2, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import * as React from "react";
@@ -57,6 +57,8 @@ export function AssistantPanel({
   const loadedRef = React.useRef(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const stickToBottomRef = React.useRef(true);
+  const pendingApprovalRef = React.useRef<string | null>(null);
 
   const transport = React.useMemo(
     () =>
@@ -95,8 +97,26 @@ export function AssistantPanel({
   } = useChat({
     id: variant + "-assistant",
     transport,
-    sendAutomaticallyWhen:
-      lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: ({ messages: current }) => {
+      const pending = pendingApprovalRef.current;
+
+      if (!pending) return false;
+
+      const last = current[current.length - 1];
+
+      if (last?.role !== "assistant") return false;
+
+      const matched = last.parts.some(
+        (part) =>
+          isToolUIPart(part) &&
+          part.state === "approval-responded" &&
+          part.approval.id === pending,
+      );
+
+      if (matched) pendingApprovalRef.current = null;
+
+      return matched;
+    },
   });
 
   React.useEffect(() => {
@@ -146,7 +166,7 @@ export function AssistantPanel({
 
   React.useEffect(() => {
     const node = scrollRef.current;
-    if (!node) return;
+    if (!node || !stickToBottomRef.current) return;
     node.scrollTop = node.scrollHeight;
   }, [messages, status, unavailable, historyError]);
 
@@ -199,11 +219,13 @@ export function AssistantPanel({
     if (!text || busy || unavailable) return;
 
     setInput("");
+    stickToBottomRef.current = true;
     if (inputRef.current) inputRef.current.style.height = "auto";
     void sendMessage({ text });
   };
 
   const handleApprovalResponse = (approvalId: string, approved: boolean) => {
+    pendingApprovalRef.current = approvalId;
     void addToolApprovalResponse({ id: approvalId, approved });
   };
 
@@ -213,13 +235,13 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex max-h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden border",
+        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden border",
         theme.panel,
       )}
     >
       <header
         className={cn(
-          "flex items-start justify-between gap-3 border-b px-4 py-3",
+          "flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3",
           theme.header,
         )}
       >
@@ -263,7 +285,12 @@ export function AssistantPanel({
 
       <div
         ref={scrollRef}
-        className="flex-1 space-y-3 overflow-y-auto px-4 py-3"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3"
+        onScroll={(event) => {
+          const node = event.currentTarget;
+          stickToBottomRef.current =
+            node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+        }}
       >
         {!hydrated ? (
           <p className={cn("flex items-center gap-2 text-xs", theme.muted)}>
@@ -341,7 +368,7 @@ export function AssistantPanel({
           event.preventDefault();
           submit(input);
         }}
-        className={cn("border-t px-3 py-3", theme.header)}
+        className={cn("shrink-0 border-t px-3 py-3", theme.header)}
       >
         <div
           className={cn(

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import type { UIMessage } from "ai";
 import type { Identity } from "@/lib/global/authorize";
 import type {
@@ -9,6 +11,11 @@ import type {
 import type { Json } from "@/types/global/supabase";
 
 import { AuthorizationError } from "@/lib/global/authorize";
+import { GUARD_REFUSAL } from "@/lib/global/assistant/guardrails/contracts";
+import {
+  inspectAssistantOutput,
+  redactAssistantOutput,
+} from "@/lib/global/assistant/guardrails/output";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 
 const HISTORY_DAYS = 90;
@@ -87,15 +94,36 @@ export async function getConversationHistory(
     });
   }
 
-  const messages: UIMessage[] = data
-    .reverse()
-    .map((row) => ({
-      id: row.id,
-      role: row.role === "assistant" ? "assistant" : "user",
-      parts: row.parts as unknown as UIMessage["parts"],
-    }));
+  const messages: UIMessage[] = data.reverse().map((row) => {
+    const role = row.role === "assistant" ? "assistant" : "user";
+    const parts = row.parts as unknown as UIMessage["parts"];
+
+    return {
+      id: row.id || randomUUID(),
+      role,
+      parts: role === "assistant" ? sanitizeHistoryParts(parts) : parts,
+    };
+  });
 
   return { conversationId: conversation.id, messages };
+}
+
+function sanitizeHistoryParts(
+  parts: UIMessage["parts"],
+): UIMessage["parts"] {
+  return parts.map((part) => {
+    if (part.type !== "text" || typeof part.text !== "string") return part;
+
+    const inspection = inspectAssistantOutput(part.text);
+
+    if (inspection.blocking) {
+      return { ...part, text: GUARD_REFUSAL };
+    }
+
+    const redacted = redactAssistantOutput(part.text);
+
+    return redacted.text === part.text ? part : { ...part, text: redacted.text };
+  });
 }
 
 export async function saveUiMessage(
@@ -125,9 +153,11 @@ export async function saveUiMessage(
     );
   }
 
+  const messageId = message.id.trim() || randomUUID();
+
   const { error } = await supabase.from("assistant_messages").upsert(
     {
-      id: message.id,
+      id: messageId,
       conversation_id: conversation.id,
       role: message.role,
       parts: message.parts as unknown as Json,

@@ -34,9 +34,26 @@ export interface AssistantProposalCardProps {
   onDecline: () => void;
 }
 
+const HIDDEN_DIFF_FIELDS = new Set([
+  "projectId",
+  "sprintId",
+  "boardId",
+  "columnId",
+  "assigneeId",
+  "taskId",
+  "codevId",
+]);
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "None";
-  if (typeof value === "string") return value;
+  if (typeof value === "string") {
+    if (UUID_PATTERN.test(value)) return value.slice(0, 8);
+    if (value.length > 80) return value.slice(0, 77) + "...";
+    return value;
+  }
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
@@ -136,6 +153,9 @@ export function AssistantProposalCard({
 }: AssistantProposalCardProps) {
   const theme = assistantTheme[variant];
   const expiresAt = formatExpiry(proposal.expiresAt);
+  const visibleDiff = proposal.diff.filter(
+    (entry) => !HIDDEN_DIFF_FIELDS.has(entry.field),
+  );
 
   return (
     <div
@@ -155,35 +175,25 @@ export function AssistantProposalCard({
         {proposal.summary}
       </p>
 
-      {proposal.diff.length > 0 ? (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[11px]">
-            <thead>
-              <tr className={theme.muted}>
-                <th className="pb-1 pr-2 font-medium">Item</th>
-                <th className="pb-1 pr-2 font-medium">Field</th>
-                <th className="pb-1 pr-2 font-medium">Current</th>
-                <th className="pb-1 font-medium">New</th>
-              </tr>
-            </thead>
-            <tbody>
-              {proposal.diff.map((entry, index) => (
-                <tr
-                  key={entry.entity + "-" + entry.field + "-" + index}
-                  className={cn("border-t", theme.header)}
-                >
-                  <td className="py-1 pr-2 align-top">{entry.entity}</td>
-                  <td className="py-1 pr-2 align-top">{entry.field}</td>
-                  <td
-                    className={cn("py-1 pr-2 align-top", theme.muted)}
-                  >
-                    {formatValue(entry.from)}
-                  </td>
-                  <td className="py-1 align-top">{formatValue(entry.to)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {visibleDiff.length > 0 ? (
+        <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+          {visibleDiff.map((entry, index) => (
+            <div
+              key={entry.entity + "-" + entry.field + "-" + index}
+              className={cn("rounded-lg px-2 py-1.5", theme.pre)}
+            >
+              <p className={cn("text-[10px] uppercase tracking-wide", theme.muted)}>
+                {entry.entity} · {entry.field}
+              </p>
+              <p className="mt-0.5 break-words text-xs leading-relaxed">
+                <span className={cn("line-through", theme.muted)}>
+                  {formatValue(entry.from)}
+                </span>{" "}
+                <span className={cn("mx-0.5", theme.muted)}>→</span>{" "}
+                <span>{formatValue(entry.to)}</span>
+              </p>
+            </div>
+          ))}
         </div>
       ) : null}
 

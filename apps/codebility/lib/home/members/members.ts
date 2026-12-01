@@ -35,6 +35,46 @@ interface MemberListRow {
   roles: { name: string } | null;
 }
 
+function readNameList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((item) => {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        try {
+          const parsed: unknown = JSON.parse(trimmed);
+
+          if (
+            parsed !== null &&
+            typeof parsed === "object" &&
+            "name" in parsed &&
+            typeof parsed.name === "string"
+          ) {
+            return [parsed.name];
+          }
+        } catch {
+          return [item];
+        }
+      }
+
+      return [item];
+    }
+
+    if (
+      item !== null &&
+      typeof item === "object" &&
+      "name" in item &&
+      typeof item.name === "string"
+    ) {
+      return [item.name];
+    }
+
+    return [];
+  });
+}
+
 const MEMBER_DETAIL_COLUMNS =
   "id, first_name, last_name, email_address, username, image_url, role_id, internal_status, availability_status, application_status, display_position, positions, tech_stacks, headline, about, years_of_experience, phone_number, points, address, github, linkedin, facebook, discord, portfolio_website, date_joined, created_at, roles(name)";
 
@@ -383,8 +423,8 @@ export async function getMemberDetail(
     internalStatus: member.internal_status,
     applicationStatus: member.application_status,
     displayPosition: member.display_position,
-    positions: member.positions ?? [],
-    techStacks: member.tech_stacks ?? [],
+    positions: readNameList(member.positions),
+    techStacks: readNameList(member.tech_stacks),
     headline: member.headline,
     about: member.about,
     yearsOfExperience: member.years_of_experience,

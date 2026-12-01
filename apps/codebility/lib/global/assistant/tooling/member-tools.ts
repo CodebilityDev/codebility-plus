@@ -1,16 +1,70 @@
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
-import type {
-  AssistantToolContext,
-} from "@/lib/global/assistant/tooling/contracts";
+import type { AssistantToolContext } from "@/lib/global/assistant/tooling/contracts";
 import { buildReadTools } from "@/lib/global/assistant/tooling/read-tools";
-import { buildWriteTools } from "@/lib/global/assistant/tooling/write-tools";
 import { createAssistantScope } from "@/lib/global/assistant/tooling/scope";
+import { buildWriteTools } from "@/lib/global/assistant/tooling/write-tools";
 
-export async function buildMemberTools(context: {
-  identity: AssistantToolContext["identity"];
-  conversationId: string;
-  pathname?: string;
-}): Promise<AssistantToolSet> {
+export type MemberToolMode =
+  | "full"
+  | "read_only"
+  | "preference_only"
+  | "off";
+
+export interface MemberToolOptions {
+  toolMode?: MemberToolMode;
+}
+
+const WRITE_ONLY_TOOLS = new Set([
+  "createTask",
+  "updateTask",
+  "moveTask",
+  "addComment",
+  "addChecklistItem",
+  "toggleChecklistItem",
+  "bulkApply",
+  "executeProposal",
+  "setPreferences",
+]);
+
+const PREFERENCE_TOOLS = new Set([
+  "whoami",
+  "getPreferences",
+  "setPreferences",
+]);
+
+function selectTools(
+  tools: AssistantToolSet,
+  toolMode: MemberToolMode,
+): AssistantToolSet {
+  if (toolMode === "full") {
+    return tools;
+  }
+
+  if (toolMode === "off") {
+    return {};
+  }
+
+  const entries = Object.entries(tools);
+
+  if (toolMode === "preference_only") {
+    return Object.fromEntries(
+      entries.filter(([name]) => PREFERENCE_TOOLS.has(name)),
+    );
+  }
+
+  return Object.fromEntries(
+    entries.filter(([name]) => !WRITE_ONLY_TOOLS.has(name)),
+  );
+}
+
+export async function buildMemberTools(
+  context: {
+    identity: AssistantToolContext["identity"];
+    conversationId: string;
+    pathname?: string;
+  },
+  options: MemberToolOptions = {},
+): Promise<AssistantToolSet> {
   const scope = await createAssistantScope(context.identity);
   const toolContext: AssistantToolContext = {
     identity: context.identity,
@@ -52,9 +106,11 @@ export async function buildMemberTools(context: {
     allowed.add("executeProposal");
   }
 
-  return Object.fromEntries(
+  const permitted = Object.fromEntries(
     Object.entries({ ...readTools, ...writeTools }).filter(([name]) =>
       allowed.has(name),
     ),
-  );
+  ) as AssistantToolSet;
+
+  return selectTools(permitted, options.toolMode ?? "full");
 }

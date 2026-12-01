@@ -81,6 +81,16 @@ pnpm codebility:build
 
 Vitest covers response envelopes, limits, cursor handling, truncation, scope authorization, tool contract snapshots, identity-free input schemas and bounded limit schemas.
 
+## Column moves and sprints
+
+A column-only move is constrained to the task's current board. Crossing boards or sprints requires `moveTask` with an explicit `toSprintId`. The planner now rejects a column-only move to a different board instead of silently re-deriving a sprint from the destination board.
+
+A second migration, `20261202_preserve_task_sprint_on_column_move.sql`, hardens the database trigger so a same-board column move preserves a null sprint instead of deriving one. It was applied to the live database through the Supabase Management API. It is not recorded in the CLI migration history, so record it through your normal migration process when reconciling history.
+
+## Task ticket codes
+
+Creating a task also inserts a ticket code row. `20261203_task_ticket_codes_rls.sql` adds the matching RLS policy so authenticated task creators and admins can insert ticket codes. It was applied to the live database after the approval flow exposed a `42501` policy error.
+
 ## Known limits
 
 - Attachments are not implemented because the live schema has no task attachment table. `getTask` returns an empty attachments list rather than inventing data.

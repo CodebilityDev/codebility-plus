@@ -839,6 +839,19 @@ async function planCreateTask(
   };
 }
 
+export function assertColumnOnlyMoveStaysOnBoard(
+  fromBoardId: string | null,
+  toBoardId: string | null,
+): void {
+  if (fromBoardId && toBoardId !== fromBoardId) {
+    throw new AssistantToolError(
+      "VALIDATION_FAILED",
+      "A column-only move must stay on the same board. Use moveTask with toSprintId to move the task to another sprint.",
+      { fromBoardId, toBoardId },
+    );
+  }
+}
+
 async function planUpdateTask(
   context: AssistantToolContext,
   input: UpdateTaskInput,
@@ -919,6 +932,9 @@ async function planUpdateTask(
   if (patch.columnId && patch.columnId !== task.columnId) {
     const column = await loadColumn(supabase, patch.columnId);
     assertProjectAccess(context.scope, column.projectId);
+
+    assertColumnOnlyMoveStaysOnBoard(task.boardId, column.boardId);
+
     const position = await rowEdgePosition(supabase, column.id, "end");
     targetProjectId = column.projectId;
     columnName = column.name;
@@ -1004,7 +1020,7 @@ async function planMoveTask(
   assertProjectAccess(context.scope, column.projectId);
 
   const warnings: string[] = [];
-  let sprintId: string | null = null;
+  let sprintId: string | null = task.sprintId;
 
   if (input.toSprintId) {
     const sprint = await loadSprint(supabase, input.toSprintId);
@@ -1024,11 +1040,10 @@ async function planMoveTask(
     }
 
     sprintId = sprint.id;
-  } else if (task.boardId && column.boardId !== task.boardId) {
+  } else if (task.boardId) {
+    assertColumnOnlyMoveStaysOnBoard(task.boardId, column.boardId);
+  } else {
     sprintId = await currentSprintForBoard(supabase, column.boardId);
-    warnings.push(
-      "The task moves to another board, so its sprint follows the destination board.",
-    );
   }
 
   const position = await resolvePosition(supabase, column.id, input.position);

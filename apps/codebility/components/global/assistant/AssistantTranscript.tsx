@@ -11,6 +11,7 @@ import {
   AssistantProposalCard,
   readAssistantProposalPreview,
 } from "@/components/global/assistant/AssistantProposalCard";
+import { AssistantMarkdown } from "@/components/global/assistant/AssistantMarkdown";
 
 export interface AssistantTranscriptProps {
   variant: AssistantVariant;
@@ -46,9 +47,9 @@ export function AssistantTranscript({
       aria-relevant="additions text"
       className="flex flex-col gap-2"
     >
-      {messages.map((message) => (
+      {messages.map((message, messageIndex) => (
         <div
-          key={message.id}
+          key={message.id || messageIndex}
           className={cn(
             "flex flex-col gap-2",
             message.role === "user" ? "items-end" : "items-start",
@@ -61,47 +62,81 @@ export function AssistantTranscript({
               if (!part.text) return null;
 
               return (
-                <p
+                <div
                   key={key}
                   className={cn(
-                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                    "max-w-[85%] break-words rounded-2xl px-3 py-2 text-sm leading-relaxed",
                     message.role === "user"
                       ? theme.userBubble
                       : theme.assistantBubble,
                   )}
                 >
-                  {part.text}
-                </p>
+                  {message.role === "user" ? (
+                    <p className="whitespace-pre-wrap">{part.text}</p>
+                  ) : (
+                    <AssistantMarkdown text={part.text} />
+                  )}
+                </div>
               );
             }
 
             if (isToolUIPart(part)) {
-              return (
-                <AssistantToolCard
-                  key={key}
-                  variant={variant}
-                  part={part}
-                  onApprovalResponse={onApprovalResponse}
-                />
-              );
+              if (part.state === "approval-requested") {
+                return (
+                  <AssistantToolCard
+                    key={key}
+                    variant={variant}
+                    part={part}
+                    active={messageIndex === messages.length - 1}
+                    onApprovalResponse={onApprovalResponse}
+                  />
+                );
+              }
+
+              if (part.state === "output-error") {
+                return (
+                  <p
+                    key={key}
+                    className={cn(
+                      "max-w-[85%] rounded-xl border border-amber-300/40 bg-amber-50/60 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200",
+                    )}
+                  >
+                    That step could not finish. Try asking again.
+                  </p>
+                );
+              }
+
+              return null;
             }
 
             return null;
           })}
         </div>
       ))}
-      {status === "submitted" ? <AssistantTyping variant={variant} /> : null}
+      {status === "submitted" || isWaitingForText(messages, status) ? (
+        <AssistantTyping variant={variant} />
+      ) : null}
     </div>
   );
+}
+
+function isWaitingForText(messages: UIMessage[], status: ChatStatus): boolean {
+  if (status !== "streaming") return false;
+  const last = messages[messages.length - 1];
+  if (last?.role !== "assistant") return false;
+
+  return !last.parts.some((part) => part.type === "text" && part.text.length > 0);
 }
 
 function AssistantToolCard({
   variant,
   part,
+  active,
   onApprovalResponse,
 }: {
   variant: AssistantVariant;
   part: AssistantToolPart;
+  active: boolean;
   onApprovalResponse: (approvalId: string, approved: boolean) => void;
 }) {
   const theme = assistantTheme[variant];
@@ -115,6 +150,21 @@ function AssistantToolCard({
     );
 
     if (proposal) {
+      if (!active) {
+        return (
+          <p
+            className={cn(
+              "w-full max-w-[92%] rounded-2xl border px-3 py-2 text-[11px] leading-relaxed",
+              theme.tool,
+              theme.muted,
+            )}
+          >
+            This approval is no longer active. Ask the assistant to preview the
+            change again.
+          </p>
+        );
+      }
+
       return (
         <AssistantProposalCard
           variant={variant}
@@ -158,6 +208,12 @@ function AssistantToolCard({
 
       {approval ? (
         <div className="mt-2 space-y-2">
+          {!active ? (
+            <p className={cn("text-[11px] leading-relaxed", theme.muted)}>
+              This approval is no longer active. Ask the assistant to preview the
+              change again.
+            </p>
+          ) : null}
           <pre
             className={cn(
               "max-h-28 overflow-auto rounded-lg p-2 text-[11px] leading-relaxed",
@@ -174,9 +230,10 @@ function AssistantToolCard({
           <div className="flex gap-2">
             <button
               type="button"
+              disabled={!active}
               onClick={() => onApprovalResponse(approval.id, true)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
                 theme.approve,
               )}
             >
@@ -184,9 +241,10 @@ function AssistantToolCard({
             </button>
             <button
               type="button"
+              disabled={!active}
               onClick={() => onApprovalResponse(approval.id, false)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
                 theme.deny,
               )}
             >

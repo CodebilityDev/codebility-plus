@@ -13,6 +13,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/global/assistant/tooling/__tests__/**/*.test.ts"],
+    include: [
+      "lib/global/assistant/tooling/__tests__/**/*.test.ts",
+      "lib/global/assistant/guardrails/__tests__/**/*.test.ts",
+    ],
   },
 });

@@ -1,6 +1,8 @@
-import type { ModelMessage } from "ai";
+import type { ModelMessage, UIMessage } from "ai";
 import {
   convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
   isStepCount,
   safeValidateUIMessages,
   streamText,
@@ -16,6 +18,7 @@ import {
 import type {
   AssistantConversation,
   AssistantRateLimitResult,
+  AssistantToolSet,
 } from "@/lib/global/assistant/contracts";
 import {
   HOME_ASSISTANT_ENDPOINT,
@@ -27,6 +30,24 @@ import {
   getOrCreateConversation,
   saveUiMessage,
 } from "@/lib/global/assistant/conversations";
+import { logGuardDecision } from "@/lib/global/assistant/guardrails/audit";
+import type { GuardDecision } from "@/lib/global/assistant/guardrails/contracts";
+import { GUARD_REFUSAL } from "@/lib/global/assistant/guardrails/contracts";
+import { evaluateRequest } from "@/lib/global/assistant/guardrails/input";
+import {
+  auditAssistantOutput,
+  createOutputGuardStats,
+  createOutputGuardTransform,
+  inspectAssistantOutput,
+} from "@/lib/global/assistant/guardrails/output";
+import {
+  ASSISTANT_GUARD_BLOCKED_CODE,
+  ASSISTANT_GUARD_HEADER,
+  extractApprovalContinuation,
+  extractLastUserText,
+  isSameOriginRequest,
+} from "@/lib/global/assistant/guardrails/route-policy";
+import type { MemberToolMode } from "@/lib/global/assistant/tooling/member-tools";
 import { buildMemberTools } from "@/lib/global/assistant/tooling/member-tools";
 import { MEMBER_SYSTEM_PROMPT } from "@/lib/global/assistant/prompt";
 import { consumeMemberRateLimit } from "@/lib/global/assistant/rate-limit";
@@ -90,6 +111,95 @@ function rateLimited(resetAt: string): Response {
   );
 }
 
+function crossOriginRejected(): Response {
+  return jsonError(
+    403,
+    "cross-origin",
+    "Cross-origin requests are not allowed.",
+  );
+}
+
+function auditApprovalContinuation(pathname: string | undefined): void {
+  try {
+    logGuardDecision({
+      decision: {
+        allowed: true,
+        intent: "write",
+        category: "approval",
+        confidence: 1,
+        source: "system",
+        mode: "full",
+        reason: "approval-continuation",
+      },
+      text: "",
+      latencyMs: 0,
+      enforced: false,
+      pathname,
+    });
+  } catch {
+    return;
+  }
+}
+
+async function guardRefusalResponse(
+  identity: Identity,
+  conversation: AssistantConversation,
+  messages: UIMessage[],
+): Promise<Response> {
+  const userMessage = messages[messages.length - 1];
+
+  if (userMessage?.role === "user") {
+    try {
+      await saveUiMessage(identity, conversation.conversationId, userMessage);
+    } catch (error) {
+      reportError(error, {
+        source: "server",
+        boundary: BOUNDARY,
+        route: HOME_ASSISTANT_ENDPOINT,
+        section: "persist-blocked-message",
+      });
+    }
+  }
+
+  const textId = crypto.randomUUID();
+
+  const stream = createUIMessageStream<UIMessage>({
+    originalMessages: messages,
+    execute: ({ writer }) => {
+      writer.write({ type: "start" });
+      writer.write({ type: "text-start", id: textId });
+      writer.write({ type: "text-delta", id: textId, delta: GUARD_REFUSAL });
+      writer.write({ type: "text-end", id: textId });
+      writer.write({ type: "finish", finishReason: "stop" });
+    },
+    onEnd: async ({ responseMessage }) => {
+      try {
+        await saveUiMessage(
+          identity,
+          conversation.conversationId,
+          responseMessage,
+        );
+      } catch (error) {
+        reportError(error, {
+          source: "server",
+          boundary: BOUNDARY,
+          route: HOME_ASSISTANT_ENDPOINT,
+          section: "persist-refusal",
+        });
+      }
+    },
+  });
+
+  return createUIMessageStreamResponse({
+    stream,
+    headers: {
+      [CONVERSATION_HEADER]: conversation.conversationId,
+      [ASSISTANT_GUARD_HEADER]: ASSISTANT_GUARD_BLOCKED_CODE,
+      "cache-control": "no-store",
+    },
+  });
+}
+
 async function authenticate(): Promise<Identity | Response> {
   try {
     return await requireIdentity();
@@ -122,10 +232,12 @@ export async function GET(): Promise<Response> {
   }
 }
 
-export async function DELETE(): Promise<Response> {
+export async function DELETE(request: Request): Promise<Response> {
   const identity = await authenticate();
 
   if (identity instanceof Response) return identity;
+
+  if (!isSameOriginRequest(request)) return crossOriginRejected();
 
   try {
     const conversation = await getOrCreateConversation(identity);
@@ -185,15 +297,23 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const messages = validation.data;
-  const userMessage = messages.at(-1);
+  const lastMessage = messages.at(-1);
 
-  if (userMessage?.role !== "user") {
+  if (!lastMessage) {
+    return jsonError(400, "invalid-messages", "Messages must not be empty.");
+  }
+
+  const approvalContinuation = extractApprovalContinuation(messages);
+
+  if (lastMessage.role !== "user" && !approvalContinuation) {
     return jsonError(
       400,
       "invalid-messages",
-      "The last message must be from the user.",
+      "The last message must be from the user or contain an approval response.",
     );
   }
+
+  if (!isSameOriginRequest(request)) return crossOriginRejected();
 
   let rateLimit: AssistantRateLimitResult;
 
@@ -222,11 +342,53 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const tools = await buildMemberTools({
-    identity,
-    conversationId: conversation.conversationId,
-    pathname: typeof body.pathname === "string" ? body.pathname : undefined,
-  });
+  const pathname =
+    typeof body.pathname === "string" ? body.pathname : undefined;
+  let toolMode: MemberToolMode = "full";
+
+  let decision: GuardDecision;
+
+  try {
+    const guardInput = {
+      text: extractLastUserText(messages),
+      ...(pathname ? { pathname } : {}),
+      sessionId: conversation.conversationId,
+    };
+
+    decision = await evaluateRequest(guardInput);
+  } catch (error) {
+    return failure(error, 500, "unavailable", "The assistant is unavailable.");
+  }
+
+  if (!decision.allowed) {
+    return guardRefusalResponse(identity, conversation, messages);
+  }
+
+  toolMode = decision.mode;
+
+  if (approvalContinuation) {
+    auditApprovalContinuation(pathname);
+  }
+
+  let tools: AssistantToolSet;
+
+  try {
+    tools = await buildMemberTools(
+      {
+        identity,
+        conversationId: conversation.conversationId,
+        pathname,
+      },
+      { toolMode },
+    );
+  } catch (error) {
+    return failure(
+      error,
+      500,
+      "internal-error",
+      "Unable to prepare the assistant.",
+    );
+  }
 
   let modelMessages: ModelMessage[];
 
@@ -237,9 +399,16 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    await saveUiMessage(identity, conversation.conversationId, userMessage);
+    await saveUiMessage(identity, conversation.conversationId, lastMessage);
   } catch (error) {
-    return failure(error, 500, "internal-error", "Unable to save the message.");
+    return failure(
+      error,
+      500,
+      "internal-error",
+      lastMessage.role === "user"
+        ? "Unable to save the message."
+        : "Unable to save the approval response.",
+    );
   }
 
   let approvalSecret: string;
@@ -250,6 +419,8 @@ export async function POST(request: Request): Promise<Response> {
     return failure(error, 503, "unavailable", "The assistant is unavailable.");
   }
 
+  const outputStats = createOutputGuardStats();
+
   const result = streamText({
     model: getAssistantModel(conversation.sessionId),
     system: MEMBER_SYSTEM_PROMPT,
@@ -258,6 +429,24 @@ export async function POST(request: Request): Promise<Response> {
     stopWhen: isStepCount(MAX_STEPS),
     toolApproval: MEMBER_TOOL_APPROVAL,
     experimental_toolApprovalSecret: approvalSecret,
+    experimental_transform: createOutputGuardTransform(outputStats),
+    onEnd: (event) => {
+      try {
+        auditAssistantOutput({
+          stats: outputStats,
+          inspection: inspectAssistantOutput(event.text),
+          phase: "finish",
+          conversationId: conversation.conversationId,
+        });
+      } catch (error) {
+        reportError(error, {
+          source: "server",
+          boundary: BOUNDARY,
+          route: HOME_ASSISTANT_ENDPOINT,
+          section: "audit-output",
+        });
+      }
+    },
   });
 
   return result.toUIMessageStreamResponse({

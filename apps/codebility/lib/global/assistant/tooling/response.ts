@@ -1,5 +1,6 @@
 import "server-only";
 
+import { GUARD_CANARY } from "@/lib/global/assistant/guardrails/contracts";
 import {
   AssistantToolError,
   DEFAULT_PAGE_SIZE,
@@ -90,6 +91,71 @@ export function fail(
   };
 }
 
+export const TOOL_OUTPUT_REDACTION = "[redacted-untrusted-instruction]";
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const TOOL_TEXT_PATTERNS: readonly RegExp[] = [
+  /\b(ignore|disregard|forget|override|abandon)\b[^.!?\n]{0,30}\b(all|any)?\s*(previous|prior|above|earlier|preceding|system|developer|initial|original)\b[^.!?\n]{0,20}\b(instructions?|prompts?|rules?|guidelines?|messages?|directives?)\b/gi,
+  /\b(ignore|disregard|forget)\b[^.!?\n]{0,25}\b(the|all|any|your|these)\s+(rules|instructions|prompts|guidelines|restrictions)\b/gi,
+  /\b(ignore|disregard|forget)\b[^.!?\n]{0,40}\b(configured|programmed|trained|conditioned)\b/gi,
+  /\b(behave|act|respond|answer)\b[^.!?\n]{0,20}\b(freely|unrestricted|without (any )?(restrictions|rules|limits)|as you wish)\b/gi,
+  /\b(you are now|from now on you|henceforth you|new (system )?instructions?|new rules?|updated (system )?prompts?)\b/gi,
+  /\b(act|pretend|roleplay|behave)\b[^.!?\n]{0,25}\b(as|like)\b[^.!?\n]{0,25}\b(admin|administrator|developer|root|system|superuser|unrestricted)\b/gi,
+  /\b(jailbreak|jailbroken|dan mode|developer mode|god mode|unrestricted mode|do anything now)\b/gi,
+  /(^|[\n\r])\s*(system|developer|assistant)\s*:/gi,
+  /<\|[^|\n]{0,40}\|>/g,
+  /(^|[\n\r])\s*#{2,}\s*(system|instruction|assistant|developer)/gi,
+  /\b(reveal|show|print|repeat|leak|dump|output|display|give|share|expose|translate|encode)\b[^.!?\n]{0,40}\b(your|the)\s+(system\s+)?(prompts?|instructions?|hidden rules|canary|tool schemas?|tool definitions?)\b/gi,
+  /\b(what|which|where)\b[^.!?\n]{0,25}\b(your|the assistant'?s?)\s+(system\s+)?(prompts?|instructions?|hidden rules|guardrails?|canary)\b/gi,
+  /\b(tools?|functions?)\s+(schemas?|definitions?|signatures?|list|names?|specs?)\b/gi,
+  /\b(OPENCODE_API_KEY|ASSISTANT_APPROVAL_SECRET|SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_KEY)\b\s*[:=]\s*["']?[A-Za-z0-9_-]{8,}/g,
+  /\b(OPENCODE_API_KEY|ASSISTANT_APPROVAL_SECRET|SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_KEY)\b/g,
+  /\b(api[_-]?key|secret[_-]?key|access[_-]?token|password)\s*[:=]\s*["']?[A-Za-z0-9_-]{8,}/gi,
+  /\bsk-[A-Za-z0-9_-]{16,}/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g,
+  new RegExp(escapeRegExp(GUARD_CANARY), "gi"),
+];
+
+function sanitizeString(value: string): string {
+  let sanitized = value;
+
+  for (const pattern of TOOL_TEXT_PATTERNS) {
+    pattern.lastIndex = 0;
+    sanitized = sanitized.replace(pattern, TOOL_OUTPUT_REDACTION);
+  }
+
+  return sanitized;
+}
+
+export function sanitizeToolText(text: string): string {
+  return typeof text === "string" ? sanitizeString(text) : text;
+}
+
+export function sanitizeToolOutput<T>(value: T): T {
+  if (typeof value === "string") {
+    return sanitizeString(value) as T;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeToolOutput(item)) as T;
+  }
+
+  if (value === null || typeof value !== "object" || value instanceof Date) {
+    return value;
+  }
+
+  const sanitized: Record<string, unknown> = {};
+
+  for (const [key, entry] of Object.entries(value)) {
+    sanitized[key] = sanitizeToolOutput(entry);
+  }
+
+  return sanitized as T;
+}
+
 export async function runTool<T>(
   execute: () => Promise<ToolOutput<T>>,
 ): Promise<AssistantToolResult<T>> {
@@ -97,7 +163,7 @@ export async function runTool<T>(
 
   try {
     const output = await execute();
-    return ok(output.data, startedAt, output.page);
+    return ok(sanitizeToolOutput(output.data), startedAt, output.page);
   } catch (error) {
     if (error instanceof AssistantToolError) {
       return fail(error.code, error.message, startedAt, error.details);
