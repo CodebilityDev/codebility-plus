@@ -18,13 +18,10 @@ const publicSuggestions: AssistantSuggestion[] = [
 ];
 
 const memberSuggestions: AssistantSuggestion[] = [
-  {
-    label: "My access",
-    prompt: "What can I do with my current role and permissions?",
-  },
-  { label: "Projects", prompt: "What projects am I part of?" },
-  { label: "Kanban", prompt: "What is on my kanban board right now?" },
-  { label: "Account", prompt: "How do I update my account settings?" },
+  { label: "My tasks", prompt: "My tasks" },
+  { label: "My projects", prompt: "My projects" },
+  { label: "Recent activity", prompt: "Recent activity" },
+  { label: "My access", prompt: "My access" },
 ];
 
 function publicGreeting(pathname: string) {
@@ -72,7 +69,7 @@ function memberGreeting(pathname: string) {
     return "Ask about your profile, email, password, or two-factor setup.";
   }
 
-  return "Ask about applicants, projects, the kanban board, or your account.";
+  return 'Ask about applicants, projects, the kanban board, or your account. Short commands like "My tasks" answer instantly.';
 }
 
 export function getAssistantCopy(

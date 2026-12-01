@@ -3,6 +3,7 @@
   "$schema": "https://turbo.build/schema.json",
   "globalEnv": [
     "ASSISTANT_APPROVAL_SECRET",
+    "ASSISTANT_FAST_PATH",
     "DB_SERVICE_ROLE",
     "GOOGLE_CALENDAR_ID",
     "GOOGLE_CALENDAR_TIME_ZONE",

@@ -32,7 +32,16 @@ import {
   saveUiMessage,
 } from "@/lib/global/assistant/conversations";
 import { parseFastReadCommand } from "@/lib/global/assistant/fast-path/commands";
+import {
+  canUseFastRead,
+  canUseFastWrite,
+  getFastPathMode,
+} from "@/lib/global/assistant/fast-path/config";
 import { executeFastReadCommand } from "@/lib/global/assistant/fast-path/execute";
+import {
+  logFastPathEvent,
+  toFastPathErrorCode,
+} from "@/lib/global/assistant/fast-path/telemetry";
 import {
   executeFastWriteCommand,
   parseFastWriteCommand,
@@ -216,6 +225,7 @@ interface FastPathResponseOptions {
   fastPath: "read" | "write";
   toolName?: string;
   proposal?: FastProposalData;
+  latencyMs?: number;
   section: string;
 }
 
@@ -267,6 +277,9 @@ function fastPathResponse(
       [FAST_PATH_HEADER]: options.fastPath,
       ...(options.toolName
         ? { [FAST_PATH_TOOL_HEADER]: options.toolName }
+        : {}),
+      ...(options.latencyMs !== undefined
+        ? { "server-timing": "fastpath;dur=" + options.latencyMs }
         : {}),
       "cache-control": "no-store",
     },
@@ -331,12 +344,6 @@ export async function POST(request: Request): Promise<Response> {
   const identity = await authenticate();
 
   if (identity instanceof Response) return identity;
-
-  try {
-    assertAssistantConfigured();
-  } catch (error) {
-    return failure(error, 503, "unavailable", "The assistant is unavailable.");
-  }
 
   let payload: unknown;
 
@@ -418,11 +425,23 @@ export async function POST(request: Request): Promise<Response> {
   const pathname =
     typeof body.pathname === "string" ? body.pathname : undefined;
 
-  if (!approvalContinuation && lastMessage.role === "user") {
+  const fastPathMode = getFastPathMode();
+
+  if (
+    fastPathMode !== "off" &&
+    !approvalContinuation &&
+    lastMessage.role === "user"
+  ) {
     const lastUserText = extractLastUserText(messages);
-    const fastReadCommand = parseFastReadCommand(lastUserText);
+    const textLength = lastUserText.length;
+    let matched = false;
+    const fastReadCommand = canUseFastRead(fastPathMode)
+      ? parseFastReadCommand(lastUserText)
+      : null;
 
     if (fastReadCommand) {
+      matched = true;
+
       try {
         await saveUiMessage(identity, conversation.conversationId, lastMessage);
 
@@ -432,10 +451,20 @@ export async function POST(request: Request): Promise<Response> {
           pathname,
         });
 
+        logFastPathEvent({
+          event: "hit",
+          mode: fastPathMode,
+          kind: "read",
+          tool: fastReadResult.toolName,
+          latencyMs: fastReadResult.latencyMs,
+          textLength,
+        });
+
         return fastPathResponse(identity, conversation, messages, {
           text: fastReadResult.text,
           fastPath: FAST_PATH_READ,
           toolName: fastReadResult.toolName,
+          latencyMs: fastReadResult.latencyMs,
           section: "persist-fast-path",
         });
       } catch (error) {
@@ -445,16 +474,35 @@ export async function POST(request: Request): Promise<Response> {
           route: HOME_ASSISTANT_ENDPOINT,
           section: "fast-path",
         });
+
+        logFastPathEvent({
+          event: "fallback",
+          mode: fastPathMode,
+          kind: "read",
+          textLength,
+          errorCode: toFastPathErrorCode(error),
+        });
       }
     }
 
-    const fastWriteCommand = parseFastWriteCommand(lastUserText);
+    const fastWriteCommand = canUseFastWrite(fastPathMode)
+      ? parseFastWriteCommand(lastUserText)
+      : null;
 
     if (fastWriteCommand) {
+      matched = true;
+
       try {
         await saveUiMessage(identity, conversation.conversationId, lastMessage);
 
         if (fastWriteCommand.kind === "clarification") {
+          logFastPathEvent({
+            event: "hit",
+            mode: fastPathMode,
+            kind: "write",
+            textLength,
+          });
+
           return fastPathResponse(identity, conversation, messages, {
             text: fastWriteCommand.text,
             fastPath: FAST_PATH_WRITE,
@@ -472,18 +520,37 @@ export async function POST(request: Request): Promise<Response> {
         );
 
         if (fastWriteResult.status === "clarification") {
+          logFastPathEvent({
+            event: "hit",
+            mode: fastPathMode,
+            kind: "write",
+            latencyMs: fastWriteResult.latencyMs,
+            textLength,
+          });
+
           return fastPathResponse(identity, conversation, messages, {
             text: fastWriteResult.text,
             fastPath: FAST_PATH_WRITE,
+            latencyMs: fastWriteResult.latencyMs,
             section: "persist-fast-path-write",
           });
         }
+
+        logFastPathEvent({
+          event: "hit",
+          mode: fastPathMode,
+          kind: "write",
+          tool: "createTask",
+          latencyMs: fastWriteResult.latencyMs,
+          textLength,
+        });
 
         return fastPathResponse(identity, conversation, messages, {
           text: fastWriteResult.text,
           fastPath: FAST_PATH_WRITE,
           toolName: "createTask",
           proposal: fastWriteResult.data,
+          latencyMs: fastWriteResult.latencyMs,
           section: "persist-fast-path-write",
         });
       } catch (error) {
@@ -493,8 +560,30 @@ export async function POST(request: Request): Promise<Response> {
           route: HOME_ASSISTANT_ENDPOINT,
           section: "fast-path-write",
         });
+
+        logFastPathEvent({
+          event: "fallback",
+          mode: fastPathMode,
+          kind: "write",
+          textLength,
+          errorCode: toFastPathErrorCode(error),
+        });
       }
     }
+
+    if (!matched && lastUserText.trim()) {
+      logFastPathEvent({
+        event: "miss",
+        mode: fastPathMode,
+        textLength,
+      });
+    }
+  }
+
+  try {
+    assertAssistantConfigured();
+  } catch (error) {
+    return failure(error, 503, "unavailable", "The assistant is unavailable.");
   }
 
   let toolMode: MemberToolMode = "full";
