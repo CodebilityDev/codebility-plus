@@ -1,6 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
+
+import { resolveAssistantLinkHref } from "@/lib/global/assistant/navigation/links";
+import type { AssistantLinkTarget } from "@/lib/global/assistant/navigation/links";
 
 interface AssistantMarkdownProps {
   text: string;
@@ -10,14 +14,24 @@ const LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/;
 const INLINE_PATTERN =
   /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+)/g;
 
-function safeHref(href: string): string | null {
-  const value = href.trim();
-
-  if (value.startsWith("/") || value.startsWith("https://") || value.startsWith("http://")) {
-    return value;
+function renderLink(
+  key: string,
+  target: AssistantLinkTarget,
+  label: string,
+): ReactNode {
+  if (target.kind === "internal") {
+    return (
+      <Link key={key} href={target.href}>
+        {label}
+      </Link>
+    );
   }
 
-  return null;
+  return (
+    <a key={key} href={target.href} rel="noreferrer noopener" target="_blank">
+      {label}
+    </a>
+  );
 }
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
@@ -42,27 +56,14 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(<code key={key}>{raw.slice(1, -1)}</code>);
     } else {
       const link = LINK_PATTERN.exec(raw);
-      const hrefValue = link?.[2];
-      const href = hrefValue ? safeHref(hrefValue) : null;
+      const target = link?.[2] ? resolveAssistantLinkHref(link[2]) : null;
 
-      if (link && href) {
-        nodes.push(
-          <a key={key} href={href} rel="noreferrer" target="_blank">
-            {link[1]}
-          </a>,
-        );
-      } else if (raw.startsWith("http")) {
-        const hrefUrl = safeHref(raw);
+      if (link && target) {
+        nodes.push(renderLink(key, target, link[1] ?? ""));
+      } else if (raw.startsWith("https://")) {
+        const urlTarget = resolveAssistantLinkHref(raw);
 
-        nodes.push(
-          hrefUrl ? (
-            <a key={key} href={hrefUrl} rel="noreferrer" target="_blank">
-              {raw}
-            </a>
-          ) : (
-            raw
-          ),
-        );
+        nodes.push(urlTarget ? renderLink(key, urlTarget, raw) : raw);
       } else {
         nodes.push(raw);
       }

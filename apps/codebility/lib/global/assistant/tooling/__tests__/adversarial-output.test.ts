@@ -44,6 +44,7 @@ const READ_ONLY_TOOL_NAMES = [
   "getTask",
   "listProjects",
   "listSprints",
+  "openPage",
   "searchTasks",
   "whoami",
 ];
@@ -191,8 +192,10 @@ describe("tool mode allowlists", () => {
     );
   });
 
-  it("gives a member without project or kanban permission only identity and preference tools", async () => {
-    expect(await toolNames("full", [])).toEqual(PREFERENCE_TOOL_NAMES);
+  it("gives a member without project or kanban permission identity, preference and navigation tools", async () => {
+    expect(await toolNames("full", [])).toEqual(
+      [...PREFERENCE_TOOL_NAMES, "openPage"].sort(),
+    );
   });
 });
 

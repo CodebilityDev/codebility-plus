@@ -317,6 +317,7 @@ describe("member tool modes", () => {
     "listProjects",
     "listSprints",
     "moveTask",
+    "openPage",
     "searchTasks",
     "setPreferences",
     "toggleChecklistItem",
@@ -350,6 +351,7 @@ describe("member tool modes", () => {
       "getTask",
       "listProjects",
       "listSprints",
+      "openPage",
       "searchTasks",
       "whoami",
     ]);

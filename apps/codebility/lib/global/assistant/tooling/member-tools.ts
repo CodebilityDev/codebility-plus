@@ -1,4 +1,5 @@
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
+import { buildNavigationTools } from "@/lib/global/assistant/navigation/open-page-tool";
 import type { AssistantToolContext } from "@/lib/global/assistant/tooling/contracts";
 import { buildReadTools } from "@/lib/global/assistant/tooling/read-tools";
 import { createAssistantScope } from "@/lib/global/assistant/tooling/scope";
@@ -75,10 +76,12 @@ export async function buildMemberTools(
 
   const readTools = buildReadTools(toolContext);
   const writeTools = buildWriteTools(toolContext);
+  const navigationTools = buildNavigationTools(toolContext);
   const allowed = new Set<string>([
     "whoami",
     "getPreferences",
     "setPreferences",
+    "openPage",
   ]);
 
   if (scope.permissions.projects || scope.permissions.kanban) {
@@ -107,9 +110,11 @@ export async function buildMemberTools(
   }
 
   const permitted = Object.fromEntries(
-    Object.entries({ ...readTools, ...writeTools }).filter(([name]) =>
-      allowed.has(name),
-    ),
+    Object.entries({
+      ...readTools,
+      ...writeTools,
+      ...navigationTools,
+    }).filter(([name]) => allowed.has(name)),
   ) as AssistantToolSet;
 
   return selectTools(permitted, options.toolMode ?? "full");
