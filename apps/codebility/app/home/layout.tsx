@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { AssistantWidget } from "@/components/global/assistant/AssistantWidget";
 import ErrorBoundary from "@/components/global/feedback/ErrorBoundary";
 import { ModalProviderHome } from "@/providers/home/ModalProviderHome";
 import { ThemeProvider } from "@/providers/global/ThemeProvider";
@@ -56,6 +57,7 @@ export default function HomeLayout({ children }: HomeLayoutProps) {
             </DynamicMainContent>
           </div>
         </div>
+        <AssistantWidget variant="member" />
       </ThemeProvider>
     </ErrorBoundary>
   );

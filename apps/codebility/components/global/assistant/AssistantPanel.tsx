@@ -1,0 +1,395 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { cn } from "@codevs/ui";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { Loader2, SendHorizontal, Trash2, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import * as React from "react";
+
+import type { AssistantHistory } from "@/lib/global/assistant/contracts";
+import {
+  HOME_ASSISTANT_ENDPOINT,
+  PUBLIC_ASSISTANT_ENDPOINT,
+} from "@/lib/global/assistant/contracts";
+
+import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
+import { getAssistantCopy } from "@/components/global/assistant/assistant-copy";
+import {
+  clearAssistantMessages,
+  readAssistantMessages,
+  readAssistantSessionId,
+  writeAssistantMessages,
+} from "@/components/global/assistant/assistant-session";
+import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import { AssistantTranscript } from "@/components/global/assistant/AssistantTranscript";
+
+export interface AssistantPanelProps {
+  variant: AssistantVariant;
+  panelId: string;
+  titleId: string;
+  onClose: () => void;
+}
+
+function resizeInput(target: HTMLTextAreaElement) {
+  target.style.height = "auto";
+  target.style.height = Math.min(target.scrollHeight, 96) + "px";
+}
+
+export function AssistantPanel({
+  variant,
+  panelId,
+  titleId,
+  onClose,
+}: AssistantPanelProps) {
+  const pathname = usePathname() || "/";
+  const isMember = variant === "member";
+  const theme = assistantTheme[variant];
+  const copy = getAssistantCopy(variant, pathname);
+
+  const [input, setInput] = React.useState("");
+  const [hydrated, setHydrated] = React.useState(false);
+  const [unavailable, setUnavailable] = React.useState(false);
+  const [historyError, setHistoryError] = React.useState(false);
+  const [clearFailed, setClearFailed] = React.useState(false);
+  const conversationIdRef = React.useRef<string | null>(null);
+  const sessionIdRef = React.useRef("");
+  const loadedRef = React.useRef(false);
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+
+  const transport = React.useMemo(
+    () =>
+      new DefaultChatTransport({
+        api: isMember ? HOME_ASSISTANT_ENDPOINT : PUBLIC_ASSISTANT_ENDPOINT,
+        fetch: async (request: RequestInfo | URL, init?: RequestInit) => {
+          const response = await fetch(request, init);
+          if (response.status === 503) setUnavailable(true);
+          return response;
+        },
+        prepareSendMessagesRequest: ({ messages: outgoing }) => ({
+          body: isMember
+            ? {
+                messages: outgoing,
+                conversationId: conversationIdRef.current ?? undefined,
+                pathname,
+              }
+            : {
+                messages: outgoing,
+                sessionId: sessionIdRef.current,
+                pathname,
+              },
+        }),
+      }),
+    [isMember, pathname],
+  );
+
+  const {
+    messages,
+    status,
+    error,
+    sendMessage,
+    setMessages,
+    addToolApprovalResponse,
+    clearError,
+  } = useChat({
+    id: variant + "-assistant",
+    transport,
+    sendAutomaticallyWhen:
+      lastAssistantMessageIsCompleteWithApprovalResponses,
+  });
+
+  React.useEffect(() => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
+
+    if (!isMember) {
+      sessionIdRef.current = readAssistantSessionId();
+      setMessages(readAssistantMessages());
+      setHydrated(true);
+      return;
+    }
+
+    const loadHistory = async () => {
+      try {
+        const response = await fetch(HOME_ASSISTANT_ENDPOINT, {
+          cache: "no-store",
+        });
+
+        if (response.status === 503) {
+          setUnavailable(true);
+          return;
+        }
+
+        if (!response.ok) {
+          setHistoryError(true);
+          return;
+        }
+
+        const history = (await response.json()) as AssistantHistory;
+        conversationIdRef.current = history.conversationId;
+        setMessages(history.messages);
+      } catch {
+        setHistoryError(true);
+      } finally {
+        setHydrated(true);
+      }
+    };
+
+    void loadHistory();
+  }, [isMember, setMessages]);
+
+  React.useEffect(() => {
+    if (isMember || !hydrated) return;
+    writeAssistantMessages(messages);
+  }, [hydrated, isMember, messages]);
+
+  React.useEffect(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [messages, status, unavailable, historyError]);
+
+  React.useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const busy = status === "submitted" || status === "streaming";
+
+  const clearConversation = async () => {
+    if (busy || messages.length === 0) return;
+    if (!window.confirm("Clear this conversation?")) return;
+
+    setClearFailed(false);
+
+    if (!isMember) {
+      clearAssistantMessages();
+      setMessages([]);
+      return;
+    }
+
+    try {
+      const response = await fetch(HOME_ASSISTANT_ENDPOINT, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        setClearFailed(true);
+        return;
+      }
+
+      setMessages([]);
+      clearError();
+    } catch {
+      setClearFailed(true);
+    }
+  };
+
+  const submit = (value: string) => {
+    const text = value.trim();
+    if (!text || busy || unavailable) return;
+
+    setInput("");
+    if (inputRef.current) inputRef.current.style.height = "auto";
+    void sendMessage({ text });
+  };
+
+  const handleApprovalResponse = (approvalId: string, approved: boolean) => {
+    void addToolApprovalResponse({ id: approvalId, approved });
+  };
+
+  return (
+    <section
+      id={panelId}
+      role="dialog"
+      aria-labelledby={titleId}
+      className={cn(
+        "pointer-events-auto fixed bottom-[92px] right-4 z-[60] flex max-h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden border",
+        theme.panel,
+      )}
+    >
+      <header
+        className={cn(
+          "flex items-start justify-between gap-3 border-b px-4 py-3",
+          theme.header,
+        )}
+      >
+        <div>
+          <h2 id={titleId} className={cn("text-sm font-semibold", theme.title)}>
+            Codebility Assistant
+          </h2>
+          <p className={cn("mt-0.5 text-[11px] leading-relaxed", theme.muted)}>
+            {isMember
+              ? "Your account thread. Changes wait for your approval."
+              : "Answers about Codebility. Kept in this tab only."}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          {messages.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void clearConversation()}
+              aria-label="Clear conversation"
+              className={cn(
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+                theme.close,
+              )}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close assistant"
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+              theme.close,
+            )}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <div
+        ref={scrollRef}
+        className="flex-1 space-y-3 overflow-y-auto px-4 py-3"
+      >
+        {!hydrated ? (
+          <p className={cn("flex items-center gap-2 text-xs", theme.muted)}>
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            Loading conversation
+          </p>
+        ) : messages.length === 0 ? (
+          <div className="space-y-3">
+            <p className={cn("text-sm leading-relaxed", theme.title)}>
+              {copy.greeting}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {copy.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion.label}
+                  type="button"
+                  onClick={() => submit(suggestion.prompt)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2",
+                    theme.suggestion,
+                  )}
+                >
+                  {suggestion.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <AssistantTranscript
+            variant={variant}
+            messages={messages}
+            status={status}
+            onApprovalResponse={handleApprovalResponse}
+          />
+        )}
+
+        {unavailable ? (
+          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+            The assistant is unavailable right now. It is not configured on this
+            environment yet, so your message was not sent.
+          </p>
+        ) : null}
+
+        {clearFailed ? (
+          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+            Could not clear the saved conversation. Please try again.
+          </p>
+        ) : null}
+
+        {historyError ? (
+          <p className={cn("rounded-xl border px-3 py-2 text-xs", theme.notice)}>
+            Could not load your saved conversation. You can still ask a new
+            question.
+          </p>
+        ) : null}
+
+        {error && !unavailable ? (
+          <div
+            className={cn("rounded-xl border px-3 py-2 text-xs", theme.error)}
+          >
+            <p>{error.message || "The assistant ran into a problem."}</p>
+            <button
+              type="button"
+              onClick={() => clearError()}
+              className="mt-1 underline underline-offset-2"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(input);
+        }}
+        className={cn("border-t px-3 py-3", theme.header)}
+      >
+        <div
+          className={cn(
+            "flex items-end gap-2 rounded-2xl border px-2 py-1.5",
+            theme.composer,
+          )}
+        >
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={input}
+            disabled={unavailable}
+            aria-label="Message the assistant"
+            placeholder={
+              isMember ? "Ask about your work..." : "Ask about Codebility..."
+            }
+            onChange={(event) => {
+              setInput(event.target.value);
+              resizeInput(event.currentTarget);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submit(input);
+              }
+            }}
+            className={cn(
+              "max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-sm leading-relaxed outline-none disabled:cursor-not-allowed",
+              theme.input,
+            )}
+          />
+          <button
+            type="submit"
+            aria-label="Send message"
+            disabled={!input.trim() || busy || unavailable}
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+              theme.send,
+            )}
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <SendHorizontal className="h-4 w-4" aria-hidden />
+            )}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

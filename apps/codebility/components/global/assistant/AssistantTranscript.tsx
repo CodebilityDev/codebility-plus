@@ -1,0 +1,213 @@
+"use client";
+
+import { cn } from "@codevs/ui";
+import { getToolName, isToolUIPart } from "ai";
+import type { ChatStatus, DynamicToolUIPart, ToolUIPart, UIMessage } from "ai";
+import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
+
+import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
+import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+
+export interface AssistantTranscriptProps {
+  variant: AssistantVariant;
+  messages: UIMessage[];
+  status: ChatStatus;
+  onApprovalResponse: (approvalId: string, approved: boolean) => void;
+}
+
+type AssistantToolPart = ToolUIPart | DynamicToolUIPart;
+
+const toolStateLabels: Record<ToolUIPart["state"], string> = {
+  "input-streaming": "Preparing",
+  "input-available": "Running",
+  "approval-requested": "Needs approval",
+  "approval-responded": "Approval sent",
+  "output-available": "Done",
+  "output-error": "Failed",
+  "output-denied": "Declined",
+};
+
+export function AssistantTranscript({
+  variant,
+  messages,
+  status,
+  onApprovalResponse,
+}: AssistantTranscriptProps) {
+  const theme = assistantTheme[variant];
+
+  return (
+    <div
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions text"
+      className="flex flex-col gap-2"
+    >
+      {messages.map((message) => (
+        <div
+          key={message.id}
+          className={cn(
+            "flex flex-col gap-2",
+            message.role === "user" ? "items-end" : "items-start",
+          )}
+        >
+          {message.parts.map((part, index) => {
+            const key = message.id + "-" + index;
+
+            if (part.type === "text") {
+              if (!part.text) return null;
+
+              return (
+                <p
+                  key={key}
+                  className={cn(
+                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                    message.role === "user"
+                      ? theme.userBubble
+                      : theme.assistantBubble,
+                  )}
+                >
+                  {part.text}
+                </p>
+              );
+            }
+
+            if (isToolUIPart(part)) {
+              return (
+                <AssistantToolCard
+                  key={key}
+                  variant={variant}
+                  part={part}
+                  onApprovalResponse={onApprovalResponse}
+                />
+              );
+            }
+
+            return null;
+          })}
+        </div>
+      ))}
+      {status === "submitted" ? <AssistantTyping variant={variant} /> : null}
+    </div>
+  );
+}
+
+function AssistantToolCard({
+  variant,
+  part,
+  onApprovalResponse,
+}: {
+  variant: AssistantVariant;
+  part: AssistantToolPart;
+  onApprovalResponse: (approvalId: string, approved: boolean) => void;
+}) {
+  const theme = assistantTheme[variant];
+  const label = getToolName(part).replace(/[_-]+/g, " ");
+  const approval = part.state === "approval-requested" ? part.approval : null;
+
+  return (
+    <div
+      className={cn(
+        "w-full max-w-[92%] rounded-2xl border px-3 py-2",
+        theme.tool,
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {part.state === "output-error" ? (
+          <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
+        ) : part.state === "output-available" ? (
+          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden />
+        ) : approval ? (
+          <ShieldQuestion className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        ) : (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
+        )}
+        <p
+          className={cn(
+            "truncate text-xs font-medium capitalize",
+            theme.toolTitle,
+          )}
+        >
+          {label}
+        </p>
+        <p className={cn("ml-auto shrink-0 text-[11px]", theme.muted)}>
+          {toolStateLabels[part.state]}
+        </p>
+      </div>
+
+      {approval ? (
+        <div className="mt-2 space-y-2">
+          <pre
+            className={cn(
+              "max-h-28 overflow-auto rounded-lg p-2 text-[11px] leading-relaxed",
+              theme.pre,
+            )}
+          >
+            {JSON.stringify(approval.inputSchemaInput ?? part.input, null, 2)}
+          </pre>
+          {approval.requestReason ? (
+            <p className={cn("text-[11px] leading-relaxed", theme.muted)}>
+              {approval.requestReason}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => onApprovalResponse(approval.id, true)}
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+                theme.approve,
+              )}
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              onClick={() => onApprovalResponse(approval.id, false)}
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
+                theme.deny,
+              )}
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {part.state === "output-error" ? (
+        <p className={cn("mt-1 text-[11px] leading-relaxed", theme.muted)}>
+          {part.errorText}
+        </p>
+      ) : null}
+
+      {part.state === "output-denied" ? (
+        <p className={cn("mt-1 text-[11px] leading-relaxed", theme.muted)}>
+          {part.approval.reason ?? "Declined"}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function AssistantTyping({ variant }: { variant: AssistantVariant }) {
+  const theme = assistantTheme[variant];
+
+  return (
+    <div
+      role="status"
+      aria-label="Assistant is typing"
+      className={cn(
+        "inline-flex items-center gap-1 rounded-2xl px-3 py-2",
+        theme.assistantBubble,
+      )}
+    >
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="h-1.5 w-1.5 animate-bounce rounded-full bg-current opacity-60"
+          style={{ animationDelay: index * 120 + "ms" }}
+        />
+      ))}
+    </div>
+  );
+}

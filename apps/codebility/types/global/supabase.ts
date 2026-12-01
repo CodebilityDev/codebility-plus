@@ -213,6 +213,91 @@ export interface Database {
         }
         Relationships: []
       }
+      assistant_conversations: {
+        Row: {
+          codev_id: string
+          created_at: string
+          id: string
+          summary: string | null
+          summary_through: string | null
+          updated_at: string
+        }
+        Insert: {
+          codev_id: string
+          created_at?: string
+          id?: string
+          summary?: string | null
+          summary_through?: string | null
+          updated_at?: string
+        }
+        Update: {
+          codev_id?: string
+          created_at?: string
+          id?: string
+          summary?: string | null
+          summary_through?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_conversations_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_messages: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          id: string
+          parts: Json
+          role: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          id: string
+          parts?: Json
+          role: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          parts?: Json
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_rate_limits: {
+        Row: {
+          count: number
+          key: string
+          window_start: string
+        }
+        Insert: {
+          count?: number
+          key: string
+          window_start: string
+        }
+        Update: {
+          count?: number
+          key?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       attendance: {
         Row: {
           check_in: string | null
@@ -5271,6 +5356,18 @@ export interface Database {
           p_task_points: number
         }
         Returns: undefined
+      }
+      consume_assistant_rate_limit: {
+        Args: {
+          p_key: string
+          p_limit: number
+          p_window_seconds: number
+        }
+        Returns: {
+          allowed: boolean
+          remaining: number
+          reset_at: string
+        }[]
       }
       create_kanban_column: {
         Args: {

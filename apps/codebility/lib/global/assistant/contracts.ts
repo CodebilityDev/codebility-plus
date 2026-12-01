@@ -1,0 +1,44 @@
+import type { LanguageModel, ToolSet, UIMessage } from "ai";
+import type { Identity } from "@/lib/global/authorize";
+
+export const HOME_ASSISTANT_ENDPOINT = "/api/assistant/home";
+export const PUBLIC_ASSISTANT_ENDPOINT = "/api/assistant/public";
+
+export const MEMBER_APPROVAL_TOOL_NAMES = ["move_task", "update_task"] as const;
+
+export interface MemberToolContext {
+  identity: Identity;
+  conversationId: string;
+  pathname?: string;
+}
+
+export interface AssistantHistory {
+  conversationId: string;
+  messages: UIMessage[];
+}
+
+export interface AssistantConversation {
+  conversationId: string;
+  sessionId: string;
+}
+
+export type AssistantToolSet = ToolSet;
+
+export type AssistantModel = LanguageModel;
+
+export interface HomeAssistantRequest {
+  messages: UIMessage[];
+  conversationId?: string;
+  pathname?: string;
+}
+
+export interface PublicAssistantRequest {
+  messages: UIMessage[];
+  sessionId: string;
+  pathname?: string;
+}
+
+export type AssistantRateLimitResult =
+  | { ok: true; remaining: number; resetAt: string }
+  | { ok: false; reason: "rate-limited"; resetAt: string }
+  | { ok: false; reason: "unavailable"; error: string };
