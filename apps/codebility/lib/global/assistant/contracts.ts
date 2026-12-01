@@ -4,7 +4,11 @@ import type { Identity } from "@/lib/global/authorize";
 export const HOME_ASSISTANT_ENDPOINT = "/api/assistant/home";
 export const PUBLIC_ASSISTANT_ENDPOINT = "/api/assistant/public";
 
-export const MEMBER_APPROVAL_TOOL_NAMES = ["move_task", "update_task"] as const;
+export const MEMBER_APPROVAL_TOOL_NAMES = [
+  "move_task",
+  "update_task",
+  "executeProposal",
+] as const;
 
 export interface MemberToolContext {
   identity: Identity;

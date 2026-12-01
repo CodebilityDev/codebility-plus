@@ -21,13 +21,20 @@ export const ROUTE_PERMISSION_MAP: Record<string, PermissionKey> = {
   "/home/applicants": "applicants",
   "/home/kanban": "kanban",
   "/home/projects": "projects",
+  "/home/members": "dashboard",
 };
 
 export const EXACT_ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   "/home": "dashboard",
 };
 
-export const FULL_ACCESS_ROUTES = ["/home/applicants"] as const;
+export const FULL_ACCESS_ROUTES = ["/home/applicants", "/home/members"] as const;
+
+export const ADMIN_ONLY_ROUTES = ["/home/members"] as const;
+
+export function isAdminOnlyRoute(pathname: string): boolean {
+  return ADMIN_ONLY_ROUTES.some((route) => pathname.startsWith(route));
+}
 
 export function requiresFullAccess(pathname: string): boolean {
   return FULL_ACCESS_ROUTES.some((route) => pathname.startsWith(route));

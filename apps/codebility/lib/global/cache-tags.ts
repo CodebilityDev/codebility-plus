@@ -8,6 +8,7 @@ export const CACHE_TAGS = {
   kanbanProjects: "kanban-projects",
   landingAdmins: "landing-admins",
   landingInterns: "landing-interns",
+  members: "members",
   onboardingTeam: "onboarding-team",
   profileDetail: "profile-detail",
   profilesListing: "profiles-listing",
@@ -34,6 +35,7 @@ const CODEV_CACHE_TAGS: readonly CacheTag[] = [
   CACHE_TAGS.landingAdmins,
   CACHE_TAGS.onboardingTeam,
   CACHE_TAGS.proposalCodevs,
+  CACHE_TAGS.members,
 ];
 
 export function expireCodevCaches(): Promise<void> {

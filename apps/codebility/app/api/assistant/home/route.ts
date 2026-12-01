@@ -27,13 +27,13 @@ import {
   getOrCreateConversation,
   saveUiMessage,
 } from "@/lib/global/assistant/conversations";
-import { buildMemberTools } from "@/lib/global/assistant/member-tools";
+import { buildMemberTools } from "@/lib/global/assistant/tooling/member-tools";
 import { MEMBER_SYSTEM_PROMPT } from "@/lib/global/assistant/prompt";
 import { consumeMemberRateLimit } from "@/lib/global/assistant/rate-limit";
 import { reportError } from "@/lib/global/error-reporting";
 
 const BOUNDARY = "assistant-home";
-const MAX_STEPS = 8;
+const MAX_STEPS = 12;
 const CONVERSATION_HEADER = "x-assistant-conversation-id";
 
 const MEMBER_TOOL_APPROVAL = Object.fromEntries(
@@ -222,7 +222,7 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const tools = buildMemberTools({
+  const tools = await buildMemberTools({
     identity,
     conversationId: conversation.conversationId,
     pathname: typeof body.pathname === "string" ? body.pathname : undefined,

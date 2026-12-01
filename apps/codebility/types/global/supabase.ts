@@ -1,7 +1,3 @@
-// Generated from the live schema. Do not edit by hand.
-// Regenerate from apps/codebility with:
-//   npx supabase gen types typescript --project-id <ref> > types/global/supabase.ts
-// The token is read from SUPABASE_ACCESS_TOKEN in .env.
 export type Json =
   | string
   | number
@@ -10,11 +6,12 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+// Generated from the live schema. Do not edit by hand.
 export interface Database {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "12.2.3 (519615d)"
+    PostgrestVersion: "12.2.3"
   }
   public: {
     Tables: {
@@ -135,13 +132,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "applicant_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: true
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       appointments: {
@@ -243,7 +233,81 @@ export interface Database {
             foreignKeyName: "assistant_conversations_codev_id_fkey"
             columns: ["codev_id"]
             isOneToOne: true
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_conversations_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
             referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_conversations_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "assistant_conversations_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_idempotency: {
+        Row: {
+          codev_id: string
+          created_at: string
+          key: string
+          response: Json | null
+          tool: string
+        }
+        Insert: {
+          codev_id: string
+          created_at?: string
+          key: string
+          response?: Json | null
+          tool: string
+        }
+        Update: {
+          codev_id?: string
+          created_at?: string
+          key?: string
+          response?: Json | null
+          tool?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_idempotency_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_idempotency_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_idempotency_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "assistant_idempotency_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
         ]
@@ -273,6 +337,176 @@ export interface Database {
         Relationships: [
           {
             foreignKeyName: "assistant_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_preferences: {
+        Row: {
+          codev_id: string
+          default_project_id: string | null
+          default_sprint_id: string | null
+          due_time: string | null
+          notification_rules: Json
+          timezone: string | null
+          updated_at: string
+          verbosity: string | null
+        }
+        Insert: {
+          codev_id: string
+          default_project_id?: string | null
+          default_sprint_id?: string | null
+          due_time?: string | null
+          notification_rules?: Json
+          timezone?: string | null
+          updated_at?: string
+          verbosity?: string | null
+        }
+        Update: {
+          codev_id?: string
+          default_project_id?: string | null
+          default_sprint_id?: string | null
+          due_time?: string | null
+          notification_rules?: Json
+          timezone?: string | null
+          updated_at?: string
+          verbosity?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_preferences_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: true
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_default_project_id_fkey"
+            columns: ["default_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_default_project_id_fkey"
+            columns: ["default_project_id"]
+            isOneToOne: false
+            referencedRelation: "projects_with_categories"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "assistant_preferences_default_sprint_id_fkey"
+            columns: ["default_sprint_id"]
+            isOneToOne: false
+            referencedRelation: "kanban_sprints"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_proposals: {
+        Row: {
+          blast_radius: Json
+          codev_id: string
+          conversation_id: string | null
+          created_at: string
+          diff: Json
+          executed_at: string | null
+          expires_at: string
+          id: string
+          idempotency_key: string | null
+          payload: Json
+          result: Json | null
+          status: string
+          summary: string
+          tool: string
+        }
+        Insert: {
+          blast_radius?: Json
+          codev_id: string
+          conversation_id?: string | null
+          created_at?: string
+          diff?: Json
+          executed_at?: string | null
+          expires_at: string
+          id?: string
+          idempotency_key?: string | null
+          payload?: Json
+          result?: Json | null
+          status?: string
+          summary: string
+          tool: string
+        }
+        Update: {
+          blast_radius?: Json
+          codev_id?: string
+          conversation_id?: string | null
+          created_at?: string
+          diff?: Json
+          executed_at?: string | null
+          expires_at?: string
+          id?: string
+          idempotency_key?: string | null
+          payload?: Json
+          result?: Json | null
+          status?: string
+          summary?: string
+          tool?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_proposals_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_proposals_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_proposals_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "assistant_proposals_codev_id_fkey"
+            columns: ["codev_id"]
+            isOneToOne: false
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assistant_proposals_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "assistant_conversations"
@@ -365,13 +599,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "attendance_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "attendance_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
@@ -439,13 +666,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: true
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_points_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: true
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -591,13 +811,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "client_outreach_admin_id_fkey"
-            columns: ["admin_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       clients: {
@@ -682,6 +895,7 @@ export interface Database {
           nda_signed_at: string | null
           nda_status: boolean | null
           phone_number: string | null
+          points: number
           portfolio_website: string | null
           positions: string[] | null
           promote_declined: boolean | null
@@ -723,6 +937,7 @@ export interface Database {
           nda_signed_at?: string | null
           nda_status?: boolean | null
           phone_number?: string | null
+          points?: number
           portfolio_website?: string | null
           positions?: string[] | null
           promote_declined?: boolean | null
@@ -764,6 +979,7 @@ export interface Database {
           nda_signed_at?: string | null
           nda_status?: boolean | null
           phone_number?: string | null
+          points?: number
           portfolio_website?: string | null
           positions?: string[] | null
           promote_declined?: boolean | null
@@ -802,13 +1018,6 @@ export interface Database {
             columns: ["mentor_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "codev_mentor_id_fkey"
-            columns: ["mentor_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -878,13 +1087,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "codev_points_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "codev_points_skill_category_id_fkey"
             columns: ["skill_category_id"]
             isOneToOne: false
@@ -946,13 +1148,6 @@ export interface Database {
             columns: ["mentioned_user_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "comment_mentions_mentioned_user_id_fkey"
-            columns: ["mentioned_user_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1036,13 +1231,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "contracts_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       education: {
@@ -1112,13 +1300,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "education_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1295,13 +1476,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "help_ticket_attachments_uploaded_by_fkey"
-            columns: ["uploaded_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       help_ticket_replies: {
@@ -1356,13 +1530,6 @@ export interface Database {
             columns: ["author_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "help_ticket_replies_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -1435,13 +1602,6 @@ export interface Database {
             columns: ["author_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "help_tickets_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1553,13 +1713,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "job_applications_referred_by_fkey"
-            columns: ["referred_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "job_applications_reviewed_by_fkey"
             columns: ["reviewed_by"]
             isOneToOne: false
@@ -1585,13 +1738,6 @@ export interface Database {
             columns: ["reviewed_by"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "job_applications_reviewed_by_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1677,13 +1823,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "job_listings_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       job_status: {
@@ -1759,13 +1898,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_job_status_codev"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2004,6 +2136,42 @@ export interface Database {
           },
         ]
       }
+      member_admin_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          after: Json
+          before: Json
+          created_at: string
+          id: string
+          project_id: string | null
+          reason: string | null
+          target_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          after?: Json
+          before?: Json
+          created_at?: string
+          id?: string
+          project_id?: string | null
+          reason?: string | null
+          target_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          after?: Json
+          before?: Json
+          created_at?: string
+          id?: string
+          project_id?: string | null
+          reason?: string | null
+          target_id?: string | null
+        }
+        Relationships: []
+      }
       member_checklists: {
         Row: {
           completed: boolean
@@ -2074,13 +2242,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "member_checklists_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "member_checklists_member_id_fkey"
             columns: ["member_id"]
             isOneToOne: false
@@ -2106,13 +2267,6 @@ export interface Database {
             columns: ["member_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_checklists_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -2204,13 +2358,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "member_ratings_member_id_fkey"
-            columns: ["member_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "member_ratings_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
@@ -2250,13 +2397,6 @@ export interface Database {
             columns: ["rated_by"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_ratings_rated_by_fkey"
-            columns: ["rated_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2316,13 +2456,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "nda_requests_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2399,13 +2532,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "news_banners_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       notification_preferences: {
@@ -2478,13 +2604,6 @@ export interface Database {
             columns: ["user_id"]
             isOneToOne: true
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "notification_preferences_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: true
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2716,13 +2835,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "notifications_recipient_id_fkey"
-            columns: ["recipient_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "notifications_sender_id_fkey"
             columns: ["sender_id"]
             isOneToOne: false
@@ -2748,13 +2860,6 @@ export interface Database {
             columns: ["sender_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "notifications_sender_id_fkey"
-            columns: ["sender_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2864,13 +2969,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "overflow_comments_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "overflow_comments_post_id_fkey"
             columns: ["post_id"]
             isOneToOne: false
@@ -2931,13 +3029,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "overflow_likes_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3011,13 +3102,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "overflow_post_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       points_history: {
@@ -3081,13 +3165,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "points_history_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -3169,13 +3246,6 @@ export interface Database {
             columns: ["commenter_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "post_comments_commenter_id_fkey"
-            columns: ["commenter_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -3325,13 +3395,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "post_upvotes_upvoter_id_fkey"
-            columns: ["upvoter_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       posts: {
@@ -3386,13 +3449,6 @@ export interface Database {
             columns: ["author_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "posts_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3464,13 +3520,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "profile_points_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3567,13 +3616,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "project_members_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -3836,6 +3878,54 @@ export interface Database {
         }
         Relationships: []
       }
+      strategy_calls: {
+        Row: {
+          appointment_date: string
+          appointment_time: string
+          budget: string
+          created_at: string
+          details: string
+          email: string
+          google_event_id: string | null
+          google_event_url: string | null
+          id: string
+          meeting_link: string | null
+          name: string
+          needs: string[]
+          status: string
+        }
+        Insert: {
+          appointment_date: string
+          appointment_time: string
+          budget?: string
+          created_at?: string
+          details?: string
+          email: string
+          google_event_id?: string | null
+          google_event_url?: string | null
+          id?: string
+          meeting_link?: string | null
+          name: string
+          needs?: string[]
+          status?: string
+        }
+        Update: {
+          appointment_date?: string
+          appointment_time?: string
+          budget?: string
+          created_at?: string
+          details?: string
+          email?: string
+          google_event_id?: string | null
+          google_event_url?: string | null
+          id?: string
+          meeting_link?: string | null
+          name?: string
+          needs?: string[]
+          status?: string
+        }
+        Relationships: []
+      }
       survey_dismissals: {
         Row: {
           dismissed_at: string | null
@@ -3889,13 +3979,6 @@ export interface Database {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "survey_dismissals_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -4017,13 +4100,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "survey_responses_respondent_id_fkey"
-            columns: ["respondent_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "survey_responses_survey_id_fkey"
             columns: ["survey_id"]
             isOneToOne: false
@@ -4113,11 +4189,80 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      task_activity: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          id: string
+          new_value: Json | null
+          old_value: Json | null
+          project_id: string | null
+          task_id: string
+          type: string
+        }
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          project_id?: string | null
+          task_id: string
+          type: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          project_id?: string | null
+          task_id?: string
+          type?: string
+        }
+        Relationships: [
           {
-            foreignKeyName: "surveys_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "task_activity_task_id_fkey"
+            columns: ["task_id"]
             isOneToOne: false
-            referencedRelation: "public_codev_profiles"
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_checklist_items: {
+        Row: {
+          created_at: string
+          done: boolean
+          id: string
+          label: string
+          position: number
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          done?: boolean
+          id?: string
+          label: string
+          position?: number
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          done?: boolean
+          id?: string
+          label?: string
+          position?: number
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_checklist_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -4210,13 +4355,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "task_drafts_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "task_drafts_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -4242,13 +4380,6 @@ export interface Database {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "task_drafts_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -4313,69 +4444,90 @@ export interface Database {
       tasks: {
         Row: {
           approved_at: string | null
+          board_id: string | null
           codev_id: string | null
           created_at: string
           created_by: string | null
           deadline: string | null
+          deleted_at: string | null
           description: string | null
           difficulty: string | null
           due_date: string | null
           id: string
           is_archive: boolean
           kanban_column_id: string | null
+          labels: string[]
           points: number | null
           position: number
           pr_link: string | null
           priority: string | null
+          project_id: string | null
+          search_vector: unknown
           sidekick_ids: string[] | null
           skill_category_id: string | null
+          sprint_id: string | null
           title: string
           type: string | null
           updated_at: string | null
+          version: number
         }
         Insert: {
           approved_at?: string | null
+          board_id?: string | null
           codev_id?: string | null
           created_at?: string
           created_by?: string | null
           deadline?: string | null
+          deleted_at?: string | null
           description?: string | null
           difficulty?: string | null
           due_date?: string | null
           id?: string
           is_archive?: boolean
           kanban_column_id?: string | null
+          labels?: string[]
           points?: number | null
           position?: number
           pr_link?: string | null
           priority?: string | null
+          project_id?: string | null
+          search_vector?: unknown
           sidekick_ids?: string[] | null
           skill_category_id?: string | null
+          sprint_id?: string | null
           title: string
           type?: string | null
           updated_at?: string | null
+          version?: number
         }
         Update: {
           approved_at?: string | null
+          board_id?: string | null
           codev_id?: string | null
           created_at?: string
           created_by?: string | null
           deadline?: string | null
+          deleted_at?: string | null
           description?: string | null
           difficulty?: string | null
           due_date?: string | null
           id?: string
           is_archive?: boolean
           kanban_column_id?: string | null
+          labels?: string[]
           points?: number | null
           position?: number
           pr_link?: string | null
           priority?: string | null
+          project_id?: string | null
+          search_vector?: unknown
           sidekick_ids?: string[] | null
           skill_category_id?: string | null
+          sprint_id?: string | null
           title?: string
           type?: string | null
           updated_at?: string | null
+          version?: number
         }
         Relationships: [
           {
@@ -4407,13 +4559,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "tasks_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "tasks_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -4439,13 +4584,6 @@ export interface Database {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "tasks_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -4519,13 +4657,6 @@ export interface Database {
             columns: ["author_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "tasks_comments_author_id_fkey"
-            columns: ["author_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
           {
@@ -4635,13 +4766,6 @@ export interface Database {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "ticket_support_assigned_to_fkey"
-            columns: ["assigned_to"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "ticket_support_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
@@ -4681,13 +4805,6 @@ export interface Database {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "ticket_support_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -4930,13 +5047,6 @@ export interface Database {
             referencedRelation: "mentor_users"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "fk_codev"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
-            referencedColumns: ["id"]
-          },
         ]
       }
       work_schedules: {
@@ -4994,13 +5104,6 @@ export interface Database {
             columns: ["codev_id"]
             isOneToOne: false
             referencedRelation: "mentor_users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "work_schedules_codev_id_fkey"
-            columns: ["codev_id"]
-            isOneToOne: false
-            referencedRelation: "public_codev_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -5212,6 +5315,46 @@ export interface Database {
           },
         ]
       }
+      member_open_tasks: {
+        Row: {
+          assignee_id: string | null
+          max_due_date: string | null
+          min_due_date: string | null
+          open_count: number | null
+          overdue_count: number | null
+          project_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_codev_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_codev_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_codev_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "tasks_codev_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mentor_users: {
         Row: {
           id: string | null
@@ -5245,51 +5388,6 @@ export interface Database {
         }
         Relationships: []
       }
-      public_codev_profiles: {
-        Row: {
-          about: string | null
-          display_position: string | null
-          first_name: string | null
-          github: string | null
-          id: string | null
-          image_url: string | null
-          last_name: string | null
-          linkedin: string | null
-          portfolio_website: string | null
-          positions: string[] | null
-          tech_stacks: string[] | null
-          years_of_experience: number | null
-        }
-        Insert: {
-          about?: string | null
-          display_position?: string | null
-          first_name?: string | null
-          github?: string | null
-          id?: string | null
-          image_url?: string | null
-          last_name?: string | null
-          linkedin?: string | null
-          portfolio_website?: string | null
-          positions?: string[] | null
-          tech_stacks?: string[] | null
-          years_of_experience?: number | null
-        }
-        Update: {
-          about?: string | null
-          display_position?: string | null
-          first_name?: string | null
-          github?: string | null
-          id?: string | null
-          image_url?: string | null
-          last_name?: string | null
-          linkedin?: string | null
-          portfolio_website?: string | null
-          positions?: string[] | null
-          tech_stacks?: string[] | null
-          years_of_experience?: number | null
-        }
-        Relationships: []
-      }
       user_rewards_summary_discord: {
         Row: {
           guild_id: string | null
@@ -5318,6 +5416,16 @@ export interface Database {
       }
     }
     Functions: {
+      admin_update_member_access: {
+        Args: {
+          p_availability?: boolean
+          p_reason?: string
+          p_role_id?: number
+          p_target_id: string
+        }
+        Returns: undefined
+      }
+      award_task_points: { Args: { p_task_id: string }; Returns: undefined }
       broadcast_announcement_notification: {
         Args: {
           p_action_url?: string
@@ -5358,11 +5466,7 @@ export interface Database {
         Returns: undefined
       }
       consume_assistant_rate_limit: {
-        Args: {
-          p_key: string
-          p_limit: number
-          p_window_seconds: number
-        }
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: {
           allowed: boolean
           remaining: number
@@ -5370,11 +5474,7 @@ export interface Database {
         }[]
       }
       create_kanban_column: {
-        Args: {
-          p_board_id: string
-          p_gap: number
-          p_name: string
-        }
+        Args: { p_board_id: string; p_gap: number; p_name: string }
         Returns: {
           board_id: string | null
           created_at: string | null
@@ -5383,6 +5483,12 @@ export interface Database {
           position: number
           updated_at: string | null
         }[]
+        SetofOptions: {
+          from: "*"
+          to: "kanban_columns"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       create_notification: {
         Args: {
@@ -5399,6 +5505,7 @@ export interface Database {
         }
         Returns: string
       }
+      custom_access_token_hook: { Args: { event: Json }; Returns: Json }
       decrement_comment_likes: {
         Args: { comment_id: number }
         Returns: undefined
@@ -5408,6 +5515,7 @@ export interface Database {
         Args: { p_column_id: string }
         Returns: undefined
       }
+      email_status: { Args: { p_email: string }; Returns: string }
       get_project_leaderboard: {
         Args: { result_limit?: number; time_filter?: string }
         Returns: {
@@ -5459,6 +5567,7 @@ export interface Database {
         }[]
       }
       get_week_start: { Args: { input_date: string }; Returns: string }
+      has_permission: { Args: { permission: string }; Returns: boolean }
       increase_reminded_count: {
         Args: { applicant_ids: string[] }
         Returns: {
@@ -5472,6 +5581,8 @@ export interface Database {
       }
       increment_post_likes: { Args: { post_id: number }; Returns: undefined }
       is_admin: { Args: { user_id?: string }; Returns: boolean }
+      is_current_user_admin: { Args: never; Returns: boolean }
+      is_project_member: { Args: { target_project: string }; Returns: boolean }
       is_team_lead_of_project: {
         Args: { project_id_param: string; user_id?: string }
         Returns: boolean
@@ -5484,41 +5595,44 @@ export interface Database {
         Args: { p_notification_id: string; p_user_id: string }
         Returns: boolean
       }
+      project_of_board: { Args: { p_board: string }; Returns: string }
+      project_of_column: { Args: { p_column: string }; Returns: string }
+      project_of_task: { Args: { p_task: string }; Returns: string }
+      qualified_codev_ids: {
+        Args: { p_min_points: number }
+        Returns: {
+          codev_id: string
+        }[]
+      }
       recompute_codev_landing_rank_score: {
         Args: { p_codev_id: string }
         Returns: undefined
       }
-      sign_nda: {
-        Args: {
-          p_token: string
-          p_signature_url: string
-          p_document_url: string
-        }
-        Returns: boolean
-      }
-      email_status: {
-        Args: { p_email: string }
-        Returns: string
-      }
-      qualified_codev_ids: {
-        Args: { p_min_points: number }
-        Returns: { codev_id: string }[]
-      }
-      record_quiz_progress: {
-        Args: { p_score: number; p_total: number; p_passed: boolean }
-        Returns: undefined
-      }
       record_quiz_and_commitment: {
         Args: {
-          p_score: number
-          p_total: number
-          p_signature: string
           p_can_do_mobile: boolean
+          p_score: number
+          p_signature: string
+          p_total: number
         }
         Returns: undefined
       }
-      username_available: {
-        Args: { p_username: string }
+      record_quiz_progress: {
+        Args: { p_passed: boolean; p_score: number; p_total: number }
+        Returns: undefined
+      }
+      remove_project_member: {
+        Args: { p_codev_id: string; p_project_id: string; p_reason?: string }
+        Returns: {
+          unassigned_tasks: number
+        }[]
+      }
+      sign_nda: {
+        Args: {
+          p_document_url: string
+          p_signature_url: string
+          p_token: string
+        }
         Returns: boolean
       }
       toggle_overflow_comment_like: {
@@ -5529,6 +5643,7 @@ export interface Database {
         Args: { post_id_param: string }
         Returns: boolean
       }
+      username_available: { Args: { p_username: string }; Returns: boolean }
     }
     Enums: {
       test_status_enum: "pending" | "passed" | "failed"
@@ -5638,8 +5753,9 @@ export type Enums<
     : never
 
 export type CompositeTypes<
-  PublicCompositeTypeNameOrOptions extends
-    | { schema: keyof DatabaseWithoutInternals },
+  PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -5652,7 +5768,6 @@ export type CompositeTypes<
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never
-
 export const Constants = {
   public: {
     Enums: {

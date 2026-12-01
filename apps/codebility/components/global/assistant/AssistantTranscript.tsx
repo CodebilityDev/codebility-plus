@@ -7,6 +7,10 @@ import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import {
+  AssistantProposalCard,
+  readAssistantProposalPreview,
+} from "@/components/global/assistant/AssistantProposalCard";
 
 export interface AssistantTranscriptProps {
   variant: AssistantVariant;
@@ -101,8 +105,26 @@ function AssistantToolCard({
   onApprovalResponse: (approvalId: string, approved: boolean) => void;
 }) {
   const theme = assistantTheme[variant];
-  const label = getToolName(part).replace(/[_-]+/g, " ");
+  const toolName = getToolName(part);
+  const label = toolName.replace(/[_-]+/g, " ");
   const approval = part.state === "approval-requested" ? part.approval : null;
+
+  if (approval && toolName === "executeProposal") {
+    const proposal = readAssistantProposalPreview(
+      approval.inputSchemaInput ?? part.input,
+    );
+
+    if (proposal) {
+      return (
+        <AssistantProposalCard
+          variant={variant}
+          proposal={proposal}
+          onApprove={() => onApprovalResponse(approval.id, true)}
+          onDecline={() => onApprovalResponse(approval.id, false)}
+        />
+      );
+    }
+  }
 
   return (
     <div

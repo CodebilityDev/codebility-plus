@@ -1,0 +1,1314 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Codebility Assistant Tool Inputs",
+  "description": "Machine-readable input schemas for the user-scoped Codebility assistant tool API. Identity is always resolved server-side; no tool accepts a caller identity.",
+  "type": "object",
+  "properties": {
+    "read": {
+      "type": "object",
+      "properties": {
+        "getActivity": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "actorId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "cursor": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "projectId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "since": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "taskId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "types": {
+              "items": {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "getBoard": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "assigneeId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "columnIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "cursor": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "dueAfter": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "dueBefore": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            },
+            "include": {
+              "enum": [
+                "none",
+                "counts",
+                "compact"
+              ],
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "priority": {
+              "items": {
+                "enum": [
+                  "urgent",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            "projectId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "sprintId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "text": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "projectId",
+            "sprintId"
+          ],
+          "type": "object"
+        },
+        "getMyWork": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "horizonDays": {
+              "maximum": 365,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "includeOverdue": {
+              "type": "boolean"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "projectIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "sprintIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "getProjectContext": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "projectIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 25,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "projectIds"
+          ],
+          "type": "object"
+        },
+        "getTask": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "include": {
+              "items": {
+                "enum": [
+                  "comments",
+                  "checklist",
+                  "activity",
+                  "attachments",
+                  "full"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            "taskId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "taskId"
+          ],
+          "type": "object"
+        },
+        "listProjects": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "query": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "status": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            },
+            "techStack": {
+              "maxLength": 60,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "listSprints": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "projectId": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "all",
+                "active",
+                "upcoming",
+                "past"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "projectId"
+          ],
+          "type": "object"
+        },
+        "searchTasks": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "aggregate": {
+              "enum": [
+                "none",
+                "byColumn",
+                "byAssignee",
+                "byPriority",
+                "byProject"
+              ],
+              "type": "string"
+            },
+            "assigneeIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "columnIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "cursor": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "dueAfter": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "dueBefore": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "orderBy": {
+              "enum": [
+                "dueDate",
+                "updatedAt",
+                "createdAt",
+                "position"
+              ],
+              "type": "string"
+            },
+            "priorities": {
+              "items": {
+                "enum": [
+                  "urgent",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            "projectIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "sprintIds": {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            },
+            "text": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "updatedSince": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "whoami": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        }
+      }
+    },
+    "write": {
+      "type": "object",
+      "properties": {
+        "addChecklistItem": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "position": {
+              "maximum": 2000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "taskId": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "taskId",
+            "label"
+          ],
+          "type": "object"
+        },
+        "addComment": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "taskId": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "taskId",
+            "body"
+          ],
+          "type": "object"
+        },
+        "bulkApply": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "bestEffort": {
+              "type": "boolean"
+            },
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "operations": {
+              "items": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "assigneeId": {
+                        "anyOf": [
+                          {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "boardId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "columnId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "maxLength": 20000,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dueDate": {
+                        "anyOf": [
+                          {
+                            "maxLength": 40,
+                            "minLength": 4,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "const": "createTask",
+                        "type": "string"
+                      },
+                      "labels": {
+                        "items": {
+                          "maxLength": 40,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      },
+                      "position": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "start",
+                              "end"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "maximum": 2000000,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        ]
+                      },
+                      "priority": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "urgent",
+                              "high",
+                              "medium",
+                              "low"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "projectId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "sprintId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "updateTask",
+                        "type": "string"
+                      },
+                      "patch": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "assigneeId": {
+                            "anyOf": [
+                              {
+                                "maxLength": 64,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "columnId": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "maxLength": 20000,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "dueDate": {
+                            "anyOf": [
+                              {
+                                "maxLength": 40,
+                                "minLength": 4,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "labels": {
+                            "items": {
+                              "maxLength": 40,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 20,
+                            "type": "array"
+                          },
+                          "priority": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "urgent",
+                                  "high",
+                                  "medium",
+                                  "low"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "taskId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "version": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "taskId",
+                      "version",
+                      "patch",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "moveTask",
+                        "type": "string"
+                      },
+                      "position": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "start",
+                              "end"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "maximum": 2000000,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        ]
+                      },
+                      "taskId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "toColumnId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "toSprintId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "version": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "taskId",
+                      "version",
+                      "toColumnId",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "body": {
+                        "maxLength": 4000,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "kind": {
+                        "const": "addComment",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "taskId",
+                      "body",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "addChecklistItem",
+                        "type": "string"
+                      },
+                      "label": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "position": {
+                        "maximum": 2000000,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "taskId": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "taskId",
+                      "label",
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checklistItemId": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "done": {
+                        "type": "boolean"
+                      },
+                      "kind": {
+                        "const": "toggleChecklistItem",
+                        "type": "string"
+                      },
+                      "taskId": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "taskId",
+                      "checklistItemId",
+                      "kind"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "operations"
+          ],
+          "type": "object"
+        },
+        "createTask": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "assigneeId": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "boardId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "columnId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "maxLength": 20000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dueDate": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 4,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "labels": {
+              "items": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            "position": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "start",
+                    "end"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "maximum": 2000000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "priority": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "projectId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "sprintId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "type": "object"
+        },
+        "executeProposal": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "blastRadius": {
+              "additionalProperties": false,
+              "properties": {
+                "projectCount": {
+                  "type": "number"
+                },
+                "taskCount": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "taskCount",
+                "projectCount"
+              ],
+              "type": "object"
+            },
+            "diff": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "entity": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "from": {},
+                  "to": {}
+                },
+                "required": [
+                  "entity",
+                  "field"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "expiresAt": {
+              "type": "string"
+            },
+            "proposalId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "summary": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "warnings": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            }
+          },
+          "required": [
+            "proposalId"
+          ],
+          "type": "object"
+        },
+        "getPreferences": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "moveTask": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "position": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "start",
+                    "end"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "maximum": 2000000,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ]
+            },
+            "taskId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "toColumnId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "toSprintId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "taskId",
+            "version",
+            "toColumnId"
+          ],
+          "type": "object"
+        },
+        "setPreferences": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "defaultProjectId": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "defaultSprintId": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dueTime": {
+              "anyOf": [
+                {
+                  "maxLength": 10,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "notificationRules": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "timezone": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "verbosity": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "toggleChecklistItem": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "checklistItemId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "done": {
+              "type": "boolean"
+            },
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "taskId": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "taskId",
+            "checklistItemId"
+          ],
+          "type": "object"
+        },
+        "updateTask": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "additionalProperties": false,
+          "properties": {
+            "idempotencyKey": {
+              "maxLength": 200,
+              "minLength": 8,
+              "type": "string"
+            },
+            "patch": {
+              "additionalProperties": false,
+              "properties": {
+                "assigneeId": {
+                  "anyOf": [
+                    {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "columnId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 20000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "dueDate": {
+                  "anyOf": [
+                    {
+                      "maxLength": 40,
+                      "minLength": 4,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "labels": {
+                  "items": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "priority": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "urgent",
+                        "high",
+                        "medium",
+                        "low"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "taskId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "taskId",
+            "version",
+            "patch"
+          ],
+          "type": "object"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

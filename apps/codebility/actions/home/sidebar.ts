@@ -47,6 +47,12 @@ export const getSidebarData = async (access?: ProxyAccess): Promise<Sidebar[]> =
           label: "Projects",
           permission: "projects" as PermissionKey,
         },
+        {
+          route: pathsConfig.app.members,
+          imgURL: "/assets/svgs/icon-interns.svg",
+          label: "Members",
+          permission: "dashboard" as PermissionKey,
+        },
       ],
     },
   ]

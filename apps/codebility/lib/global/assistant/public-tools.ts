@@ -136,8 +136,10 @@ export function buildPublicTools() {
       }),
       execute: async ({ role }: { role?: string }) => {
         let query = createClientAnon()
-          .from("public_codev_profiles")
+          .from("codev")
           .select("id, first_name, last_name, display_position, portfolio_website")
+          .eq("application_status", "passed")
+          .eq("availability_status", true)
           .order("first_name", { ascending: true })
           .limit(PROFILE_RESULT_LIMIT);
 

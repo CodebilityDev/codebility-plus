@@ -13,6 +13,8 @@
     "start": "next start",
     "lint": "next typegen && eslint .",
     "typecheck": "next typegen && tsc --noEmit --pretty",
+    "test:unit": "vitest run",
+    "test:assistant": "vitest run lib/global/assistant",
     "clean": "rimraf .next node_modules",
     "analyze": "next build --experimental-analyze",
     "format": "prettier --check \"**/*.{js,jsx,ts,tsx}\"",
@@ -100,7 +102,9 @@
     "rimraf": "^6.0.1",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2",
+    "zod-to-json-schema": "^3.25.2"
   },
   "prettier": "@codevs/prettier-config"
 }
