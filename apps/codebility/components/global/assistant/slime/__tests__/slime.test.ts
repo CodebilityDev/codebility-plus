@@ -5,6 +5,7 @@ import {
   blinkAt,
   clamp,
   clamp01,
+  createPeekSpring,
   cyclePhases,
   dripLength,
   glitchAt,
@@ -17,6 +18,7 @@ import {
   SLIME_MOTION,
   smoothGaze,
   staticPose,
+  stepPeekSpring,
   transitionDurations,
 } from "../motion";
 import type { SlimePhase } from "../motion";
@@ -1150,5 +1152,235 @@ describe("organic polish", () => {
   it("caps the animation at 30fps", () => {
     expect(SLIME_MAX_FPS).toBe(30);
     expect(SLIME_FRAME_INTERVAL_MS).toBeCloseTo(1000 / 30, 6);
+  });
+});
+describe("right-edge peek", () => {
+  function trimFrame(peek: number, still = true): Uint8ClampedArray {
+    return renderSlimeFrame({ expression: "neutral", still, peek });
+  }
+
+  function calmTime(): number {
+    for (let time = 0; time < 12; time += 1 / 60) {
+      if (glitchAt(time) === 0 && blinkAt(time) === 0) return time;
+    }
+    return 0;
+  }
+
+  it("keeps the organic puddle untouched at zero peek", () => {
+    for (const expression of EXPRESSIONS) {
+      for (const time of [0.2, 1.4, 2.7]) {
+        const plain = Buffer.from(renderSlimeFrame({ expression, time }));
+        const zero = Buffer.from(renderSlimeFrame({ expression, time, peek: 0 }));
+        expect(zero.equals(plain)).toBe(true);
+      }
+    }
+    expect(
+      Buffer.from(renderSlimeFrame({ still: true, peek: 0 })).equals(
+        Buffer.from(renderSlimeFrame({ still: true })),
+      ),
+    ).toBe(true);
+  });
+
+  it("squeezes an upright head mostly past the right edge", () => {
+    const rest = bodyBounds(trimFrame(0));
+    const peek = bodyBounds(trimFrame(1));
+    expect(peek.maxX).toBe(SLIME_SIZE - 1);
+    expect(peek.minX).toBeGreaterThan(SLIME_SIZE / 2);
+    expect(peek.minX).toBeGreaterThan(rest.minX + 30);
+    expect(peek.height).toBeGreaterThan(peek.width);
+    expect(peek.height).toBeGreaterThan(rest.height * 1.8);
+    expect(peek.width).toBeLessThan(rest.width * 0.7);
+  });
+
+  it("adheres to the right edge with a bright broken contact rim", () => {
+    const frame = trimFrame(1);
+    const contactRows: number[] = [];
+    for (let y = 0; y < SLIME_SIZE; y += 1) {
+      if (alphaAt(frame, SLIME_SIZE - 1, y) > 200) contactRows.push(y);
+    }
+    expect(contactRows.length).toBeGreaterThan(40);
+    const first = contactRows[0] ?? 0;
+    const last = contactRows[contactRows.length - 1] ?? 0;
+    expect(first).toBeLessThan(30);
+    expect(last).toBeGreaterThan(78);
+    let runs = 0;
+    let previous = -2;
+    for (const y of contactRows) {
+      if (y !== previous + 1) runs += 1;
+      previous = y;
+    }
+    expect(runs).toBeGreaterThanOrEqual(3);
+    let bright = 0;
+    for (let y = 0; y < SLIME_SIZE; y += 1) {
+      for (let x = SLIME_SIZE - 4; x < SLIME_SIZE; x += 1) {
+        if (alphaAt(frame, x, y) === 255 && pixelLuma(frame, x, y) > 170) bright += 1;
+      }
+    }
+    expect(bright).toBeGreaterThan(40);
+    expect(alphaAt(trimFrame(0), SLIME_SIZE - 1, 48)).toBe(0);
+  });
+
+  it("hangs sticky tendrils and droplets off the pressed head", () => {
+    const frame = trimFrame(1);
+    const main = largestComponent(frame);
+    const components = frameComponents(frame);
+    expect(components.length).toBeGreaterThanOrEqual(2);
+    const droplet = components[1];
+    expect(droplet?.minX ?? 0).toBeGreaterThanOrEqual(86);
+    expect(droplet?.minY ?? SLIME_SIZE).toBeLessThan(main.minY);
+    expect(droplet?.pixels ?? 0).toBeGreaterThanOrEqual(8);
+    expect(droplet?.pixels ?? 0).toBeLessThanOrEqual(40);
+    let upper = 0;
+    let upperRows = 0;
+    for (let y = 12; y < 27; y += 1) {
+      let row = 0;
+      for (let x = 85; x < SLIME_SIZE; x += 1) {
+        if (alphaAt(frame, x, y) > 200) row += 1;
+      }
+      if (row > 0) {
+        upperRows += 1;
+        upper += row;
+      }
+    }
+    expect(upper).toBeGreaterThan(20);
+    expect(upperRows).toBeGreaterThanOrEqual(4);
+    let lower = 0;
+    let lowerRows = 0;
+    for (let y = 83; y < 92; y += 1) {
+      let row = 0;
+      for (let x = 84; x < SLIME_SIZE; x += 1) {
+        if (alphaAt(frame, x, y) > 200) row += 1;
+      }
+      if (row > 0) {
+        lowerRows += 1;
+        lower += row;
+      }
+    }
+    expect(lower).toBeGreaterThan(10);
+    expect(lowerRows).toBeGreaterThanOrEqual(3);
+  });
+
+  it("stretches and lags through the peel instead of sliding", () => {
+    const rest = bodyBounds(trimFrame(0));
+    const middle = bodyBounds(trimFrame(0.5));
+    const peek = bodyBounds(trimFrame(1));
+    expect(middle.width).toBeGreaterThan(peek.width + 10);
+    expect(middle.height).toBeLessThan(peek.height - 10);
+    expect(middle.pixels).toBeGreaterThan(peek.pixels);
+    expect(middle.minX).toBeLessThan(peek.minX - 20);
+    expect(peek.minX).toBeGreaterThan(rest.minX + 40);
+  });
+
+  it("never clips the silhouette against the top or left margin", () => {
+    for (const peek of [0.25, 0.5, 0.75, 1]) {
+      const frame = trimFrame(peek);
+      const bounds = bodyBounds(frame);
+      expect(bounds.minX).toBeGreaterThanOrEqual(3);
+      expect(bounds.minY).toBeGreaterThanOrEqual(3);
+      for (let edge = 0; edge < 3; edge += 1) {
+        for (let axis = 0; axis < SLIME_SIZE; axis += 1) {
+          expect(alphaAt(frame, axis, edge)).toBe(0);
+          expect(alphaAt(frame, edge, axis)).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("peels from the puddle to the hidden head without jumps", () => {
+    const samples = Array.from({ length: 13 }, (_, step) => bodyBounds(trimFrame(step / 12)));
+    expect(samples[0]?.minX ?? SLIME_SIZE).toBeLessThan(12);
+    expect(samples[12]?.minX ?? 0).toBeGreaterThan(50);
+    for (let index = 1; index < samples.length; index += 1) {
+      const previous = samples[index - 1];
+      const current = samples[index];
+      if (!previous || !current) continue;
+      expect(Math.abs(current.width - previous.width)).toBeLessThanOrEqual(10);
+      expect(Math.abs(current.height - previous.height)).toBeLessThanOrEqual(14);
+      expect(current.maxX).toBeGreaterThanOrEqual(previous.maxX);
+      expect(current.minY).toBeLessThanOrEqual(previous.minY);
+    }
+    expect(
+      regionDifference(trimFrame(0), trimFrame(0.02), 0, 0, SLIME_SIZE, SLIME_SIZE),
+    ).toBeLessThan(400);
+  });
+
+  it("keeps the face, gaze and blink while peeking", () => {
+    const calm = calmTime();
+    const frame = renderSlimeFrame({ expression: "neutral", time: calm, peek: 1 });
+    let whites = 0;
+    for (let y = 30; y < 62; y += 1) {
+      for (let x = 50; x < SLIME_SIZE; x += 1) {
+        if (isEyeWhite(frame, x, y)) whites += 1;
+      }
+    }
+    expect(whites).toBeGreaterThan(40);
+    const left = renderSlimeFrame({ expression: "neutral", time: calm, peek: 1, gazeX: -1, gazeY: 0 });
+    const right = renderSlimeFrame({ expression: "neutral", time: calm, peek: 1, gazeX: 1, gazeY: 0 });
+    expect(regionDifference(left, right, 50, 30, SLIME_SIZE, 62)).toBeGreaterThan(8);
+    let blinkTime = -1;
+    for (let time = 0; time < 12; time += 1 / 60) {
+      if (glitchAt(time) === 0 && blinkAt(time) > 0.95) {
+        blinkTime = time;
+        break;
+      }
+    }
+    expect(blinkTime).toBeGreaterThanOrEqual(0);
+    const closed = renderSlimeFrame({ expression: "neutral", time: blinkTime, peek: 1 });
+    expect(regionDifference(frame, closed, 50, 30, SLIME_SIZE, 62)).toBeGreaterThan(20);
+  });
+
+  it("freezes the peek for reduced motion", () => {
+    const still = Buffer.from(renderSlimeFrame({ expression: "neutral", still: true, peek: 1 }));
+    const later = Buffer.from(
+      renderSlimeFrame({
+        expression: "neutral",
+        still: true,
+        peek: 1,
+        time: 9,
+        gazeX: 1,
+        gazeY: -1,
+        glitch: 1,
+      }),
+    );
+    expect(still.equals(later)).toBe(true);
+    expect(still.equals(Buffer.from(renderSlimeFrame({ expression: "neutral", still: true })))).toBe(
+      false,
+    );
+  });
+});
+
+describe("peek spring", () => {
+  it("hides the head with a short elastic overshoot", () => {
+    let spring = createPeekSpring(0);
+    let peak = 0;
+    for (let step = 0; step < 90; step += 1) {
+      spring = stepPeekSpring(spring, 1, 1 / 60);
+      peak = Math.max(peak, spring.value);
+    }
+    expect(spring.value).toBeCloseTo(1, 3);
+    expect(peak).toBeGreaterThan(1.005);
+    expect(peak).toBeLessThan(1.12);
+  });
+
+  it("reveals past the full pose before settling", () => {
+    let spring = createPeekSpring(1);
+    let trough = 1;
+    for (let step = 0; step < 90; step += 1) {
+      spring = stepPeekSpring(spring, 0, 1 / 60);
+      trough = Math.min(trough, spring.value);
+    }
+    expect(spring.value).toBeCloseTo(0, 3);
+    expect(trough).toBeLessThan(-0.005);
+    expect(trough).toBeGreaterThan(-0.2);
+  });
+
+  it("clamps targets and tolerates long frames", () => {
+    let spring = createPeekSpring(0);
+    for (let step = 0; step < 60; step += 1) {
+      spring = stepPeekSpring(spring, 5, 0.2);
+    }
+    expect(spring.value).toBeCloseTo(1, 3);
+    expect(Number.isFinite(spring.value)).toBe(true);
+    expect(stepPeekSpring(createPeekSpring(0), -3, 1 / 60).value).toBeGreaterThanOrEqual(0);
   });
 });

@@ -43,6 +43,7 @@ const BUBBLE_FIRST_DELAY_MS = 12_000;
 const BUBBLE_VISIBLE_MS = 7_000;
 const BUBBLE_INTERVAL_MS = 45_000;
 const OFFLINE_BUBBLE = "Signal lost. Reconnecting...";
+const PEEK_RETURN_MS = 1_600;
 
 const ATTENTION_LINES: Record<AssistantVariant, readonly string[]> = {
   member: [
@@ -104,7 +105,9 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
   const [unavailable, setUnavailable] = React.useState(false);
   const [historyError, setHistoryError] = React.useState(false);
   const [bubble, setBubble] = React.useState<string | null>(null);
+  const [peeked, setPeeked] = React.useState(true);
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
+  const peekTimerRef = React.useRef(0);
   const bubbleIndexRef = React.useRef(0);
   const baseId = React.useId();
   const panelId = baseId + "-panel";
@@ -116,6 +119,24 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
   React.useEffect(() => {
     if (menuOpen) setOpen(false);
   }, [menuOpen]);
+
+  React.useEffect(() => {
+    window.clearTimeout(peekTimerRef.current);
+
+    if (open) {
+      setPeeked(false);
+      return;
+    }
+
+    if (peeked) return;
+
+    peekTimerRef.current = window.setTimeout(
+      () => setPeeked(true),
+      PEEK_RETURN_MS,
+    );
+
+    return () => window.clearTimeout(peekTimerRef.current);
+  }, [open, peeked]);
 
   React.useEffect(() => {
     if (open) return;
@@ -130,7 +151,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
   React.useEffect(() => {
     setBubble(null);
 
-    if (open || interacting || !online) return;
+    if (open || interacting || !online || peeked) return;
 
     let hideTimer = 0;
     let cycleTimer = 0;
@@ -150,7 +171,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
       window.clearTimeout(hideTimer);
       window.clearTimeout(cycleTimer);
     };
-  }, [attentionLines, interacting, online, open]);
+  }, [attentionLines, interacting, online, open, peeked]);
 
   const handleChatStatusChange = React.useCallback(
     (status: AssistantChatStatus) => setChatStatus(status),
@@ -191,7 +212,11 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
         ? "curious"
         : "neutral";
   const bubbleText =
-    open || interacting ? null : disconnected ? OFFLINE_BUBBLE : bubble;
+    open || interacting || peeked
+      ? null
+      : disconnected
+        ? OFFLINE_BUBBLE
+        : bubble;
 
   return createPortal(
     <>
@@ -207,7 +232,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
       ) : null}
       <div
         className={cn(
-          "fixed bottom-[var(--cb-space-24)] right-[var(--cb-space-24)] z-[60] mobile:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mobile:right-[calc(0.5rem+env(safe-area-inset-right))]",
+          "fixed bottom-[var(--cb-space-24)] right-0 z-[60] mobile:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mobile:right-0",
           theme.status,
         )}
       >
@@ -246,6 +271,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
               return;
             }
 
+            setPeeked(false);
             setChatStatus("ready");
             setChatError(false);
             setUnavailable(false);
@@ -265,6 +291,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             state={slimeState}
             expression={slimeExpression}
             disconnected={disconnected}
+            peeked={peeked}
             size={compact ? COMPACT_LAUNCHER_SLIME_SIZE : LAUNCHER_SLIME_SIZE}
           />
         </button>

@@ -5,10 +5,12 @@ import * as React from "react";
 
 import {
   clamp,
+  createPeekSpring,
   glitchBurst,
   pointerGaze,
   SLIME_FRAME_INTERVAL_MS,
   smoothGaze,
+  stepPeekSpring,
 } from "./slime/motion";
 import { DEFAULT_SLIME_SIZE, resolveExpression, SLIME_SIZE } from "./slime/palette";
 import type { SlimeExpression, SlimeState } from "./slime/palette";
@@ -22,6 +24,7 @@ export interface AssistantSlimeProps {
   state?: AssistantSlimeState;
   expression?: AssistantSlimeExpression;
   disconnected?: boolean;
+  peeked?: boolean;
   size?: number;
   className?: string;
 }
@@ -30,6 +33,7 @@ export function AssistantSlime({
   state = "idle",
   expression,
   disconnected = false,
+  peeked = false,
   size = DEFAULT_SLIME_SIZE,
   className,
 }: AssistantSlimeProps) {
@@ -38,6 +42,7 @@ export function AssistantSlime({
   const gazeRef = React.useRef({ x: 0, y: 0 });
   const elapsedRef = React.useRef(0);
   const hasAnimatedRef = React.useRef(false);
+  const peekRef = React.useRef(createPeekSpring(peeked ? 1 : 0));
   const dimension = Number.isFinite(size) && size > 0 ? size : DEFAULT_SLIME_SIZE;
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -69,6 +74,7 @@ export function AssistantSlime({
     if (!framebufferContext) return;
     const image = framebufferContext.createImageData(SLIME_SIZE, SLIME_SIZE);
     const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const peekTarget = peeked ? 1 : 0;
     const burstStart = hasAnimatedRef.current && elapsedRef.current > 0 ? elapsedRef.current : -1;
     hasAnimatedRef.current = true;
     let frame = 0;
@@ -87,6 +93,7 @@ export function AssistantSlime({
         gazeY: gazeRef.current.y,
         glitch: still ? 0 : glitchBurst(elapsedRef.current, burstStart),
         still,
+        peek: peekRef.current.value,
       });
       image.data.set(data);
       framebufferContext.putImageData(image, 0, 0);
@@ -111,6 +118,7 @@ export function AssistantSlime({
       const delta = Math.min(0.05, Math.max(0, (timestamp - previous) / 1000));
       previous = timestamp;
       elapsedRef.current += delta;
+      peekRef.current = stepPeekSpring(peekRef.current, peekTarget, delta);
       const target = pointerGaze(pointerRef.current, elapsedRef.current);
       gazeRef.current = smoothGaze(gazeRef.current, target, delta);
       sincePaint += delta * 1000;
@@ -139,6 +147,7 @@ export function AssistantSlime({
 
     const sync = () => {
       reduced = reducedQuery.matches;
+      if (reduced) peekRef.current = createPeekSpring(peekTarget);
       stop();
       paint(reduced);
       start();
@@ -160,7 +169,7 @@ export function AssistantSlime({
       reducedQuery.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [state, expression, disconnected, dimension]);
+  }, [state, expression, disconnected, peeked, dimension]);
 
   const resolved = resolveExpression(state, expression, disconnected);
 
@@ -173,6 +182,7 @@ export function AssistantSlime({
       data-state={state}
       data-expression={resolved}
       data-disconnected={disconnected ? "true" : undefined}
+      data-peeked={peeked ? "true" : undefined}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={cn("block select-none", className)}

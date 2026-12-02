@@ -464,3 +464,29 @@ export function dripLength(time: number, index: number): number {
   const phase = (((time * 1.15 + index * 0.37) % 1) + 1) % 1;
   return 2 + phase * 4;
 }
+
+export interface PeekSpring {
+  value: number;
+  velocity: number;
+}
+
+export const PEEK_SPRING_STIFFNESS = 170;
+
+export const PEEK_SPRING_DAMPING = 17;
+
+export function createPeekSpring(value = 0): PeekSpring {
+  return { value: clamp01(value), velocity: 0 };
+}
+
+export function stepPeekSpring(state: PeekSpring, target: number, delta: number): PeekSpring {
+  const goal = clamp01(target);
+  const step = clamp(delta, 0, 0.05);
+  const pull =
+    (goal - state.value) * PEEK_SPRING_STIFFNESS - state.velocity * PEEK_SPRING_DAMPING;
+  const velocity = clamp(state.velocity + pull * step, -9, 9);
+  const value = state.value + velocity * step;
+  if (Math.abs(goal - value) < 0.002 && Math.abs(velocity) < 0.02) {
+    return { value: goal, velocity: 0 };
+  }
+  return { value, velocity };
+}

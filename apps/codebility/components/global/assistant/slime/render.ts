@@ -10,6 +10,7 @@ import {
   meltPulse,
   poseAt,
   rand01,
+  smootherstep,
   staticPose,
 } from "./motion";
 import { getPalette, resolveExpression } from "./palette";
@@ -26,6 +27,7 @@ export interface SlimeFrameParams {
   glitch?: number;
   still?: boolean;
   seed?: number;
+  peek?: number;
 }
 
 export const CENTER_X = WIDTH / 2;
@@ -49,6 +51,15 @@ const MELT_MOUND_RX = 22;
 const MELT_MOUND_RY = 16;
 const MELT_DRIP_OFFSETS: readonly number[] = [-23, -7, 9, 25];
 const MELT_DRIP_TOP = 83;
+const PEEK_CENTER_X = 91;
+const PEEK_RADIUS_X = 37;
+const PEEK_RADIUS_Y = 28;
+const PEEK_FACE_X = 76;
+const PEEK_DRIP_X = WIDTH - 2.5;
+const PEEK_FLOOR_DRIP_Y = GROUND + 5;
+const PEEK_TOP_TENDRIL_RADIUS = 1.2;
+const PEEK_MIDDLE_TENDRIL_RADIUS = 1;
+const PEEK_BOTTOM_TENDRIL_RADIUS = 1.25;
 
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -78,6 +89,10 @@ interface BodyGeometry {
   drips: readonly number[];
   wobble: Float64Array;
   skew: Float64Array;
+  faceX: number;
+  peek: number;
+  peel: number;
+  stick: number;
 }
 
 export function bayer(x: number, y: number): number {
@@ -331,6 +346,132 @@ function buildMask(geometry: BodyGeometry): Uint8Array {
     }
   }
   return mask;
+}
+
+function peekAdhesiveContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  const presence = clamp01((geometry.peek - 0.28) / 0.5) * geometry.stick;
+  if (presence <= 0.01) return false;
+  const slack = 9 * geometry.peel;
+  const startX = geometry.centerX - geometry.radiusX * 0.18 - slack;
+  const thin = 0.5 + 0.5 * (1 - geometry.peel);
+  const edgeX = WIDTH + 1.5;
+  if (
+    segmentDistance(
+      x,
+      y,
+      startX,
+      geometry.centerY - geometry.radiusY * 0.95,
+      edgeX,
+      geometry.centerY - geometry.radiusY * 1.28,
+    ) <=
+    PEEK_TOP_TENDRIL_RADIUS * thin * presence
+  ) {
+    return true;
+  }
+  if (
+    segmentDistance(
+      x,
+      y,
+      startX + 2.4,
+      geometry.centerY - geometry.radiusY * 0.99,
+      edgeX,
+      geometry.centerY - geometry.radiusY * 1.04,
+    ) <=
+    PEEK_MIDDLE_TENDRIL_RADIUS * thin * presence
+  ) {
+    return true;
+  }
+  if (
+    segmentDistance(
+      x,
+      y,
+      startX,
+      geometry.centerY + geometry.radiusY * 0.94,
+      edgeX,
+      geometry.centerY + geometry.radiusY * 1.26,
+    ) <=
+    PEEK_BOTTOM_TENDRIL_RADIUS * thin * presence
+  ) {
+    return true;
+  }
+  const film = geometry.radiusY * (1.16 + geometry.peel * 0.06) * geometry.stick;
+  if (
+    film > 0.5 &&
+    superellipse(x, y, WIDTH + 1.5, geometry.centerY, 4.5 + geometry.stick, film)
+  ) {
+    return true;
+  }
+  const droplets = geometry.stick * clamp01((geometry.peek - 0.22) / 0.46);
+  if (droplets <= 0.01) return false;
+  if (
+    superellipse(
+      x,
+      y,
+      PEEK_DRIP_X,
+      geometry.centerY - geometry.radiusY * 1.5,
+      2.1 * droplets,
+      2 * droplets,
+    )
+  ) {
+    return true;
+  }
+  return superellipse(
+    x,
+    y,
+    geometry.centerX - 1.4,
+    PEEK_FLOOR_DRIP_Y,
+    1.6 * droplets,
+    1.5 * droplets,
+  );
+}
+
+function buildPeekMask(geometry: BodyGeometry): Uint8Array {
+  const mask = new Uint8Array(WIDTH * HEIGHT);
+  const bodyTop = geometry.centerY - geometry.radiusY * 1.55 - 4;
+  const dripTop = geometry.centerY - geometry.radiusY * 1.34 - 3;
+  const top = Math.max(2, Math.floor(Math.min(bodyTop, dripTop, 24)));
+  const bottom = Math.min(HEIGHT - 2, Math.ceil(PEEK_FLOOR_DRIP_Y + 5));
+  for (let y = top; y <= bottom; y += 1) {
+    for (let x = 0; x < WIDTH; x += 1) {
+      const sampleX = x + 0.5;
+      const sampleY = y + 0.5;
+      const inside =
+        dropletContain(sampleX, sampleY, geometry) ||
+        puddleContain(sampleX, sampleY, geometry) ||
+        peekAdhesiveContain(sampleX, sampleY, geometry);
+      if (inside) mask[y * WIDTH + x] = 1;
+    }
+  }
+  return mask;
+}
+
+function paintContact(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  geometry: BodyGeometry,
+  palette: SlimePalette,
+): void {
+  if (geometry.peek <= 0 || geometry.stick <= 0.02) return;
+  for (let y = 1; y < HEIGHT - 1; y += 1) {
+    const bulge = clamp01(1 - Math.abs(y - geometry.centerY) / (geometry.radiusY * 1.15));
+    const fromX = WIDTH - 2 - Math.round(bulge * 2);
+    for (let x = fromX; x < WIDTH; x += 1) {
+      const index = y * WIDTH + x;
+      if ((mask[index] ?? 0) === 0) continue;
+      const edge = x === WIDTH - 1 || (mask[index + 1] ?? 0) === 0;
+      if (!edge) continue;
+      const dither = bayer(x, y);
+      const shimmer = 0.5 + 0.5 * Math.sin(y * 0.55 + geometry.time * 4.2);
+      const contact = 0.55 + geometry.stick * (0.15 + shimmer * 0.3);
+      const bright = dither < 0.35 + shimmer * 0.25;
+      const color = bright
+        ? (palette.ramp[5] ?? palette.eye)
+        : dither < 0.72
+          ? (palette.ramp[4] ?? palette.eye)
+          : palette.spark;
+      writePixel(buffer, x, y, color, clamp01(contact + (x === WIDTH - 1 ? 0.35 : 0)));
+    }
+  }
 }
 
 function paintHalo(buffer: Uint8ClampedArray, mask: Uint8Array, palette: SlimePalette): void {
@@ -626,9 +767,35 @@ export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArr
   });
   const glitch = still ? 0 : Math.max(glitchAt(time, seed), clamp01(params.glitch ?? 0));
   const palette = getPalette(state, time, expression);
-  const radiusX = melted ? MELT_POOL_RX : BODY_RADIUS_X * pose.widthScale;
-  const radiusY = melted ? 19 : BODY_RADIUS_Y * pose.heightScale;
-  const centerY = melted ? MELT_CENTER_Y : GROUND - pose.lift - radiusY;
+  const rawPeek = params.peek ?? 0;
+  const peek = clamp01(rawPeek);
+  const peekActive = peek > 0 && !melted;
+  const peekEase = peekActive ? smootherstep(peek) : 0;
+  const peel = peekActive ? Math.sin(Math.PI * peek) : 0;
+  const stick = peekActive ? smootherstep(clamp01((peek - 0.12) / 0.88)) : 0;
+  const overshoot = peekActive ? clamp(rawPeek - 1, 0, 0.12) : 0;
+  const baseRadiusX = melted ? MELT_POOL_RX : BODY_RADIUS_X * pose.widthScale;
+  const baseRadiusY = melted ? 19 : BODY_RADIUS_Y * pose.heightScale;
+  const radiusX = peekActive
+    ? baseRadiusX + (PEEK_RADIUS_X - baseRadiusX) * peekEase
+    : baseRadiusX;
+  const radiusY = peekActive
+    ? baseRadiusY + (PEEK_RADIUS_Y - baseRadiusY) * peekEase
+    : baseRadiusY;
+  const lift = melted ? 0 : pose.lift * (1 - peekEase);
+  const lean = melted ? 0 : pose.lean * (1 - peekEase);
+  const ground = melted ? 1 : pose.ground * (1 - peekEase);
+  const splat = melted ? 0 : pose.splat * (1 - peekEase);
+  const squash = melted ? 0 : pose.squash * (1 - peekEase);
+  const breathe = melted ? 0 : pose.breathe * (1 - peekEase);
+  const centerX = peekActive
+    ? CENTER_X +
+      (PEEK_CENTER_X - CENTER_X) * peekEase -
+      2.6 * peel * (1 - 0.4 * peek) +
+      overshoot * 7
+    : CENTER_X;
+  const centerY = melted ? MELT_CENTER_Y : GROUND - lift - radiusY;
+  const faceX = peekActive ? CENTER_X + (PEEK_FACE_X - CENTER_X) * peekEase : CENTER_X;
   const wobble = new Float64Array(WIDTH);
   const skew = new Float64Array(HEIGHT);
   for (let x = 0; x < WIDTH; x += 1) {
@@ -638,46 +805,51 @@ export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArr
       0.025 * Math.sin((x + 0.5 - CENTER_X) * 0.17 - time * 1.5);
   }
   for (let y = 0; y < HEIGHT; y += 1) {
-    skew[y] = melted ? 0 : pose.lean * ((centerY - (y + 0.5)) / radiusY) * 4.2;
+    skew[y] = melted ? 0 : lean * ((centerY - (y + 0.5)) / radiusY) * 4.2;
   }
   const geometry: BodyGeometry = {
-    centerX: CENTER_X,
+    centerX,
     centerY,
     radiusX,
     radiusY,
-    lean: melted ? 0 : pose.lean,
+    lean,
     time,
     expression,
     melted,
-    ground: melted ? 1 : pose.ground,
-    splat: melted ? 0 : pose.splat,
+    ground,
+    splat,
     poolRadiusY:
       BODY_RADIUS_Y *
       GROUND_HEIGHT_SCALE *
-      (1 - (melted ? 0 : pose.splat) * 0.1) *
-      (1 - (melted ? 0 : pose.squash)) *
-      (1 - (melted ? 0 : pose.breathe) * 0.8),
-    breathe: melted ? 0 : pose.breathe,
+      (1 - splat * 0.1) *
+      (1 - squash) *
+      (1 - breathe * 0.8),
+    breathe,
     wave: Math.sin(time * 8.5) * 3.5,
     pulse: meltPulse(time),
     drips: MELT_DRIP_OFFSETS.map((_, index) => MELT_DRIP_TOP + dripLength(time, index)),
     wobble,
     skew,
+    faceX,
+    peek: peekActive ? peek : 0,
+    peel,
+    stick,
   };
-  const mask = buildMask(geometry);
+  const mask = geometry.peek > 0 ? buildPeekMask(geometry) : buildMask(geometry);
   const depths = buildEdgeDepths(mask);
   const buffer = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
   paintHalo(buffer, mask, palette);
   paintBody(buffer, mask, geometry, palette);
   paintRim(buffer, mask, depths, geometry, palette);
   paintOutline(buffer, mask, geometry, palette);
+  paintContact(buffer, mask, geometry, palette);
   drawFace(
     buffer,
     mask,
     {
-      centerX: geometry.centerX,
+      centerX: geometry.faceX,
       centerY: geometry.centerY,
-      lean: geometry.lean,
+      lean: geometry.peek > 0 ? 0 : geometry.lean,
       time,
       melted,
       ground: geometry.ground,
