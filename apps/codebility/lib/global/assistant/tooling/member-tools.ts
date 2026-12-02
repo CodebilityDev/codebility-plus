@@ -82,6 +82,7 @@ export async function buildMemberTools(
     "getPreferences",
     "setPreferences",
     "openPage",
+    "presentLinks",
   ]);
 
   if (scope.permissions.projects || scope.permissions.kanban) {

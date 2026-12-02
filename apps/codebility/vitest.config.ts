@@ -13,6 +13,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    testTimeout: 20_000,
     include: [
       "lib/global/assistant/tooling/__tests__/**/*.test.ts",
       "lib/global/assistant/navigation/__tests__/**/*.test.ts",

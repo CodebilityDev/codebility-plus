@@ -3,18 +3,20 @@
 import { cn } from "@codevs/ui";
 import { getToolName, isToolUIPart } from "ai";
 import type { ChatStatus, DynamicToolUIPart, ToolUIPart, UIMessage } from "ai";
-import { Check, Compass, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
-import type { AssistantNavigationLink } from "@/components/global/assistant/assistant-navigation";
+import { AssistantA2UILinkCard } from "@/components/global/assistant/AssistantA2UILinkCard";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   AssistantProposalCard,
   readAssistantProposalPreview,
   readFastProposalData,
 } from "@/components/global/assistant/AssistantProposalCard";
-import { readNavigationOutput } from "@/components/global/assistant/assistant-navigation";
+import {
+  readLinksOutput,
+  readNavigationOutput,
+} from "@/components/global/assistant/assistant-navigation";
 import { AssistantMarkdown } from "@/components/global/assistant/AssistantMarkdown";
 
 export interface AssistantTranscriptProps {
@@ -121,10 +123,29 @@ export function AssistantTranscript({
 
                 if (navigation) {
                   return (
-                    <AssistantNavigationCard
+                    <AssistantA2UILinkCard
                       key={key}
                       variant={variant}
-                      navigation={navigation}
+                      links={[
+                        { href: navigation.href, label: navigation.label },
+                      ]}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "presentLinks" &&
+                part.state === "output-available"
+              ) {
+                const links = readLinksOutput(part.output);
+
+                if (links) {
+                  return (
+                    <AssistantA2UILinkCard
+                      key={key}
+                      variant={variant}
+                      links={links.links}
                     />
                   );
                 }
@@ -314,55 +335,6 @@ function AssistantToolCard({
           {part.approval.reason ?? "Declined"}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-function AssistantNavigationCard({
-  variant,
-  navigation,
-}: {
-  variant: AssistantVariant;
-  navigation: AssistantNavigationLink;
-}) {
-  const theme = assistantTheme[variant];
-
-  return (
-    <div
-      className={cn(
-        "w-full max-w-[92%] rounded-sm border px-3 py-2",
-        theme.tool,
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <p className={cn("text-xs font-medium", theme.toolTitle)}>Page ready</p>
-        <p
-          className={cn(
-            "ml-auto shrink-0 text-[10px] uppercase tracking-[0.18em]",
-            theme.muted,
-          )}
-        >
-          Nav
-        </p>
-      </div>
-
-      <p className={cn("mt-2 text-sm font-medium leading-relaxed", theme.title)}>
-        {navigation.label}
-      </p>
-      <p className={cn("mt-0.5 truncate text-[11px] leading-relaxed", theme.muted)}>
-        {navigation.href}
-      </p>
-
-      <Link
-        href={navigation.href}
-        className={cn(
-          "mt-2 inline-flex h-7 items-center rounded-sm px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2",
-          theme.approve,
-        )}
-      >
-        Open
-      </Link>
     </div>
   );
 }

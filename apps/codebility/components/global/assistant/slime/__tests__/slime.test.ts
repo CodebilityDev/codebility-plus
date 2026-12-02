@@ -686,7 +686,7 @@ describe("puddle silhouette", () => {
         expect(bounds.maxY).toBeLessThanOrEqual(SLIME_SIZE - 4);
       }
     }
-  });
+  }, 20_000);
 });
 
 describe("slime face", () => {

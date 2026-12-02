@@ -24,6 +24,9 @@
     "applicants:cleanup": "pnpm tsx scripts/archive-passed-applicants.ts"
   },
   "dependencies": {
+    "@a2ui/markdown-it": "0.2.5",
+    "@a2ui/react": "0.17.0",
+    "@a2ui/web_core": "0.17.0",
     "@ai-sdk/openai-compatible": "3.0.96",
     "@ai-sdk/react": "4.0.188",
     "@codevs/ui": "workspace:*",

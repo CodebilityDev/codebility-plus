@@ -60,6 +60,7 @@ const TOOL_NAMES = [
   "getActivity",
   "listApplicants",
   "openPage",
+  "presentLinks",
   "createTask",
   "updateTask",
   "moveTask",

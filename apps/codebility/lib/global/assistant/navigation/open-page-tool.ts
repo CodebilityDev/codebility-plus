@@ -6,6 +6,7 @@ import {
   resolveNavigation,
 } from "@/lib/global/assistant/navigation/registry";
 import type { NavigationFailureCode } from "@/lib/global/assistant/navigation/registry";
+import { resolveAssistantLinkHref } from "@/lib/global/assistant/navigation/links";
 import { AssistantToolError } from "@/lib/global/assistant/tooling/contracts";
 import type {
   AssistantToolContext,
@@ -54,6 +55,18 @@ const openPageSchema = z.object({
     ),
 });
 
+const presentLinksSchema = z.object({
+  links: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(80),
+        href: z.string().trim().min(1).max(500),
+      }),
+    )
+    .min(1)
+    .max(5),
+});
+
 export function buildNavigationTools(context: AssistantToolContext) {
   const scope = context.scope;
 
@@ -82,5 +95,30 @@ export function buildNavigationTools(context: AssistantToolContext) {
       }),
   });
 
-  return { openPage };
+  const presentLinks = tool({
+    description:
+      "Present up to 5 links to the member as interactive A2UI link cards. Use this instead of writing raw URLs or Markdown links. Every href must be an existing Codebility page path or an https URL.",
+    inputSchema: presentLinksSchema,
+    execute: (input: z.infer<typeof presentLinksSchema>) =>
+      runTool<{ links: { href: string; label: string }[] }>(() => {
+        const links: { href: string; label: string }[] = [];
+
+        for (const link of input.links) {
+          const target = resolveAssistantLinkHref(link.href);
+
+          if (!target) {
+            throw new AssistantToolError(
+              "VALIDATION_FAILED",
+              "One of the links is not allowed.",
+            );
+          }
+
+          links.push({ href: target.href, label: link.label });
+        }
+
+        return Promise.resolve({ data: { links } });
+      }),
+  });
+
+  return { openPage, presentLinks };
 }
