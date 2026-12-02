@@ -1,6 +1,6 @@
-import { clamp } from "./motion";
+import { clamp, clamp01 } from "./motion";
 import type { Rgb, SlimeExpression, SlimePalette } from "./palette";
-import { writeMaskedPixel } from "./pixels";
+import { HEIGHT, WIDTH, writeMaskedPixel } from "./pixels";
 
 export interface FaceGeometry {
   centerX: number;
@@ -8,6 +8,7 @@ export interface FaceGeometry {
   lean: number;
   time: number;
   melted: boolean;
+  ground: number;
 }
 
 type Pattern = readonly (readonly number[])[];
@@ -16,6 +17,7 @@ const EYE_OFFSET = 15;
 const EYE_RISE = 12;
 const MOUTH_DROP = 6;
 const EYE_WIDTH = 9;
+const LID_ROWS = 9;
 const MELT_EYE_OFFSET = 10;
 
 const ROUND_EYE: Pattern = [
@@ -119,6 +121,22 @@ function paintPattern(
   }
 }
 
+function paintPatternRows(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  originX: number,
+  originY: number,
+  pattern: Pattern,
+  color: Rgb,
+  startRow: number,
+): void {
+  for (let row = Math.max(0, startRow); row < pattern.length; row += 1) {
+    for (const column of pattern[row] ?? []) {
+      writeMaskedPixel(buffer, mask, originX + column, originY + row, color);
+    }
+  }
+}
+
 function patternWidth(pattern: Pattern): number {
   let width = 0;
   for (const row of pattern) {
@@ -139,7 +157,22 @@ function paintMouth(
   paintPattern(buffer, mask, originX, topY, pattern, color);
 }
 
-function paintRoundEye(
+function shadePixel(
+  buffer: Uint8ClampedArray,
+  mask: Uint8Array,
+  x: number,
+  y: number,
+  factor: number,
+): void {
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return;
+  if ((mask[y * WIDTH + x] ?? 0) === 0) return;
+  const index = (y * WIDTH + x) * 4;
+  buffer[index] = (buffer[index] ?? 0) * factor;
+  buffer[index + 1] = (buffer[index + 1] ?? 0) * factor;
+  buffer[index + 2] = (buffer[index + 2] ?? 0) * factor;
+}
+
+function paintLiddedEye(
   buffer: Uint8ClampedArray,
   mask: Uint8Array,
   originX: number,
@@ -147,9 +180,36 @@ function paintRoundEye(
   palette: SlimePalette,
   gazeX: number,
   gazeY: number,
+  lid: number,
 ): void {
-  paintPattern(buffer, mask, originX - 1, originY - 1, EYE_SOCKET, palette.outline);
-  paintPattern(buffer, mask, originX, originY, ROUND_EYE, palette.eye);
+  const covered = Math.round(clamp01(lid) * LID_ROWS);
+  if (covered > 0) {
+    for (let row = 0; row < covered; row += 1) {
+      for (let column = -2; column <= EYE_WIDTH + 1; column += 1) {
+        shadePixel(buffer, mask, originX + column, originY + row, 0.74);
+      }
+    }
+  }
+  if (covered >= LID_ROWS) {
+    paintPattern(buffer, mask, originX, originY + 4, CLOSED_EYE, palette.outline);
+    paintPattern(buffer, mask, originX + 1, originY + 3, CLOSED_EYE, palette.pupil);
+    return;
+  }
+  paintPatternRows(
+    buffer,
+    mask,
+    originX - 1,
+    originY - 1,
+    EYE_SOCKET,
+    palette.outline,
+    covered,
+  );
+  if (covered > 0) {
+    for (let column = -1; column <= EYE_WIDTH; column += 1) {
+      writeMaskedPixel(buffer, mask, originX + column, originY + covered - 1, palette.outline);
+    }
+  }
+  paintPatternRows(buffer, mask, originX, originY, ROUND_EYE, palette.eye, covered);
   const left = clamp(
     originX + 3 + Math.round(gazeX * 1.6),
     originX + 1,
@@ -157,28 +217,21 @@ function paintRoundEye(
   );
   const top = clamp(originY + 2 + Math.round(gazeY * 2.2), originY + 1, originY + 3);
   for (let row = 0; row < 5; row += 1) {
+    if (top + row - originY < covered) continue;
     for (let column = 0; column < 4; column += 1) {
       writeMaskedPixel(buffer, mask, left + column, top + row, palette.pupil);
     }
   }
-  writeMaskedPixel(buffer, mask, left, top, palette.eye);
-  writeMaskedPixel(buffer, mask, left + 1, top, palette.eye);
-  writeMaskedPixel(buffer, mask, left + 3, top + 4, palette.ramp[4] ?? palette.eye);
-  writeMaskedPixel(buffer, mask, originX + 6, originY + 6, palette.ramp[4] ?? palette.eye);
-}
-
-function paintClosedEyes(
-  buffer: Uint8ClampedArray,
-  mask: Uint8Array,
-  leftX: number,
-  rightX: number,
-  topY: number,
-  palette: SlimePalette,
-): void {
-  paintPattern(buffer, mask, leftX, topY + 4, CLOSED_EYE, palette.outline);
-  paintPattern(buffer, mask, leftX + 1, topY + 3, CLOSED_EYE, palette.pupil);
-  paintPattern(buffer, mask, rightX, topY + 4, CLOSED_EYE, palette.outline);
-  paintPattern(buffer, mask, rightX + 1, topY + 3, CLOSED_EYE, palette.pupil);
+  if (top - originY >= covered) {
+    writeMaskedPixel(buffer, mask, left, top, palette.eye);
+    writeMaskedPixel(buffer, mask, left + 1, top, palette.eye);
+  }
+  if (top + 4 - originY >= covered) {
+    writeMaskedPixel(buffer, mask, left + 3, top + 4, palette.ramp[4] ?? palette.eye);
+  }
+  if (6 >= covered) {
+    writeMaskedPixel(buffer, mask, originX + 6, originY + 6, palette.ramp[4] ?? palette.eye);
+  }
 }
 
 function paintBrow(
@@ -291,25 +344,30 @@ export function drawFace(
     paintMeltedFace(buffer, mask, geometry, palette);
     return;
   }
+  const contact = clamp(geometry.ground, 0, 1);
+  const lid = clamp01(Math.max(contact * 0.72, blink));
+  const brows = lid < 0.55;
+  const drop = Math.round(contact * 4);
   const faceX = Math.round(geometry.centerX + geometry.lean * 2);
-  const top = Math.round(geometry.centerY) - EYE_RISE;
-  const leftX = faceX - EYE_OFFSET - 4;
-  const rightX = faceX + EYE_OFFSET - 4;
-  const mouthY = Math.round(geometry.centerY) + MOUTH_DROP;
+  const top = Math.round(geometry.centerY) - EYE_RISE + drop;
+  const eyeOffset = EYE_OFFSET - Math.round(contact * 3);
+  const leftX = faceX - eyeOffset - 4;
+  const rightX = faceX + eyeOffset - 4;
+  const mouthY = Math.round(geometry.centerY) + MOUTH_DROP - Math.round(contact * 3);
   const gazeLeft = clamp(gazeX, -1, 1);
   const gazeUp = clamp(gazeY, -1, 1);
-  const closed = blink > 0.55;
+  const paintEye = (eyeX: number): void => {
+    paintLiddedEye(buffer, mask, eyeX, top, palette, gazeLeft, gazeUp, lid);
+  };
 
   switch (expression) {
     case "curious": {
-      if (closed) {
-        paintClosedEyes(buffer, mask, leftX, rightX, top, palette);
-      } else {
-        paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
-        paintRoundEye(buffer, mask, rightX, top, palette, gazeLeft, gazeUp);
+      paintEye(leftX);
+      paintEye(rightX);
+      if (brows) {
+        paintBrow(buffer, mask, leftX - 1, top - 3, 6, 0.18, palette);
+        paintBrow(buffer, mask, rightX + 1, top - 5, 6, -0.22, palette);
       }
-      paintBrow(buffer, mask, leftX - 1, top - 3, 6, 0.18, palette);
-      paintBrow(buffer, mask, rightX + 1, top - 5, 6, -0.22, palette);
       paintMouth(buffer, mask, faceX, mouthY, SMALL_O, palette.outline);
       paintMouth(buffer, mask, faceX, mouthY, SMALL_O, palette.mouth);
       break;
@@ -323,29 +381,23 @@ export function drawFace(
       break;
     }
     case "talking": {
-      if (closed) {
-        paintClosedEyes(buffer, mask, leftX, rightX, top, palette);
-      } else {
-        paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
-        paintRoundEye(buffer, mask, rightX, top, palette, gazeLeft, gazeUp);
-      }
+      paintEye(leftX);
+      paintEye(rightX);
       paintTalkingMouth(buffer, mask, faceX, mouthY, palette, geometry.time);
       break;
     }
     case "thinking": {
-      if (closed) {
-        paintClosedEyes(buffer, mask, leftX, rightX, top, palette);
-      } else {
-        paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
-        paintRoundEye(buffer, mask, rightX, top, palette, gazeLeft, gazeUp);
+      paintEye(leftX);
+      paintEye(rightX);
+      if (brows) {
+        paintBrow(buffer, mask, leftX, top - 3, 6, -0.34, palette);
+        paintBrow(buffer, mask, rightX + 1, top - 4, 6, -0.34, palette);
       }
-      paintBrow(buffer, mask, leftX, top - 3, 6, -0.34, palette);
-      paintBrow(buffer, mask, rightX + 1, top - 4, 6, -0.34, palette);
       paintMouth(buffer, mask, faceX + 2, mouthY, FLAT_MOUTH, palette.outline);
       break;
     }
     case "confused": {
-      paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
+      paintEye(leftX);
       paintPattern(buffer, mask, rightX - 1, top - 1, EYE_SOCKET, palette.outline);
       paintPattern(buffer, mask, rightX, top + 4, SQUINT_EYE, palette.eye);
       for (let column = 0; column < EYE_WIDTH; column += 1) {
@@ -355,8 +407,10 @@ export function drawFace(
         writeMaskedPixel(buffer, mask, rightX + 4 + column, top + 5, palette.pupil);
         writeMaskedPixel(buffer, mask, rightX + 4 + column, top + 6, palette.pupil);
       }
-      paintBrow(buffer, mask, leftX - 1, top - 4, 6, -0.3, palette);
-      paintBrow(buffer, mask, rightX + 1, top - 1, 6, 0.34, palette);
+      if (brows) {
+        paintBrow(buffer, mask, leftX - 1, top - 4, 6, -0.3, palette);
+        paintBrow(buffer, mask, rightX + 1, top - 1, 6, 0.34, palette);
+      }
       paintMouth(buffer, mask, faceX, mouthY, WAVY_MOUTH, palette.outline);
       break;
     }
@@ -370,8 +424,10 @@ export function drawFace(
         writeMaskedPixel(buffer, mask, eyeX + 4, top + 4, palette.pupil);
         writeMaskedPixel(buffer, mask, eyeX + 5, top + 4, palette.pupil);
       }
-      paintBrow(buffer, mask, leftX - 1, top, 6, 0.3, palette);
-      paintBrow(buffer, mask, rightX + 1, top, 6, 0.3, palette);
+      if (brows) {
+        paintBrow(buffer, mask, leftX - 1, top, 6, 0.3, palette);
+        paintBrow(buffer, mask, rightX + 1, top, 6, 0.3, palette);
+      }
       const yawn = geometry.time * 0.4;
       const pattern = yawn - Math.floor(yawn) < 0.3 ? YAWN : SMALL_O;
       paintMouth(buffer, mask, faceX, mouthY, pattern, palette.outline);
@@ -379,14 +435,12 @@ export function drawFace(
       break;
     }
     case "excited": {
-      if (closed) {
-        paintClosedEyes(buffer, mask, leftX, rightX, top, palette);
-      } else {
-        paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
-        paintRoundEye(buffer, mask, rightX, top, palette, gazeLeft, gazeUp);
+      paintEye(leftX);
+      paintEye(rightX);
+      if (brows) {
+        paintBrow(buffer, mask, leftX - 1, top - 5, 6, -0.24, palette);
+        paintBrow(buffer, mask, rightX + 1, top - 5, 6, 0.24, palette);
       }
-      paintBrow(buffer, mask, leftX - 1, top - 5, 6, -0.24, palette);
-      paintBrow(buffer, mask, rightX + 1, top - 5, 6, 0.24, palette);
       paintSparkle(buffer, mask, leftX - 3, top + 5, palette);
       paintSparkle(buffer, mask, rightX + 9, top + 5, palette);
       paintOpenSmile(buffer, mask, faceX, mouthY, palette);
@@ -403,12 +457,8 @@ export function drawFace(
       break;
     }
     default: {
-      if (closed) {
-        paintClosedEyes(buffer, mask, leftX, rightX, top, palette);
-      } else {
-        paintRoundEye(buffer, mask, leftX, top, palette, gazeLeft, gazeUp);
-        paintRoundEye(buffer, mask, rightX, top, palette, gazeLeft, gazeUp);
-      }
+      paintEye(leftX);
+      paintEye(rightX);
       paintMouth(buffer, mask, faceX, mouthY, SMALL_SMILE, palette.outline);
       paintMouth(buffer, mask, faceX, mouthY, SMALL_SMILE, palette.mouth);
       break;

@@ -6,6 +6,7 @@ import {
   clamp01,
   dripLength,
   glitchAt,
+  GROUND_HEIGHT_SCALE,
   meltPulse,
   poseAt,
   rand01,
@@ -27,10 +28,18 @@ export interface SlimeFrameParams {
   seed?: number;
 }
 
-const CENTER_X = WIDTH / 2;
-const GROUND = 82;
-const BODY_RADIUS_X = 30;
-const BODY_RADIUS_Y = 26.5;
+export const CENTER_X = WIDTH / 2;
+export const GROUND = 82;
+export const BODY_RADIUS_X = 26;
+export const BODY_RADIUS_Y = 28;
+const PUDDLE_DROPS: readonly (readonly [number, number, number, number])[] = [
+  [-1, 0.32, 1.8, 0],
+  [1, 0.55, 2.2, 1.7],
+  [-1, 0.68, 1.5, 2.9],
+];
+const EDGE_DROPS: readonly (readonly [number, number, number, number])[] = [
+  [-1, 40, 1.7, 0.7],
+];
 const MELT_CENTER_Y = 70;
 const MELT_POOL_Y = 77;
 const MELT_POOL_RX = 37.5;
@@ -56,11 +65,14 @@ interface BodyGeometry {
   centerY: number;
   radiusX: number;
   radiusY: number;
-  lift: number;
   lean: number;
   time: number;
   expression: SlimeExpression;
   melted: boolean;
+  ground: number;
+  splat: number;
+  poolRadiusY: number;
+  breathe: number;
   wave: number;
   pulse: number;
   drips: readonly number[];
@@ -103,39 +115,176 @@ function segmentDistance(
   return Math.hypot(x - (fromX + dx * t), y - (fromY + dy * t));
 }
 
-function feetContain(x: number, y: number, lift: number): boolean {
-  if (lift > 1.2) return false;
-  return (
-    superellipse(x, y, CENTER_X - 16, GROUND - 0.5, 4.8, 2.7, 2, 2) ||
-    superellipse(x, y, CENTER_X + 16, GROUND - 0.5, 4.8, 2.7, 2, 2) ||
-    superellipse(x, y, CENTER_X, GROUND + 0.2, 5.6, 2.5, 2, 2)
-  );
-}
-
 function armContain(x: number, y: number, geometry: BodyGeometry): boolean {
   if (geometry.expression !== "welcome") return false;
-  const shoulderX = CENTER_X + geometry.radiusX - 2;
-  const shoulderY = geometry.centerY - 3;
-  const handX = CENTER_X + geometry.radiusX + 6;
-  const handY = geometry.centerY - 13 + geometry.wave;
+  if (geometry.ground > 0.5) {
+    const shoulderX = geometry.centerX + geometry.radiusX * 0.6;
+    const shoulderY = GROUND - geometry.radiusY * 0.9;
+    const handX = geometry.centerX + geometry.radiusX * 0.52;
+    const handY = GROUND - geometry.radiusY * 2.15 - 3 + geometry.wave * 0.5;
+    return (
+      segmentDistance(x, y, shoulderX, shoulderY, handX, handY) <= 3 ||
+      superellipse(x, y, handX, handY, 4, 3.6, 2, 2)
+    );
+  }
+  const shoulderX = geometry.centerX + geometry.radiusX - 2;
+  const shoulderY = geometry.centerY - geometry.radiusY * 0.15;
+  const handX = geometry.centerX + Math.min(geometry.radiusX + 6, 31);
+  const handY = geometry.centerY - geometry.radiusY * 0.35 - 13 + geometry.wave;
   return (
     segmentDistance(x, y, shoulderX, shoulderY, handX, handY) <= 3.4 ||
     superellipse(x, y, handX, handY, 4.2, 3.8, 2, 2)
   );
 }
 
-function uprightContain(x: number, y: number, geometry: BodyGeometry): boolean {
-  if (y > GROUND + 3.5) return false;
-  if (y < geometry.centerY - geometry.radiusY - 1) return false;
-  if (x < CENTER_X - geometry.radiusX - 6) return false;
-  if (x > CENTER_X + geometry.radiusX + 13) return false;
+function dropletContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  if (y > GROUND) return false;
   const skew = geometry.skew[Math.floor(y)] ?? 0;
-  const nx = (x - (CENTER_X + skew)) / geometry.radiusX;
   const ny = (y - geometry.centerY) / geometry.radiusY;
+  const taper = 1 - (0.12 + 0.04 * clamp01(geometry.ground)) * clamp01(ny);
+  const nx = (x - (geometry.centerX + skew)) / (geometry.radiusX * taper);
   const wobble = geometry.wobble[Math.floor(x)] ?? 1;
-  const shape = Math.abs(nx) ** 2.25 + Math.abs(ny) ** 2.55 * wobble;
-  if (shape <= 1 && y <= GROUND) return true;
-  return feetContain(x, y, geometry.lift) || armContain(x, y, geometry);
+  const shape = Math.abs(nx) ** 2.05 + Math.abs(ny) ** 2.5 * wobble;
+  if (shape <= 1) return true;
+  return armContain(x, y, geometry);
+}
+
+function puddleContain(x: number, y: number, geometry: BodyGeometry): boolean {
+  if (y > GROUND || geometry.ground <= 0.01) return false;
+  const grounded = geometry.ground;
+  const centerX = geometry.centerX;
+  const radiusX = geometry.radiusX;
+  const radiusY = geometry.poolRadiusY;
+  const baseY = GROUND - radiusY;
+  const sway =
+    (Math.sin(geometry.time * 0.82 + 0.4) * 0.9 +
+      Math.sin(geometry.time * 0.37 + 2.2) * 0.45) *
+    grounded;
+  const centerShift = sway * 0.6;
+  const angle = Math.atan2((y - baseY) * 1.7, x - centerX - centerShift);
+  const ripple =
+    1 +
+    grounded *
+      (0.016 * Math.sin(angle * 3 + geometry.time * 1.1) +
+        0.011 * Math.sin(angle * 5 - geometry.time * 1.7 + 1.2) +
+        0.007 * Math.sin(angle * 2 + 0.8 + geometry.time * 0.55) +
+        geometry.breathe * 0.3);
+  if (
+    superellipse(
+      x,
+      y,
+      centerX + centerShift,
+      baseY,
+      radiusX * ripple,
+      radiusY * ripple,
+      3.1,
+      1.75,
+    )
+  ) {
+    return true;
+  }
+  const moundX =
+    centerX +
+    geometry.lean * 2 +
+    sway * 1.5 +
+    Math.sin(geometry.time * 1.7) * 0.6 +
+    Math.sin(geometry.time * 0.31 + 1.4) * 0.5;
+  const moundY =
+    GROUND - radiusY * 1.06 - Math.sin(geometry.time * 0.6 + 0.9) * grounded * 1.15;
+  const moundRadiusX = radiusX * (0.67 + geometry.breathe * 0.6);
+  const moundRadiusY = radiusY * 1.05 + grounded * 3.6;
+  if (superellipse(x, y, moundX, moundY, moundRadiusX, moundRadiusY, 2.1, 2.3)) {
+    return true;
+  }
+  const travel = (((geometry.time * 0.42) % 1) + 1) % 1;
+  const rippleX = centerX + (travel * 2 - 1) * radiusX * 0.6 + sway * 0.8;
+  const rippleY = GROUND - radiusY * 0.97 - Math.sin(travel * Math.PI) * 1.6;
+  if (
+    superellipse(
+      x,
+      y,
+      rippleX,
+      rippleY,
+      radiusX * 0.2,
+      radiusY * 0.5 + 1.2,
+      2.1,
+      2.2,
+    )
+  ) {
+    return true;
+  }
+  const leftLobe = 0.44 + 0.02 * Math.sin(geometry.time * 0.53 + 1.1);
+  const rightLobe = 0.37 + 0.018 * Math.sin(geometry.time * 0.71 + 2.7);
+  const lobeLeftX = centerX - radiusX * (0.66 + sway * 0.015);
+  const lobeLeftY =
+    GROUND - radiusY * (0.52 + 0.09 * Math.sin(geometry.time * 0.47 + 0.5));
+  if (
+    superellipse(
+      x,
+      y,
+      lobeLeftX,
+      lobeLeftY,
+      radiusX * leftLobe,
+      radiusY * (0.68 + 0.1 * Math.sin(geometry.time * 0.61)),
+      2.3,
+      2.1,
+    )
+  ) {
+    return true;
+  }
+  const lobeRightX = centerX + radiusX * (0.6 - sway * 0.015);
+  const lobeRightY =
+    GROUND - radiusY * (0.33 + 0.07 * Math.sin(geometry.time * 0.39 + 2.4));
+  if (
+    superellipse(
+      x,
+      y,
+      lobeRightX,
+      lobeRightY,
+      radiusX * rightLobe,
+      radiusY * (0.8 + 0.08 * Math.sin(geometry.time * 0.67 + 1.2)),
+      2.2,
+      2.1,
+    )
+  ) {
+    return true;
+  }
+  for (const [side, dropY, size, phase] of PUDDLE_DROPS) {
+    const dropOffset = dropBoundary(dropY);
+    const dropX = centerX + side * radiusX * dropOffset + side * size * grounded * 0.2;
+    const bob = Math.abs(Math.sin(geometry.time * 1.2 + phase)) * grounded * 0.9;
+    const dropCenterY = GROUND - radiusY * (1 - dropY) - bob;
+    const dropRadius = size * grounded;
+    if (superellipse(x, y, dropX, dropCenterY, dropRadius, dropRadius * 0.85, 2, 2)) {
+      return true;
+    }
+  }
+  const edgeAlpha = clamp01((grounded - 0.55) / 0.35);
+  if (edgeAlpha > 0) {
+    for (const [side, distance, radius, phase] of EDGE_DROPS) {
+      const drift = Math.sin(geometry.time * 0.55 + phase) * 0.6;
+      const bob = Math.sin(geometry.time * 1.15 + phase * 1.7) * 0.8;
+      const splash = geometry.splat * 3;
+      const dropRadius = radius * (1 + geometry.splat * 0.2) * edgeAlpha;
+      const dropX = clamp(
+        centerX + side * (distance + drift + splash),
+        4 + dropRadius,
+        WIDTH - 5 - dropRadius,
+      );
+      const dropY = GROUND - radius - 1.3 - Math.abs(bob) + geometry.splat * 1.2;
+      if (
+        superellipse(x, y, dropX, dropY, dropRadius, dropRadius * 0.92, 2, 2)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function dropBoundary(normalizedY: number): number {
+  const vertical = Math.abs(normalizedY) ** 1.75;
+  return (1 - Math.min(1, vertical)) ** (1 / 3.1);
 }
 
 function meltedContain(x: number, y: number, geometry: BodyGeometry): boolean {
@@ -161,11 +310,23 @@ function meltedContain(x: number, y: number, geometry: BodyGeometry): boolean {
 
 function buildMask(geometry: BodyGeometry): Uint8Array {
   const mask = new Uint8Array(WIDTH * HEIGHT);
+  const top = geometry.melted
+    ? Math.max(2, Math.floor(MELT_MOUND_Y - MELT_MOUND_RY - 2))
+    : Math.max(2, Math.floor(geometry.centerY - geometry.radiusY * 1.55 - 4));
+  const bottom = geometry.melted ? Math.min(HEIGHT - 2, 93) : GROUND + 1;
   for (let y = 0; y < HEIGHT; y += 1) {
+    if (y < top || y > bottom) continue;
     for (let x = 0; x < WIDTH; x += 1) {
-      const inside = geometry.melted
-        ? meltedContain(x + 0.5, y + 0.5, geometry)
-        : uprightContain(x + 0.5, y + 0.5, geometry);
+      const sampleX = x + 0.5;
+      const sampleY = y + 0.5;
+      let inside = false;
+      if (geometry.melted) {
+        inside = meltedContain(sampleX, sampleY, geometry);
+      } else {
+        inside =
+          dropletContain(sampleX, sampleY, geometry) ||
+          puddleContain(sampleX, sampleY, geometry);
+      }
       if (inside) mask[y * WIDTH + x] = 1;
     }
   }
@@ -180,7 +341,9 @@ function paintHalo(buffer: Uint8ClampedArray, mask: Uint8Array, palette: SlimePa
       for (const [offsetX, offsetY] of HALO_OFFSETS) {
         const sampleX = x + offsetX;
         const sampleY = y + offsetY;
-        if (sampleX < 0 || sampleY < 0 || sampleX >= WIDTH || sampleY >= HEIGHT) continue;
+        if (sampleX <= 0 || sampleY <= 0 || sampleX >= WIDTH - 1 || sampleY >= HEIGHT - 1) {
+          continue;
+        }
         const sample = sampleY * WIDTH + sampleX;
         if ((mask[sample] ?? 0) > 0 || (painted[sample] ?? 0) > 0) continue;
         const distance = Math.max(Math.abs(offsetX), Math.abs(offsetY));
@@ -212,7 +375,7 @@ function paintBody(
       const gain = geometry.melted ? 0.7 : 0.96;
       const value = clamp01(Math.max(light, specular) * gain);
       const dither = bayer(x, y);
-      const level = clamp(Math.floor(value * ramp.length + dither - 0.5), 0, ramp.length - 1);
+      const level = clamp(Math.floor(value * ramp.length + dither - 0.5), 0, ramp.length - 2);
       writePixel(buffer, x, y, ramp[level] ?? palette.outline);
     }
   }
@@ -463,8 +626,8 @@ export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArr
   });
   const glitch = still ? 0 : Math.max(glitchAt(time, seed), clamp01(params.glitch ?? 0));
   const palette = getPalette(state, time, expression);
-  const radiusX = melted ? MELT_POOL_RX : BODY_RADIUS_X * (1 + pose.squash * 0.17);
-  const radiusY = melted ? 19 : BODY_RADIUS_Y * (1 - pose.squash * 0.21);
+  const radiusX = melted ? MELT_POOL_RX : BODY_RADIUS_X * pose.widthScale;
+  const radiusY = melted ? 19 : BODY_RADIUS_Y * pose.heightScale;
   const centerY = melted ? MELT_CENTER_Y : GROUND - pose.lift - radiusY;
   const wobble = new Float64Array(WIDTH);
   const skew = new Float64Array(HEIGHT);
@@ -482,11 +645,19 @@ export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArr
     centerY,
     radiusX,
     radiusY,
-    lift: melted ? 0 : pose.lift,
     lean: melted ? 0 : pose.lean,
     time,
     expression,
     melted,
+    ground: melted ? 1 : pose.ground,
+    splat: melted ? 0 : pose.splat,
+    poolRadiusY:
+      BODY_RADIUS_Y *
+      GROUND_HEIGHT_SCALE *
+      (1 - (melted ? 0 : pose.splat) * 0.1) *
+      (1 - (melted ? 0 : pose.squash)) *
+      (1 - (melted ? 0 : pose.breathe) * 0.8),
+    breathe: melted ? 0 : pose.breathe,
     wave: Math.sin(time * 8.5) * 3.5,
     pulse: meltPulse(time),
     drips: MELT_DRIP_OFFSETS.map((_, index) => MELT_DRIP_TOP + dripLength(time, index)),
@@ -509,6 +680,7 @@ export function renderSlimeFrame(params: SlimeFrameParams = {}): Uint8ClampedArr
       lean: geometry.lean,
       time,
       melted,
+      ground: geometry.ground,
     },
     palette,
     expression,
