@@ -10,6 +10,15 @@ interface AssistantMarkdownProps {
   text: string;
 }
 
+const CONTROL_MARKUP_PATTERN = /<\|[^>]*>?/g;
+const CONTROL_WORD_PATTERN = /\bDSML\b/gi;
+
+function sanitizeControlMarkup(text: string): string {
+  return text
+    .replace(CONTROL_MARKUP_PATTERN, "")
+    .replace(CONTROL_WORD_PATTERN, "");
+}
+
 const LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/;
 const INLINE_PATTERN =
   /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+)/g;
@@ -176,9 +185,11 @@ function renderBlocks(text: string): ReactNode[] {
 }
 
 export function AssistantMarkdown({ text }: AssistantMarkdownProps) {
+  const displayText = sanitizeControlMarkup(text);
+
   return (
     <div className="space-y-2 [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-black/10 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[0.85em] dark:[&_code]:bg-white/10 [&_li]:ml-4 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-black/10 [&_pre]:p-2 [&_pre]:text-[11px] dark:[&_pre]:bg-white/10 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
-      {renderBlocks(text)}
+      {renderBlocks(displayText)}
     </div>
   );
 }

@@ -58,6 +58,34 @@ function openPageOutput(
   return { toolCallId: part.toolCallId, output: part.output };
 }
 
+export interface AssistantLinksOutput {
+  links: { href: string; label: string }[];
+}
+
+export function readLinksOutput(output: unknown): AssistantLinksOutput | null {
+  if (!isRecord(output) || !isRecord(output.data)) return null;
+
+  const raw = output.data.links;
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+
+  const links: { href: string; label: string }[] = [];
+
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+
+    const label = typeof entry.label === "string" ? entry.label.trim() : "";
+    const href = typeof entry.href === "string" ? entry.href.trim() : "";
+    if (!label || !href) continue;
+
+    const target = resolveAssistantLinkHref(href);
+    if (!target) continue;
+
+    links.push({ href: target.href, label });
+  }
+
+  return links.length > 0 ? { links: links.slice(0, 5) } : null;
+}
+
 export function collectAutoOpenTargets(
   messages: UIMessage[],
   opened: ReadonlySet<string>,

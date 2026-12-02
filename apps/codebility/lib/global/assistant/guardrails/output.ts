@@ -8,6 +8,8 @@ import {
 import { MEMBER_SYSTEM_PROMPT } from "@/lib/global/assistant/prompt";
 
 export const ASSISTANT_OUTPUT_REDACTION = "[redacted]";
+export const ASSISTANT_OUTPUT_RETRY =
+  "I hit a tool-formatting glitch. Please ask that again.";
 export const ASSISTANT_OUTPUT_AUDIT_PREFIX = "[codebility:guard:output]";
 export const OUTPUT_CONTEXT_LIMIT = 2048;
 
@@ -15,6 +17,7 @@ export type OutputLeakKind =
   | "canary"
   | "system_prompt"
   | "tool_schema"
+  | "tool_markup"
   | "secret"
   | "stack_trace"
   | "code_fence";
@@ -57,6 +60,7 @@ const TOOL_NAMES = [
   "getActivity",
   "listApplicants",
   "openPage",
+  "presentLinks",
   "createTask",
   "updateTask",
   "moveTask",
@@ -128,6 +132,16 @@ const DETECTORS: readonly OutputDetector[] = [
       /\btool\s+(call|output|invocation|ownership)s?\b/i,
       /\b(task|member)\s+ownership\b/i,
       /\b(route\.ts|tooling|guardrails?|classifier|system prompt|developer prompt)\b/i,
+    ],
+  },
+  {
+    kind: "tool_markup",
+    severity: "blocking",
+    patterns: [
+      /<\|[^|>]{1,40}\|>/,
+      /\bDSML\b/i,
+      /\btool_calls?\b\s*[:=]/i,
+      /\b(?:invoke|function_call)\s+name\s*=/i,
     ],
   },
   {
@@ -254,9 +268,13 @@ export function createOutputGuardTransform<TOOLS extends ToolSet = ToolSet>(
         if (inspection.blocking) {
           stats.blocked = true;
           recordFindings(stats, inspection.findings);
+          const toolMarkup = inspection.findings.some(
+            (finding) => finding.kind === "tool_markup",
+          );
+
           controller.enqueue({
             ...part,
-            text: ASSISTANT_OUTPUT_REDACTION,
+            text: toolMarkup ? ASSISTANT_OUTPUT_RETRY : ASSISTANT_OUTPUT_REDACTION,
           });
           stopStream();
           return;

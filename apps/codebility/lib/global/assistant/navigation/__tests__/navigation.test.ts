@@ -394,6 +394,33 @@ describe("openPage tool", () => {
     expect(envelope.data).toBeNull();
     expect(envelope.error?.code).toBe("VALIDATION_FAILED");
   });
+
+  it("presents safe internal and external links through A2UI", async () => {
+    const tool = buildNavigationTools(context)
+      .presentLinks as unknown as TestTool;
+    const envelope = (await tool.execute({
+      links: [
+        { label: "Projects", href: "/home/projects" },
+        { label: "Codebility", href: "https://codebility.dev" },
+      ],
+    })) as { data: { links: { href: string; label: string }[] } };
+
+    expect(envelope.data.links).toEqual([
+      { href: "/home/projects", label: "Projects" },
+      { href: "https://codebility.dev/", label: "Codebility" },
+    ]);
+  });
+
+  it("rejects unsafe or empty link lists", async () => {
+    const tool = buildNavigationTools(context)
+      .presentLinks as unknown as TestTool;
+    const envelope = (await tool.execute({
+      links: [{ label: "Bad", href: "javascript:alert(1)" }],
+    })) as ToolEnvelope & { data: null };
+
+    expect(envelope.data).toBeNull();
+    expect(envelope.error?.code).toBe("VALIDATION_FAILED");
+  });
 });
 
 describe("assistant markdown link targets", () => {
@@ -479,6 +506,7 @@ describe("member tool modes", () => {
     const names = await toolNames("full");
 
     expect(names).toContain("openPage");
+    expect(names).toContain("presentLinks");
     expect(names).toContain("executeProposal");
   });
 
@@ -486,6 +514,7 @@ describe("member tool modes", () => {
     const names = await toolNames("read_only");
 
     expect(names).toContain("openPage");
+    expect(names).toContain("presentLinks");
     expect(names).not.toContain("executeProposal");
     expect(names).not.toContain("createTask");
   });

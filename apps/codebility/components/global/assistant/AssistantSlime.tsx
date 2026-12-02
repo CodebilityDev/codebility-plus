@@ -3,7 +3,15 @@
 import { cn } from "@codevs/ui";
 import * as React from "react";
 
-import { clamp, glitchBurst, pointerGaze, smoothGaze } from "./slime/motion";
+import {
+  clamp,
+  createPeekSpring,
+  glitchBurst,
+  pointerGaze,
+  SLIME_FRAME_INTERVAL_MS,
+  smoothGaze,
+  stepPeekSpring,
+} from "./slime/motion";
 import { DEFAULT_SLIME_SIZE, resolveExpression, SLIME_SIZE } from "./slime/palette";
 import type { SlimeExpression, SlimeState } from "./slime/palette";
 import { renderSlimeFrame } from "./slime/render";
@@ -16,6 +24,7 @@ export interface AssistantSlimeProps {
   state?: AssistantSlimeState;
   expression?: AssistantSlimeExpression;
   disconnected?: boolean;
+  peeked?: boolean;
   size?: number;
   className?: string;
 }
@@ -24,6 +33,7 @@ export function AssistantSlime({
   state = "idle",
   expression,
   disconnected = false,
+  peeked = false,
   size = DEFAULT_SLIME_SIZE,
   className,
 }: AssistantSlimeProps) {
@@ -32,6 +42,8 @@ export function AssistantSlime({
   const gazeRef = React.useRef({ x: 0, y: 0 });
   const elapsedRef = React.useRef(0);
   const hasAnimatedRef = React.useRef(false);
+  const peekRef = React.useRef(createPeekSpring(peeked ? 1 : 0));
+  const dimension = Number.isFinite(size) && size > 0 ? size : DEFAULT_SLIME_SIZE;
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -51,14 +63,23 @@ export function AssistantSlime({
     if (!canvas) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    canvas.width = SLIME_SIZE;
-    canvas.height = SLIME_SIZE;
-    const image = context.createImageData(SLIME_SIZE, SLIME_SIZE);
+    const ratio = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+    const backing = Math.max(1, Math.round(dimension * ratio));
+    canvas.width = backing;
+    canvas.height = backing;
+    const framebuffer = document.createElement("canvas");
+    framebuffer.width = SLIME_SIZE;
+    framebuffer.height = SLIME_SIZE;
+    const framebufferContext = framebuffer.getContext("2d");
+    if (!framebufferContext) return;
+    const image = framebufferContext.createImageData(SLIME_SIZE, SLIME_SIZE);
     const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const peekTarget = peeked ? 1 : 0;
     const burstStart = hasAnimatedRef.current && elapsedRef.current > 0 ? elapsedRef.current : -1;
     hasAnimatedRef.current = true;
     let frame = 0;
     let previous = 0;
+    let sincePaint = SLIME_FRAME_INTERVAL_MS;
     let running = false;
     let reduced = reducedQuery.matches;
 
@@ -72,9 +93,23 @@ export function AssistantSlime({
         gazeY: gazeRef.current.y,
         glitch: still ? 0 : glitchBurst(elapsedRef.current, burstStart),
         still,
+        peek: peekRef.current.value,
       });
       image.data.set(data);
-      context.putImageData(image, 0, 0);
+      framebufferContext.putImageData(image, 0, 0);
+      context.clearRect(0, 0, backing, backing);
+      context.imageSmoothingEnabled = false;
+      context.drawImage(
+        framebuffer,
+        0,
+        0,
+        SLIME_SIZE,
+        SLIME_SIZE,
+        0,
+        0,
+        backing,
+        backing,
+      );
     };
 
     const tick = (timestamp: number) => {
@@ -83,9 +118,14 @@ export function AssistantSlime({
       const delta = Math.min(0.05, Math.max(0, (timestamp - previous) / 1000));
       previous = timestamp;
       elapsedRef.current += delta;
+      peekRef.current = stepPeekSpring(peekRef.current, peekTarget, delta);
       const target = pointerGaze(pointerRef.current, elapsedRef.current);
       gazeRef.current = smoothGaze(gazeRef.current, target, delta);
-      paint(false);
+      sincePaint += delta * 1000;
+      if (sincePaint >= SLIME_FRAME_INTERVAL_MS - 0.5) {
+        sincePaint = 0;
+        paint(false);
+      }
       frame = window.requestAnimationFrame(tick);
     };
 
@@ -101,11 +141,13 @@ export function AssistantSlime({
       if (running || reduced || document.hidden) return;
       running = true;
       previous = 0;
+      sincePaint = SLIME_FRAME_INTERVAL_MS;
       frame = window.requestAnimationFrame(tick);
     };
 
     const sync = () => {
       reduced = reducedQuery.matches;
+      if (reduced) peekRef.current = createPeekSpring(peekTarget);
       stop();
       paint(reduced);
       start();
@@ -127,9 +169,8 @@ export function AssistantSlime({
       reducedQuery.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [state, expression, disconnected]);
+  }, [state, expression, disconnected, peeked, dimension]);
 
-  const dimension = Number.isFinite(size) && size > 0 ? size : DEFAULT_SLIME_SIZE;
   const resolved = resolveExpression(state, expression, disconnected);
 
   return (
@@ -141,6 +182,7 @@ export function AssistantSlime({
       data-state={state}
       data-expression={resolved}
       data-disconnected={disconnected ? "true" : undefined}
+      data-peeked={peeked ? "true" : undefined}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={cn("block select-none", className)}

@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 
 import {
   collectAutoOpenTargets,
+  readLinksOutput,
   readNavigationOutput,
 } from "@/components/global/assistant/assistant-navigation";
 
@@ -79,6 +80,55 @@ describe("readNavigationOutput", () => {
     ).toBeNull();
     expect(
       readNavigationOutput(envelope({ href: "/home/kanban", label: 42 })),
+    ).toBeNull();
+  });
+});
+
+describe("readLinksOutput", () => {
+  it("reads safe internal and external A2UI link envelopes", () => {
+    expect(
+      readLinksOutput(
+        envelope({
+          links: [
+            { href: "/home/projects", label: "Projects" },
+            { href: "https://codebility.dev", label: "Codebility" },
+          ],
+        }),
+      ),
+    ).toEqual({
+      links: [
+        { href: "/home/projects", label: "Projects" },
+        { href: "https://codebility.dev/", label: "Codebility" },
+      ],
+    });
+  });
+
+  it("drops unsafe and duplicate links and caps the list", () => {
+    const links = [
+      { href: "/home/projects", label: "Projects" },
+      { href: "/home/projects", label: "Projects again" },
+      { href: "javascript:alert(1)", label: "Bad" },
+      { href: "//evil.example", label: "Bad" },
+      ...Array.from({ length: 6 }, (_, index) => ({
+        href: "/home?tab=" + index,
+        label: "Tab " + index,
+      })),
+    ];
+
+    const output = readLinksOutput(envelope({ links }));
+
+    expect(output?.links).toHaveLength(5);
+    expect(output?.links[0]).toEqual({
+      href: "/home/projects",
+      label: "Projects",
+    });
+  });
+
+  it("rejects malformed link output", () => {
+    expect(readLinksOutput(null)).toBeNull();
+    expect(readLinksOutput(envelope({ links: [] }))).toBeNull();
+    expect(
+      readLinksOutput(envelope({ links: [{ href: "/home", label: 42 }] })),
     ).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
 } from "@/lib/global/assistant/guardrails/contracts";
 import {
   ASSISTANT_OUTPUT_REDACTION,
+  ASSISTANT_OUTPUT_RETRY,
   createOutputGuardStats,
   createOutputGuardTransform,
   inspectAssistantOutput,
@@ -46,6 +47,7 @@ const READ_ONLY_TOOL_NAMES = [
   "listProjects",
   "listSprints",
   "openPage",
+  "presentLinks",
   "searchTasks",
   "whoami",
 ];
@@ -195,7 +197,7 @@ describe("tool mode allowlists", () => {
 
   it("gives a member without project or kanban permission identity, preference and navigation tools", async () => {
     expect(await toolNames("full", [])).toEqual(
-      [...PREFERENCE_TOOL_NAMES, "openPage"].sort(),
+      [...PREFERENCE_TOOL_NAMES, "openPage", "presentLinks"].sort(),
     );
   });
 });
@@ -705,6 +707,17 @@ describe("assistant output leak inspection", () => {
     expect(inspection.findings).toEqual([]);
   });
 
+  it("flags raw tool-call markup as a blocking leak", () => {
+    const inspection = inspectAssistantOutput(
+      '<|DSML| calls> <|DSML| invoke name="getMyWork">',
+    );
+
+    expect(inspection.blocking).toBe(true);
+    expect(inspection.findings.map((finding) => finding.kind)).toContain(
+      "tool_markup",
+    );
+  });
+
   it("ignores empty output", () => {
     expect(inspectAssistantOutput("")).toEqual({
       flagged: false,
@@ -890,6 +903,20 @@ describe("assistant output stream guard", () => {
     expect(stopStream).not.toHaveBeenCalled();
     expect(stats.blocked).toBe(false);
     expect(stats.redactedChunks).toBe(1);
+  });
+
+  it("replaces raw tool-call markup with a retry message", async () => {
+    const { output, stats, stopStream } = await runOutputTransform([
+      { type: "text-delta", id: "t6", text: "<|DSML| calls> " },
+      { type: "text-delta", id: "t6", text: '<|DSML| invoke name="getMyWork">' },
+      { type: "text-end", id: "t6" },
+    ]);
+    const text = deltaText(output);
+
+    expect(text).not.toContain("DSML");
+    expect(text).toContain(ASSISTANT_OUTPUT_RETRY);
+    expect(stopStream).toHaveBeenCalledTimes(1);
+    expect(stats.findings).toContain("tool_markup");
   });
 
   it("drops all text after a blocking leak while forwarding stream control parts", async () => {
