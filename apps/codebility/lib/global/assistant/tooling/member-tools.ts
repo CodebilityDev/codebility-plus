@@ -1,5 +1,6 @@
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
 import { buildNavigationTools } from "@/lib/global/assistant/navigation/open-page-tool";
+import { buildPublicInfoTools } from "@/lib/global/assistant/public-tools";
 import type { AssistantToolContext } from "@/lib/global/assistant/tooling/contracts";
 import { buildReadTools } from "@/lib/global/assistant/tooling/read-tools";
 import { createAssistantScope } from "@/lib/global/assistant/tooling/scope";
@@ -77,12 +78,17 @@ export async function buildMemberTools(
   const readTools = buildReadTools(toolContext);
   const writeTools = buildWriteTools(toolContext);
   const navigationTools = buildNavigationTools(toolContext);
+  const publicInfoTools = buildPublicInfoTools();
   const allowed = new Set<string>([
     "whoami",
     "getPreferences",
     "setPreferences",
     "openPage",
     "presentLinks",
+    "navigatePublicPage",
+    "searchCodevs",
+    "recommendCodevs",
+    "searchCodebilityInfo",
   ]);
 
   if (scope.permissions.projects || scope.permissions.kanban) {
@@ -119,6 +125,7 @@ export async function buildMemberTools(
       ...readTools,
       ...writeTools,
       ...navigationTools,
+      ...publicInfoTools,
     }).filter(([name]) => allowed.has(name)),
   ) as AssistantToolSet;
 

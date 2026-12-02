@@ -46,8 +46,12 @@ const READ_ONLY_TOOL_NAMES = [
   "listApplicants",
   "listProjects",
   "listSprints",
+  "navigatePublicPage",
   "openPage",
   "presentLinks",
+  "recommendCodevs",
+  "searchCodebilityInfo",
+  "searchCodevs",
   "searchTasks",
   "whoami",
 ];
@@ -197,7 +201,15 @@ describe("tool mode allowlists", () => {
 
   it("gives a member without project or kanban permission identity, preference and navigation tools", async () => {
     expect(await toolNames("full", [])).toEqual(
-      [...PREFERENCE_TOOL_NAMES, "openPage", "presentLinks"].sort(),
+      [
+      ...PREFERENCE_TOOL_NAMES,
+      "openPage",
+      "presentLinks",
+      "navigatePublicPage",
+      "searchCodevs",
+      "recommendCodevs",
+      "searchCodebilityInfo",
+    ].sort(),
     );
   });
 });

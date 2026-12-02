@@ -5,6 +5,19 @@ import { faqDirectoryCategories } from "@/constants/global/faq-directory";
 import { MarketingCardData, connectUsData } from "@/constants/global/landing-data";
 import { TERMS_CONTACT_EMAIL } from "@/constants/global/terms-and-conditions";
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
+import {
+  getPublicFounder,
+  recommendPublicCodevs,
+  searchPublicCodevs,
+} from "@/lib/global/assistant/public-codevs";
+import type { PublicCodev } from "@/lib/global/assistant/public-codevs";
+import {
+  fallbackKnowledge,
+  isFounderQuestion,
+  searchPublicKnowledge,
+  toKnowledgeResult,
+} from "@/lib/global/assistant/public-knowledge";
+import { runTool } from "@/lib/global/assistant/tooling/response";
 import { createClientAnon } from "@/lib/global/supabase-anon";
 
 const FAQ_RESULT_LIMIT = 6;
@@ -28,6 +41,30 @@ const publicContactPaths = {
   codevs: "/hire-a-codev",
 };
 
+const PUBLIC_PAGES = {
+  home: { href: "/", label: "Home" },
+  services: { href: "/services", label: "Services" },
+  codevs: { href: "/codevs", label: "CoDev program" },
+  profiles: { href: "/profiles", label: "CoDev profiles" },
+  "hire-a-codev": { href: "/hire-a-codev", label: "Hire a CoDev" },
+  careers: { href: "/careers", label: "Careers" },
+  faq: { href: "/faq", label: "FAQ" },
+  bookacall: { href: "/bookacall", label: "Book a call" },
+  contact: { href: "/contact", label: "Contact" },
+  "ai-integration": { href: "/ai-integration", label: "AI integration" },
+  proposal: { href: "/proposal", label: "Services proposal" },
+  "privacy-policy": { href: "/privacy-policy", label: "Privacy policy" },
+  "terms-and-conditions": {
+    href: "/terms-and-conditions",
+    label: "Terms and conditions",
+  },
+} as const;
+
+const PUBLIC_PAGE_KEYS = Object.keys(PUBLIC_PAGES) as [
+  keyof typeof PUBLIC_PAGES,
+  ...(keyof typeof PUBLIC_PAGES)[],
+];
+
 function tokenize(value: string): string[] {
   return value
     .toLowerCase()
@@ -40,8 +77,152 @@ function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, (match) => `\\${match}`);
 }
 
+export function buildPublicInfoTools() {
+  const navigatePublicPage = tool({
+    description:
+      "Return an allowlisted public Codebility page for the visitor to open. Use only when the visitor explicitly asks to open, go to, or be taken to a page. Never pass a URL.",
+    inputSchema: z.object({
+      page: z.enum(PUBLIC_PAGE_KEYS),
+    }),
+    execute: ({ page }: { page: keyof typeof PUBLIC_PAGES }) =>
+      runTool<{ href: string; label: string; autoOpen: boolean }>(() => {
+        const target = PUBLIC_PAGES[page];
+
+        return Promise.resolve({
+          data: { href: target.href, label: target.label, autoOpen: false },
+        });
+      }),
+  });
+
+  const searchCodevs = tool({
+    description:
+      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for questions about a specific person, mentor, founder, or role. Never invent a profile.",
+    inputSchema: z.object({
+      query: z
+        .string()
+        .trim()
+        .max(120)
+        .optional()
+        .describe("Name, role, skill, technology, or person description."),
+      role: z
+        .string()
+        .trim()
+        .max(60)
+        .optional()
+        .describe("Optional role filter, for example Frontend Developer."),
+      skills: z
+        .array(z.string().trim().min(1).max(40))
+        .max(5)
+        .optional()
+        .describe("Optional technologies or skills to match."),
+      limit: z.number().int().min(1).max(5).optional(),
+    }),
+    execute: (input: {
+      query?: string;
+      role?: string;
+      skills?: string[];
+      limit?: number;
+    }) =>
+      runTool<{ profiles: PublicCodev[] }>(async () => {
+        const profiles = await searchPublicCodevs(input);
+        return { data: { profiles } };
+      }),
+  });
+
+  const recommendCodevs = tool({
+    description:
+      "Recommend available CoDevs for a client's needs. Filters by role and stack, then ranks by the existing engagement rank used on the public site. Use when the visitor describes a project, team gap, or technical need.",
+    inputSchema: z.object({
+      needs: z
+        .string()
+        .trim()
+        .min(3)
+        .max(300)
+        .describe("The client's project or hiring need in plain language."),
+      role: z
+        .string()
+        .trim()
+        .max(60)
+        .optional()
+        .describe("Optional role filter."),
+      skills: z
+        .array(z.string().trim().min(1).max(40))
+        .max(5)
+        .optional()
+        .describe("Technologies or skills the CoDev should have."),
+      limit: z.number().int().min(1).max(5).optional(),
+    }),
+    execute: (input: {
+      needs: string;
+      role?: string;
+      skills?: string[];
+      limit?: number;
+    }) =>
+      runTool<{ recommendations: PublicCodev[] }>(async () => {
+        const recommendations = await recommendPublicCodevs(input);
+        return { data: { recommendations } };
+      }),
+  });
+
+  const searchCodebilityInfo = tool({
+    description:
+      "Search the public Codebility knowledge index for facts about the company, program, services, hiring, careers, pricing, projects, and team. Returns a concise answer with source pages. For founder or CEO questions, also returns the founder's public profile when available.",
+    inputSchema: z.object({
+      query: z
+        .string()
+        .trim()
+        .min(2)
+        .max(200)
+        .describe("The public question or topic to look up."),
+    }),
+    execute: ({ query }: { query: string }) =>
+      runTool<{
+        question: string;
+        answer: string;
+        sources: { label: string; href: string }[];
+        person?: PublicCodev;
+      }>(async () => {
+        if (isFounderQuestion(query)) {
+          const founder = await getPublicFounder();
+
+          if (founder) {
+            return {
+              data: {
+                question: "Who founded Codebility?",
+                answer:
+                  "The founder and CEO of Codebility is " +
+                  founder.name +
+                  ". You can view the public profile for more background.",
+                sources: [
+                  { label: "Team", href: "/#people" },
+                  { label: "CoDev program", href: "/codevs" },
+                ],
+                person: founder,
+              },
+            };
+          }
+        }
+
+        const match = searchPublicKnowledge(query);
+
+        return {
+          data: match ? toKnowledgeResult(match.entry) : fallbackKnowledge(),
+        };
+      }),
+  });
+
+  return {
+    navigatePublicPage,
+    searchCodevs,
+    recommendCodevs,
+    searchCodebilityInfo,
+  } satisfies AssistantToolSet;
+}
+
 export function buildPublicTools() {
   const tools = {
+    ...buildPublicInfoTools(),
+
     search_faq: tool({
       description:
         "Search the Codebility FAQ by question and answer. Use for questions about hiring, pricing, process, CoDevs and the community.",
