@@ -7,7 +7,16 @@ import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 import { AssistantA2UILinkCard } from "@/components/global/assistant/AssistantA2UILinkCard";
+import {
+  AssistantA2UIKnowledgeCard,
+  AssistantA2UIProfileCards,
+} from "@/components/global/assistant/AssistantA2UIResultCards";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import {
+  readCodevSearchOutput,
+  readKnowledgeOutput,
+  readRecommendationOutput,
+} from "@/components/global/assistant/assistant-public-results";
 import {
   AssistantProposalCard,
   readAssistantProposalPreview,
@@ -116,7 +125,8 @@ export function AssistantTranscript({
 
             if (isToolUIPart(part)) {
               if (
-                getToolName(part) === "openPage" &&
+                (getToolName(part) === "navigatePublicPage" ||
+                  getToolName(part) === "openPage") &&
                 part.state === "output-available"
               ) {
                 const navigation = readNavigationOutput(part.output);
@@ -129,6 +139,57 @@ export function AssistantTranscript({
                       links={[
                         { href: navigation.href, label: navigation.label },
                       ]}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "searchCodevs" &&
+                part.state === "output-available"
+              ) {
+                const profiles = readCodevSearchOutput(part.output);
+
+                if (profiles.length > 0) {
+                  return (
+                    <AssistantA2UIProfileCards
+                      key={key}
+                      variant={variant}
+                      profiles={profiles}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "recommendCodevs" &&
+                part.state === "output-available"
+              ) {
+                const profiles = readRecommendationOutput(part.output);
+
+                if (profiles.length > 0) {
+                  return (
+                    <AssistantA2UIProfileCards
+                      key={key}
+                      variant={variant}
+                      profiles={profiles}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "searchCodebilityInfo" &&
+                part.state === "output-available"
+              ) {
+                const knowledge = readKnowledgeOutput(part.output);
+
+                if (knowledge) {
+                  return (
+                    <AssistantA2UIKnowledgeCard
+                      key={key}
+                      variant={variant}
+                      knowledge={knowledge}
                     />
                   );
                 }
