@@ -17,6 +17,7 @@ import type {
 } from "@/components/global/assistant/AssistantSlime";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { useMenuOpen } from "@/components/global/assistant/use-menu-open";
+import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 
 const AssistantPanel = dynamic(
   () =>
@@ -26,7 +27,7 @@ const AssistantPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-[var(--cb-space-16)] z-[60] h-72 w-[min(24rem,calc(100vw-2rem))] rounded-sm border-2 border-[#22d3ee]/40 bg-[#05070c] motion-safe:animate-pulse" />
+      <div className="fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-[var(--cb-space-16)] z-[60] h-72 w-[min(24rem,calc(100vw-2rem))] rounded-sm border-2 border-[#22d3ee]/40 bg-[#05070c] motion-safe:animate-pulse mobile:bottom-[calc(6rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(30rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]" />
     ),
   },
 );
@@ -35,6 +36,9 @@ const emptySubscribe = () => () => undefined;
 const trueSnapshot = () => true;
 const falseSnapshot = () => false;
 const LAUNCHER_SLIME_SIZE = 96;
+const COMPACT_LAUNCHER_SLIME_SIZE = 80;
+const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
+const BUBBLE_SPACE_QUERY = "(min-height: 13rem)";
 const BUBBLE_FIRST_DELAY_MS = 12_000;
 const BUBBLE_VISIBLE_MS = 7_000;
 const BUBBLE_INTERVAL_MS = 45_000;
@@ -79,6 +83,8 @@ export interface AssistantWidgetProps {
 
 export function AssistantWidget({ variant }: AssistantWidgetProps) {
   const menuOpen = useMenuOpen();
+  const compact = useMediaQuery(MOBILE_QUERY);
+  const bubbleHasSpace = useMediaQuery(BUBBLE_SPACE_QUERY);
   const mounted = React.useSyncExternalStore(
     emptySubscribe,
     trueSnapshot,
@@ -199,61 +205,70 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
           onConnectionErrorsChange={handleConnectionErrorsChange}
         />
       ) : null}
-      {bubbleText ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={cn(
-            "pointer-events-none fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-[var(--cb-space-24)] z-[60] whitespace-nowrap border-2 border-current bg-[#05070c] px-2.5 py-1.5 font-mono text-[10px] uppercase leading-snug tracking-[0.15em] shadow-[0_0_18px_rgba(0,0,0,0.65)]",
-            theme.status,
-          )}
-        >
-          {bubbleText}
-          <span
-            aria-hidden
-            className="absolute bottom-[-5px] right-5 h-2 w-2 rotate-45 border-b-2 border-r-2 border-current bg-[#05070c]"
-          />
-        </div>
-      ) : null}
-      <button
-        type="button"
-        aria-label={
-          open ? "Close the Codebility assistant" : "Open the Codebility assistant"
-        }
-        aria-expanded={open}
-        aria-controls={panelId}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onClick={() => {
-          if (open) {
-            setOpen(false);
-            return;
-          }
-
-          setChatStatus("ready");
-          setChatError(false);
-          setUnavailable(false);
-          setHistoryError(false);
-          restoreFocusRef.current =
-            document.activeElement instanceof HTMLElement
-              ? document.activeElement
-              : null;
-          setOpen(true);
-        }}
+      <div
         className={cn(
-          "fixed bottom-[var(--cb-space-24)] right-[var(--cb-space-24)] z-[60] flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
+          "fixed bottom-[var(--cb-space-24)] right-[var(--cb-space-24)] z-[60] mobile:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mobile:right-[calc(0.5rem+env(safe-area-inset-right))]",
           theme.status,
         )}
       >
-        <AssistantSlime
-          state={slimeState}
-          expression={slimeExpression}
-          disconnected={disconnected}
-          size={LAUNCHER_SLIME_SIZE}
-        />
-      </button>
+        {bubbleText && bubbleHasSpace ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "pointer-events-none absolute bottom-full right-0 mb-3 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal border-2 border-current bg-[#05070c] px-2.5 py-1.5 font-mono text-[10px] uppercase leading-snug tracking-[0.15em] shadow-[0_0_18px_rgba(0,0,0,0.65)]",
+              theme.status,
+            )}
+          >
+            {bubbleText}
+            <span
+              aria-hidden
+              className="absolute bottom-[-5px] right-[42px] box-border h-2 w-2 rotate-45 border-b-2 border-r-2 border-current bg-[#05070c] mobile:right-[34px]"
+            />
+          </div>
+        ) : null}
+        <button
+          type="button"
+          aria-label={
+            open
+              ? "Close the Codebility assistant"
+              : "Open the Codebility assistant"
+          }
+          aria-expanded={open}
+          aria-controls={panelId}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onClick={() => {
+            if (open) {
+              setOpen(false);
+              return;
+            }
+
+            setChatStatus("ready");
+            setChatError(false);
+            setUnavailable(false);
+            setHistoryError(false);
+            restoreFocusRef.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+            setOpen(true);
+          }}
+          className={cn(
+            "flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current mobile:h-20 mobile:w-20",
+            theme.status,
+          )}
+        >
+          <AssistantSlime
+            state={slimeState}
+            expression={slimeExpression}
+            disconnected={disconnected}
+            size={compact ? COMPACT_LAUNCHER_SLIME_SIZE : LAUNCHER_SLIME_SIZE}
+          />
+        </button>
+      </div>
     </>,
     document.body,
   );

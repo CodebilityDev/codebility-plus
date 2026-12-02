@@ -36,9 +36,13 @@ import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { readFastProposalData } from "@/components/global/assistant/AssistantProposalCard";
 import { AssistantSlime } from "@/components/global/assistant/AssistantSlime";
 import { AssistantTranscript } from "@/components/global/assistant/AssistantTranscript";
+import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 
 const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
   HOME_ASSISTANT_ENDPOINT + "/proposal";
+const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
+const COMPACT_HEADER_SLIME_SIZE = 40;
+const FULL_HEADER_SLIME_SIZE = 64;
 
 export type AssistantChatStatus =
   | "ready"
@@ -96,6 +100,7 @@ export function AssistantPanel({
   onConnectionErrorsChange,
 }: AssistantPanelProps) {
   const pathname = usePathname() || "/";
+  const compact = useMediaQuery(MOBILE_QUERY);
   const isMember = variant === "member";
   const theme = assistantTheme[variant];
   const copy = getAssistantCopy(variant, pathname);
@@ -486,7 +491,7 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-4 z-[60] flex h-[min(34rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2",
+        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-4 z-[60] flex h-[min(34rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2 mobile:bottom-[calc(6rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(30rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
         theme.panel,
       )}
     >
@@ -528,21 +533,21 @@ export function AssistantPanel({
       />
       <header
         className={cn(
-          "relative z-20 flex shrink-0 items-start justify-between gap-2 border-b px-3 py-2.5",
+          "relative z-20 flex shrink-0 items-start justify-between gap-2 border-b px-3 py-2.5 mobile:gap-1.5 mobile:px-2 mobile:py-2",
           theme.header,
         )}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 mobile:gap-2">
           <AssistantSlime
             state="open"
             expression={busy ? "talking" : "happy"}
-            size={64}
+            size={compact ? COMPACT_HEADER_SLIME_SIZE : FULL_HEADER_SLIME_SIZE}
             className="shrink-0"
           />
           <div className="min-w-0">
             <p
               className={cn(
-                "text-[9px] font-medium uppercase tracking-[0.2em]",
+                "text-[9px] font-medium uppercase tracking-[0.2em] mobile:truncate mobile:text-[8px] mobile:tracking-[0.15em]",
                 theme.status,
               )}
             >
@@ -554,7 +559,7 @@ export function AssistantPanel({
             <h2
               id={titleId}
               className={cn(
-                "truncate text-sm font-semibold tracking-wide",
+                "truncate text-sm font-semibold tracking-wide mobile:text-xs",
                 theme.title,
               )}
             >
@@ -562,7 +567,7 @@ export function AssistantPanel({
             </h2>
             <p
               className={cn(
-                "line-clamp-2 text-[10px] leading-relaxed",
+                "line-clamp-2 text-[10px] leading-relaxed mobile:line-clamp-1 mobile:text-[9px]",
                 theme.muted,
               )}
             >
@@ -572,7 +577,7 @@ export function AssistantPanel({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 mobile:gap-0.5">
           {messages.length > 0 ? (
             <button
               type="button"
@@ -602,7 +607,7 @@ export function AssistantPanel({
 
       <div
         ref={scrollRef}
-        className="relative z-20 min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3"
+        className="relative z-20 min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 mobile:space-y-2 mobile:px-2 mobile:py-2"
         onScroll={(event) => {
           const node = event.currentTarget;
           stickToBottomRef.current =
@@ -628,14 +633,14 @@ export function AssistantPanel({
               >
                 Quick commands
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 mobile:flex-nowrap mobile:gap-1.5 mobile:overflow-x-auto mobile:pb-1">
                 {copy.suggestions.map((suggestion) => (
                   <button
                     key={suggestion.label}
                     type="button"
                     onClick={() => submit(suggestion.prompt)}
                     className={cn(
-                      "rounded-sm border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2",
+                      "rounded-sm border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
                       theme.suggestion,
                     )}
                   >
@@ -697,7 +702,7 @@ export function AssistantPanel({
           submit(input);
         }}
         className={cn(
-          "relative z-20 shrink-0 border-t px-3 py-2.5",
+          "relative z-20 shrink-0 border-t px-3 py-2.5 mobile:px-2 mobile:py-2",
           theme.header,
         )}
       >
