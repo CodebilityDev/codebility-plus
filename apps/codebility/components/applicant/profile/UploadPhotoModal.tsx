@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader } from "@/components/
 import { Slider } from "@/components/applicant/profile/sliders";
 import getCroppedImg from "@/hooks/applicant/profile/useImageCrop";
 import { uploadImage } from "@/actions/applicant/profile/upload-image";
+import { prepareImageFile } from "@/utils/global/prepare-image-file";
 import { DialogTitle } from "@radix-ui/react-dialog";
 import type { Area, Point } from "react-easy-crop";
 import Cropper from "react-easy-crop";
@@ -53,7 +54,12 @@ export default function UploadPhotoModal({
         throw new Error("Failed to crop image");
       }
 
-      const publicUrl = await uploadImage(file, {
+      const prepared = await prepareImageFile(file, {
+        aspect: 1,
+        maxWidth: 800,
+      });
+
+      const publicUrl = await uploadImage(prepared, {
         bucket: "codebility",
         folder: "profileImage",
       });
@@ -64,9 +70,12 @@ export default function UploadPhotoModal({
 
       setOpen(false);
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to crop image";
+
       console.error(error);
-      setError("Failed to crop image");
-      toast.error((error as Error).message);
+      setError(message);
+      toast.error(message, { id: toastId });
     } finally {
       setIsUploading(false);
       handleReset();
@@ -94,7 +103,7 @@ export default function UploadPhotoModal({
             zoom={zoom}
             aspect={1}
             cropShape="round"
-            restrictPosition={false}
+            minZoom={1}
             onCropChange={setCrop}
             onCropComplete={onCropComplete}
             onZoomChange={setZoom}
@@ -107,7 +116,7 @@ export default function UploadPhotoModal({
             defaultValue={[zoom]}
             max={3}
             step={0.1}
-            min={0.4}
+            min={1}
             onValueChange={(value) => {
               if (value[0] !== undefined) {
                 setZoom(value[0]);

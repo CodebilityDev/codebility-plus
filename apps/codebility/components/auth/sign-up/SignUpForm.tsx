@@ -32,6 +32,7 @@ import { useModal } from "@/hooks/global/use-modal";
 import { reportError } from "@/lib/global/error-reporting";
 import type { SignupFormData } from "@/types/auth/sign-up/sign-up";
 import { SignupFormSchema } from "@/utils/auth/sign-up/sign-up";
+import { prepareImageFile } from "@/utils/global/prepare-image-file";
 
 import { SignUpProgress } from "@/components/auth/sign-up/SignUpProgress";
 import { SignUpSuccess } from "@/components/auth/sign-up/SignUpSuccess";
@@ -68,6 +69,7 @@ export default function SignUpForm() {
     null,
   );
   const [profileImage, setProfileImage] = useState<File | null>(null);
+  const [processingImage, setProcessingImage] = useState(false);
   const [ndaSigned, setNdaSigned] = useState(false);
   const [ndaData, setNdaData] = useState<{
     signature: string;
@@ -156,7 +158,9 @@ export default function SignUpForm() {
     };
   }, [emailValue]);
 
-  const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -173,7 +177,23 @@ export default function SignUpForm() {
       return;
     }
 
-    setProfileImage(file);
+    setProfileImage(null);
+    setProcessingImage(true);
+
+    try {
+      const prepared = await prepareImageFile(file, {
+        aspect: 1,
+        maxWidth: 800,
+      });
+
+      setProfileImage(prepared);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not process the image.",
+      );
+    } finally {
+      setProcessingImage(false);
+    }
   };
 
   const nextStep = async () => {
@@ -377,7 +397,11 @@ export default function SignUpForm() {
                     Square, at least 800 × 800 px. Head and shoulders, plain
                     background, no borders. JPG, PNG or WEBP.
                   </p>
-                  {profileImage ? (
+                  {processingImage ? (
+                    <p className="mt-1 text-xs text-[#c084fc]">
+                      Processing image...
+                    </p>
+                  ) : profileImage ? (
                     <p className="mt-1 text-xs text-[#7BE0B6]">
                       {profileImage.name}
                     </p>
@@ -721,7 +745,7 @@ export default function SignUpForm() {
               ) : (
                 <Button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || processingImage}
                   className={actionButtonClass}
                   onClick={() => setShowAgreementErrors(true)}
                 >

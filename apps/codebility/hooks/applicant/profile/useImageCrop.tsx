@@ -1,5 +1,7 @@
 import type { Area } from "react-easy-crop";
 
+import { clampCropToImage } from "@/utils/global/prepare-image-file";
+
 export const createImage = (url: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
@@ -73,6 +75,17 @@ export default async function getCroppedImg(
   // draw rotated image
   ctx.drawImage(image, 0, 0);
 
+  const safeCrop = clampCropToImage(pixelCrop, {
+    width: image.width,
+    height: image.height,
+  });
+
+  if (!safeCrop) {
+    return Promise.reject(
+      new Error("Adjust the crop so the whole frame stays inside the image."),
+    );
+  }
+
   const croppedCanvas = document.createElement("canvas");
 
   const croppedCtx = croppedCanvas.getContext("2d");
@@ -82,20 +95,20 @@ export default async function getCroppedImg(
   }
 
   // Set the size of the cropped canvas
-  croppedCanvas.width = pixelCrop.width;
-  croppedCanvas.height = pixelCrop.height;
+  croppedCanvas.width = safeCrop.width;
+  croppedCanvas.height = safeCrop.height;
 
   // Draw the cropped image onto the new canvas
   croppedCtx.drawImage(
     canvas,
-    pixelCrop.x,
-    pixelCrop.y,
-    pixelCrop.width,
-    pixelCrop.height,
+    safeCrop.x,
+    safeCrop.y,
+    safeCrop.width,
+    safeCrop.height,
     0,
     0,
-    pixelCrop.width,
-    pixelCrop.height,
+    safeCrop.width,
+    safeCrop.height,
   );
 
   return new Promise((resolve, reject) => {

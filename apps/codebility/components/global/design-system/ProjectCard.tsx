@@ -42,7 +42,7 @@ function ProjectCard({
         className,
       )}
     >
-      <div className="relative h-[150px] w-full shrink-0">
+      <div className="relative aspect-video w-full shrink-0">
         <Image
           src={imageSrc}
           alt={imageAlt ?? title}

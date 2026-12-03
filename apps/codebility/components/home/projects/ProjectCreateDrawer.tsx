@@ -16,6 +16,7 @@ import {
 } from "@/constants/home/projects/projects";
 import { Button } from "@/components/global/ui/button";
 import { useModal } from "@/hooks/global/use-modal";
+import { prepareImageFile } from "@/utils/global/prepare-image-file";
 import type { ProjectFormInput } from "@/types/home/projects/projects";
 
 import { Input } from "@codevs/ui/input";
@@ -71,6 +72,7 @@ export default function ProjectCreateDrawer() {
   const [coverImagePreview, setCoverImagePreview] = useState<string | null>(null);
   const [coverImageError, setCoverImageError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [processingCover, setProcessingCover] = useState(false);
 
   async function handleCoverImageChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -100,8 +102,27 @@ export default function ProjectCreateDrawer() {
       return;
     }
 
-    setCoverImage(file);
-    setCoverImagePreview(URL.createObjectURL(file));
+    setProcessingCover(true);
+    setCoverImage(null);
+    setCoverImagePreview(null);
+
+    try {
+      const prepared = await prepareImageFile(file, {
+        aspect: 16 / 9,
+        maxWidth: 1600,
+      });
+
+      setCoverImage(prepared);
+      setCoverImagePreview(URL.createObjectURL(prepared));
+    } catch (error) {
+      setCoverImageError(
+        error instanceof Error
+          ? error.message
+          : "Could not prepare the cover image.",
+      );
+    } finally {
+      setProcessingCover(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -241,11 +262,16 @@ export default function ProjectCreateDrawer() {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleCoverImageChange}
-              disabled={uploadingImage}
+              disabled={uploadingImage || processingCover}
             />
             <p className="text-xs text-muted-foreground">
-              Minimum {COVER_IMAGE_MIN_WIDTH}x{COVER_IMAGE_MIN_HEIGHT}px. Max 5MB. JPEG, PNG, WebP.
+              Minimum {COVER_IMAGE_MIN_WIDTH}x{COVER_IMAGE_MIN_HEIGHT}px. Max 5MB. JPEG, PNG, WebP. The cover is framed at 16:9.
             </p>
+            {processingCover && (
+              <p className="text-xs text-muted-foreground">
+                Preparing cover image...
+              </p>
+            )}
             {coverImagePreview && (
               <div className="relative w-full max-w-xs aspect-video">
                 <Image
@@ -270,8 +296,14 @@ export default function ProjectCreateDrawer() {
           )}
           <Button
             type="submit"
-            loading={pending || uploadingImage}
-            loadingText={uploadingImage ? "Uploading image..." : "Creating project..."}
+            loading={pending || uploadingImage || processingCover}
+            loadingText={
+              processingCover
+                ? "Preparing image..."
+                : uploadingImage
+                  ? "Uploading image..."
+                  : "Creating project..."
+            }
           >
             Create project
           </Button>

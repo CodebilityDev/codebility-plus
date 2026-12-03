@@ -31,7 +31,7 @@ export function PortfolioProjectCard({
       href={href}
       className="group flex h-full flex-col overflow-hidden rounded-[var(--cb-radius-16)] border border-[color:var(--cb-border)] bg-[#0B0B0D] transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)]"
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-[color:var(--cb-border)] bg-[#151515]">
+      <div className="relative aspect-video w-full overflow-hidden border-b border-[color:var(--cb-border)] bg-[#151515]">
         {project.imageSrc ? (
           <Image
             src={project.imageSrc}
