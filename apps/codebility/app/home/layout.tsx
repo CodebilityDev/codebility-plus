@@ -58,7 +58,7 @@ export default function HomeLayout({ children }: HomeLayoutProps) {
             </DynamicMainContent>
           </div>
         </div>
-        <AssistantWidget variant="member" />
+        <AssistantWidget />
         <AssistantWelcome />
       </ThemeProvider>
     </ErrorBoundary>

@@ -17,6 +17,7 @@ import type {
 } from "@/components/global/assistant/AssistantSlime";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { useMenuOpen } from "@/components/global/assistant/use-menu-open";
+import { useAssistantIdentity } from "@/hooks/global/useAssistantIdentity";
 import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 
 const AssistantPanel = dynamic(
@@ -118,11 +119,9 @@ function getServerOnlineSnapshot() {
   return true;
 }
 
-export interface AssistantWidgetProps {
-  variant: AssistantVariant;
-}
-
-export function AssistantWidget({ variant }: AssistantWidgetProps) {
+export function AssistantWidget() {
+  const { userId } = useAssistantIdentity();
+  const mode: AssistantVariant = userId ? "member" : "public";
   const menuOpen = useMenuOpen();
   const compact = useMediaQuery(MOBILE_QUERY);
   const bubbleHasSpace = useMediaQuery(BUBBLE_SPACE_QUERY);
@@ -159,8 +158,8 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
   const baseId = React.useId();
   const panelId = baseId + "-panel";
   const titleId = baseId + "-title";
-  const theme = assistantTheme[variant];
-  const attentionLines = ATTENTION_LINES[variant];
+  const theme = assistantTheme[mode];
+  const attentionLines = ATTENTION_LINES[mode];
   const interacting = hovered || focused;
 
   React.useEffect(() => {
@@ -308,7 +307,9 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
     <>
       {open ? (
         <AssistantPanel
-          variant={variant}
+          key={userId ?? "anonymous"}
+          variant={mode}
+          userId={userId}
           panelId={panelId}
           titleId={titleId}
           onClose={closePanel}
@@ -377,7 +378,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
           style={{
             cursor: hovered ? "pointer" : "default",
             filter:
-              variant === "member"
+              mode === "member"
                 ? "drop-shadow(0 18px 30px rgba(34,211,238,0.22))"
                 : "drop-shadow(0 18px 30px rgba(151,71,255,0.26))",
           }}

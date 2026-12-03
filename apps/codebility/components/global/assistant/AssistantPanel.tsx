@@ -2,13 +2,13 @@
 
 import { useChat } from "@ai-sdk/react";
 import { cn } from "@codevs/ui";
+import type { PrepareSendMessagesRequest, UIMessage } from "ai";
 import { DefaultChatTransport, isToolUIPart } from "ai";
-import { Loader2, SendHorizontal, Trash2, X } from "lucide-react";
+import { Loader2, Lock, SendHorizontal, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
 import type {
-  AssistantHistory,
   FastProposalExecutionResult,
   FastProposalStatus,
 } from "@/lib/global/assistant/contracts";
@@ -20,19 +20,23 @@ import {
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 import { getAssistantCopy } from "@/components/global/assistant/assistant-copy";
-import {
-  clearAssistantMessages,
-  clearMemberMessages,
-  readAssistantMessages,
-  readAssistantSessionId,
-  readMemberConversationId,
-  readMemberMessages,
-  writeAssistantMessages,
-  writeMemberConversationId,
-  writeMemberMessages,
-} from "@/components/global/assistant/assistant-session";
 import { collectAutoOpenTargets } from "@/components/global/assistant/assistant-navigation";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
+import type {
+  AssistantTier,
+  AssistantThread,
+} from "@/components/global/assistant/assistant-thread";
+import {
+  clearThread,
+  countHiddenMessages,
+  createThread,
+  normalizeThreadTiers,
+  projectMessages,
+  readThread,
+  resolveThreadForOwner,
+  withMessages,
+  writeThread,
+} from "@/components/global/assistant/assistant-thread";
 import { readFastProposalData } from "@/components/global/assistant/AssistantProposalCard";
 import { AssistantSlime } from "@/components/global/assistant/AssistantSlime";
 import { AssistantTranscript } from "@/components/global/assistant/AssistantTranscript";
@@ -43,6 +47,7 @@ const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
 const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const COMPACT_HEADER_SLIME_SIZE = 40;
 const FULL_HEADER_SLIME_SIZE = 48;
+const THREAD_WRITE_DELAY_MS = 350;
 
 export type AssistantChatStatus =
   | "ready"
@@ -58,6 +63,7 @@ export interface AssistantConnectionErrors {
 
 export interface AssistantPanelProps {
   variant: AssistantVariant;
+  userId: string | null;
   panelId: string;
   titleId: string;
   onClose: () => void;
@@ -93,6 +99,7 @@ function formatFastProposalExecution(
 
 export function AssistantPanel({
   variant,
+  userId,
   panelId,
   titleId,
   onClose,
@@ -101,31 +108,30 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const pathname = usePathname() || "/";
   const compact = useMediaQuery(MOBILE_QUERY);
-  const isMember = variant === "member";
+  const isMember = userId !== null;
+  const tier: AssistantTier = isMember ? "member" : "public";
   const theme = assistantTheme[variant];
   const copy = getAssistantCopy(variant, pathname);
 
-  const [cachedMember] = React.useState(() => {
-    if (!isMember) return null;
+  const [initialThread] = React.useState<AssistantThread>(() => {
+    const stored = readThread();
+    const resolved = resolveThreadForOwner(stored, userId);
+    const initial = normalizeThreadTiers(resolved.thread);
 
-    const conversationId = readMemberConversationId();
+    if (resolved.replaced && stored) clearThread();
 
-    return conversationId
-      ? { conversationId, messages: readMemberMessages(conversationId) }
-      : null;
+    writeThread(initial);
+
+    return initial;
   });
+  const [thread, setThread] = React.useState<AssistantThread>(initialThread);
+  const threadRef = React.useRef(initialThread);
+  const writeTimerRef = React.useRef(0);
+  const pendingThreadRef = React.useRef<AssistantThread | null>(null);
+
   const [input, setInput] = React.useState("");
-  const [hydrated, setHydrated] = React.useState(
-    () => !isMember || cachedMember !== null,
-  );
   const [unavailable, setUnavailable] = React.useState(false);
-  const [historyError, setHistoryError] = React.useState(false);
   const [clearFailed, setClearFailed] = React.useState(false);
-  const conversationIdRef = React.useRef<string | null>(
-    cachedMember?.conversationId ?? null,
-  );
-  const sessionIdRef = React.useRef("");
-  const loadedRef = React.useRef(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const stickToBottomRef = React.useRef(true);
@@ -134,37 +140,103 @@ export function AssistantPanel({
   const navigationPrimedRef = React.useRef(false);
   const router = useRouter();
 
+  const flushThread = React.useCallback(() => {
+    window.clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = 0;
+
+    const pending = pendingThreadRef.current;
+
+    pendingThreadRef.current = null;
+
+    if (pending) writeThread(pending);
+  }, []);
+
+  const scheduleThreadWrite = React.useCallback((next: AssistantThread) => {
+    pendingThreadRef.current = next;
+    window.clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = window.setTimeout(() => {
+      writeTimerRef.current = 0;
+
+      const pending = pendingThreadRef.current;
+
+      pendingThreadRef.current = null;
+
+      if (pending) writeThread(pending);
+    }, THREAD_WRITE_DELAY_MS);
+  }, []);
+
+  const applyMemberConversationId = React.useCallback(
+    (conversationId: string) => {
+      const current = threadRef.current;
+
+      if (current.memberConversationId === conversationId) return;
+
+      const next = {
+        ...current,
+        memberConversationId: conversationId,
+      };
+
+      threadRef.current = next;
+      setThread(next);
+      writeThread(next);
+    },
+    [],
+  );
+
+  const transportFetch = React.useCallback(
+    async (request: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fetch(request, init);
+
+      if (response.status === 503) setUnavailable(true);
+
+      const responseConversationId = response.headers.get(
+        ASSISTANT_CONVERSATION_HEADER,
+      );
+
+      if (isMember && responseConversationId) {
+        applyMemberConversationId(responseConversationId);
+      }
+
+      return response;
+    },
+    [applyMemberConversationId, isMember],
+  );
+
+  const prepareSendMessagesRequest = React.useCallback<
+    PrepareSendMessagesRequest<UIMessage>
+  >(
+    ({ messages: outgoing }) => {
+      const current = threadRef.current;
+      const projected = isMember
+        ? outgoing
+        : projectMessages(outgoing, current.tiers, "public");
+
+      return {
+        body: isMember
+          ? {
+              messages: projected,
+              conversationId: current.memberConversationId ?? undefined,
+              pathname,
+            }
+          : {
+              messages: projected,
+              sessionId: current.publicSessionId,
+              pathname,
+            },
+      };
+    },
+    [isMember, pathname],
+  );
+
   const transport = React.useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs
       new DefaultChatTransport({
         api: isMember ? HOME_ASSISTANT_ENDPOINT : PUBLIC_ASSISTANT_ENDPOINT,
-        fetch: async (request: RequestInfo | URL, init?: RequestInit) => {
-          const response = await fetch(request, init);
-          if (response.status === 503) setUnavailable(true);
-          const responseConversationId = response.headers.get(
-            ASSISTANT_CONVERSATION_HEADER,
-          );
-          if (responseConversationId) {
-            conversationIdRef.current = responseConversationId;
-            if (isMember) writeMemberConversationId(responseConversationId);
-          }
-          return response;
-        },
-        prepareSendMessagesRequest: ({ messages: outgoing }) => ({
-          body: isMember
-            ? {
-                messages: outgoing,
-                conversationId: conversationIdRef.current ?? undefined,
-                pathname,
-              }
-            : {
-                messages: outgoing,
-                sessionId: sessionIdRef.current,
-                pathname,
-              },
-        }),
+        fetch: transportFetch,
+        prepareSendMessagesRequest,
       }),
-    [isMember, pathname],
+    [isMember, prepareSendMessagesRequest, transportFetch],
   );
 
   const {
@@ -176,8 +248,8 @@ export function AssistantPanel({
     addToolApprovalResponse,
     clearError,
   } = useChat({
-    id: variant + "-assistant",
-    messages: cachedMember?.messages ?? [],
+    id: "assistant-" + (userId ?? "anonymous"),
+    messages: initialThread.messages,
     transport,
     sendAutomaticallyWhen: ({ messages: current }) => {
       const pending = pendingApprovalRef.current;
@@ -201,87 +273,51 @@ export function AssistantPanel({
     },
   });
 
-  const messagesRef = React.useRef(messages);
+  React.useEffect(() => {
+    const next = withMessages(threadRef.current, messages, tier);
+
+    threadRef.current = next;
+    setThread(next);
+    scheduleThreadWrite(next);
+  }, [messages, scheduleThreadWrite, tier]);
+
+  const visibleMessages = React.useMemo(
+    () => projectMessages(messages, thread.tiers, tier),
+    [messages, thread.tiers, tier],
+  );
+
+  const hiddenCount = React.useMemo(
+    () => countHiddenMessages(messages, thread.tiers, tier),
+    [messages, thread.tiers, tier],
+  );
 
   React.useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+    const onPageHide = () => flushThread();
 
-  React.useEffect(() => {
-    if (loadedRef.current) return;
-    loadedRef.current = true;
+    window.addEventListener("pagehide", onPageHide);
 
-    if (!isMember) {
-      sessionIdRef.current = readAssistantSessionId();
-      setMessages(readAssistantMessages());
-      setHydrated(true);
-      return;
-    }
-
-    if (conversationIdRef.current) return;
-
-    const loadHistory = async () => {
-      try {
-        const response = await fetch(HOME_ASSISTANT_ENDPOINT, {
-          cache: "no-store",
-        });
-
-        if (response.status === 503) {
-          setUnavailable(true);
-          return;
-        }
-
-        if (!response.ok) {
-          setHistoryError(true);
-          return;
-        }
-
-        const history = (await response.json()) as AssistantHistory;
-        conversationIdRef.current = history.conversationId;
-        writeMemberConversationId(history.conversationId);
-
-        if (messagesRef.current.length === 0) {
-          setMessages(readMemberMessages(history.conversationId));
-        }
-      } catch {
-        setHistoryError(true);
-      } finally {
-        setHydrated(true);
-      }
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      flushThread();
     };
-
-    void loadHistory();
-  }, [isMember, setMessages]);
+  }, [flushThread]);
 
   React.useEffect(() => {
-    if (!hydrated) return;
-
-    if (!isMember) {
-      writeAssistantMessages(messages);
-      return;
-    }
-
-    const conversationId = conversationIdRef.current;
-
-    if (!conversationId) return;
-
-    writeMemberMessages(conversationId, messages);
-  }, [hydrated, isMember, messages]);
+    if (status === "ready") flushThread();
+  }, [flushThread, status]);
 
   React.useEffect(() => {
     const node = scrollRef.current;
     if (!node || !stickToBottomRef.current) return;
     node.scrollTop = node.scrollHeight;
-  }, [messages, status, unavailable, historyError]);
+  }, [status, unavailable, visibleMessages]);
 
   React.useEffect(() => {
-    if (!hydrated) return;
-
     if (!navigationPrimedRef.current) {
       navigationPrimedRef.current = true;
 
       for (const target of collectAutoOpenTargets(
-        messages,
+        visibleMessages,
         autoOpenedRef.current,
       )) {
         autoOpenedRef.current.add(target.toolCallId);
@@ -292,7 +328,10 @@ export function AssistantPanel({
 
     if (status !== "ready") return;
 
-    const targets = collectAutoOpenTargets(messages, autoOpenedRef.current);
+    const targets = collectAutoOpenTargets(
+      visibleMessages,
+      autoOpenedRef.current,
+    );
 
     if (targets.length === 0) return;
 
@@ -305,7 +344,7 @@ export function AssistantPanel({
     if (!latest) return;
 
     router.push(latest.href);
-  }, [hydrated, messages, router, status]);
+  }, [router, status, visibleMessages]);
 
   React.useEffect(() => {
     inputRef.current?.focus();
@@ -330,27 +369,29 @@ export function AssistantPanel({
     onConnectionErrorsChange?.({
       chat: Boolean(error),
       unavailable,
-      history: historyError,
+      history: false,
     });
-  }, [error, historyError, onConnectionErrorsChange, unavailable]);
+  }, [error, onConnectionErrorsChange, unavailable]);
 
   const clearConversation = async () => {
     if (busy || messages.length === 0) return;
     if (!window.confirm("Clear this conversation?")) return;
 
     setClearFailed(false);
+    window.clearTimeout(writeTimerRef.current);
+    writeTimerRef.current = 0;
+    pendingThreadRef.current = null;
+    clearThread();
 
-    if (!isMember) {
-      clearAssistantMessages();
-      setMessages([]);
-      return;
-    }
+    const next = createThread(userId);
 
-    const conversationId = conversationIdRef.current;
-
-    if (conversationId) clearMemberMessages(conversationId);
-
+    threadRef.current = next;
+    setThread(next);
+    writeThread(next);
     setMessages([]);
+
+    if (!isMember) return;
+
     clearError();
 
     try {
@@ -485,6 +526,12 @@ export function AssistantPanel({
     void executeApprovedProposal(messageId, partIndex, proposal.proposalId);
   };
 
+  const hiddenTurnsLabel =
+    hiddenCount +
+    " workspace " +
+    (hiddenCount === 1 ? "turn" : "turns") +
+    " hidden while signed out.";
+
   return (
     <section
       id={panelId}
@@ -577,12 +624,20 @@ export function AssistantPanel({
             node.scrollHeight - node.scrollTop - node.clientHeight < 80;
         }}
       >
-        {!hydrated ? (
-          <p className={cn("flex items-center gap-2 text-xs", theme.muted)}>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            Loading conversation
-          </p>
-        ) : messages.length === 0 ? (
+        {hiddenCount > 0 && !isMember ? (
+          <div
+            role="note"
+            className={cn(
+              "flex items-center gap-2 rounded-sm border px-3 py-2 text-[11px] leading-relaxed",
+              theme.notice,
+            )}
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>{hiddenTurnsLabel}</span>
+          </div>
+        ) : null}
+
+        {visibleMessages.length === 0 ? (
           <div className="space-y-5 py-1">
             <p className={cn("text-[15px] leading-6", theme.title)}>
               {copy.greeting}
@@ -621,7 +676,7 @@ export function AssistantPanel({
         ) : (
           <AssistantTranscript
             variant={variant}
-            messages={messages}
+            messages={visibleMessages}
             status={status}
             onApprovalResponse={handleApprovalResponse}
             onFastProposalAction={handleFastProposalAction}
@@ -638,13 +693,6 @@ export function AssistantPanel({
         {clearFailed ? (
           <p className={cn("rounded-sm border px-3 py-2 text-xs", theme.notice)}>
             Could not clear the saved conversation. Please try again.
-          </p>
-        ) : null}
-
-        {historyError ? (
-          <p className={cn("rounded-sm border px-3 py-2 text-xs", theme.notice)}>
-            Could not load your saved conversation. You can still ask a new
-            question.
           </p>
         ) : null}
 

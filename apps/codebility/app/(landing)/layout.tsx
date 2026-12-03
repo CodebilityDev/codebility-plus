@@ -17,7 +17,7 @@ export default function LandingLayout({ children }: { children: ReactNode }) {
       </Suspense>
       <main className="relative">{children}</main>
       <LandingFooter />
-      <AssistantWidget variant="public" />
+      <AssistantWidget />
     </div>
   );
 }
