@@ -22,6 +22,7 @@ export interface DatabaseUser {
 }
 
 export interface NavUserProfile {
+  id: string;
   first_name: string;
   last_name: string;
   email: string;

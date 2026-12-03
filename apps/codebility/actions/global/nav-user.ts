@@ -14,13 +14,14 @@ export async function getNavUserProfile(): Promise<NavUserProfile | null> {
 
   const { data: profile } = await supabase
     .from("codev")
-    .select("first_name, last_name, email_address, image_url, application_status, role_id, applicant (id, codev_id)")
+    .select("id, first_name, last_name, email_address, image_url, application_status, role_id, applicant (id, codev_id)")
     .eq("id", user.id)
     .single();
 
   if (!profile) return null;
 
   return {
+    id: profile.id,
     first_name: profile.first_name,
     last_name: profile.last_name,
     email: profile.email_address,
