@@ -82,7 +82,8 @@ function textScore(row: PublicCodevRow, tokens: string[]): number {
       score +
       (haystack.includes(token)
         ? 3
-        : haystack.some((candidate) => candidate.includes(token))
+        : token.length >= 3 &&
+            haystack.some((candidate) => candidate.includes(token))
           ? 1
           : 0),
     0,
@@ -212,23 +213,20 @@ export async function recommendPublicCodevs(input: {
       const needScore = textScore(row, tokens);
       return { row, skillScore, needScore, total: skillScore * 2 + needScore };
     })
+    .filter((entry) => entry.total > 0)
     .sort((left, right) => {
       if (right.total !== left.total) return right.total - left.total;
       return (right.row.landing_rank_score ?? 0) - (left.row.landing_rank_score ?? 0);
     });
 
-  return scored.slice(0, limit).map(({ row, needScore }) => {
+  return scored.slice(0, limit).map(({ row }) => {
     const matchedSkills = profileSkills(row).filter((skill) =>
       requestedSkills.some((requested) => skill.toLowerCase().includes(requested.toLowerCase())),
     );
     const matchLabel =
       matchedSkills.length > 0
         ? "Strong fit for " + matchedSkills.slice(0, 2).join(" and ")
-        : needScore > 0
-          ? "Matches your project needs"
-          : row.display_position
-            ? "Experienced " + row.display_position.trim()
-            : "Strong engagement record";
+        : "Matches your project needs";
 
     const publicCodev = toPublicCodev(row);
     const orderedSkills = [
@@ -239,7 +237,7 @@ export async function recommendPublicCodevs(input: {
     return {
       ...publicCodev,
       skills: orderedSkills,
-      reason: matchLabel + ". Ranked highly for engagement.",
+      reason: matchLabel,
     };
   });
 }

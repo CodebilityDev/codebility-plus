@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const rows = [
+    {
+      id: "react-dev",
+      first_name: "Rita",
+      last_name: "Reyes",
+      image_url: null,
+      display_position: "Frontend Developer",
+      availability_status: true,
+      tech_stacks: ["React", "TypeScript"],
+      role_id: 2,
+      landing_rank_score: 90,
+    },
+    {
+      id: "vue-dev",
+      first_name: "Vic",
+      last_name: "Ramos",
+      image_url: null,
+      display_position: "Frontend Developer",
+      availability_status: true,
+      tech_stacks: ["Vue", "JavaScript"],
+      role_id: 2,
+      landing_rank_score: 60,
+    },
+    {
+      id: "backend-dev",
+      first_name: "Bea",
+      last_name: "Cruz",
+      image_url: null,
+      display_position: "Backend Developer",
+      availability_status: true,
+      tech_stacks: ["Node.js", "PostgreSQL"],
+      role_id: 2,
+      landing_rank_score: 70,
+    },
+  ];
+  const query = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    order: vi.fn(),
+    limit: vi.fn(),
+  };
+  query.select.mockReturnValue(query);
+  query.eq.mockReturnValue(query);
+  query.order.mockReturnValue(query);
+  query.limit.mockResolvedValue({ data: rows, error: null });
+  const client = { from: vi.fn(() => query) };
+
+  return { rows, query, client };
+});
+
+vi.mock("@/lib/global/supabase-anon", () => ({
+  createClientAnon: () => mocks.client,
+}));
+
+import {
+  recommendPublicCodevs,
+  searchPublicCodevs,
+} from "@/lib/global/assistant/public-codevs";
+
+describe("recommendPublicCodevs", () => {
+  it("returns no recommendations for 'quantum flux capacitor on Mars'", async () => {
+    const recommendations = await recommendPublicCodevs({
+      needs: "quantum flux capacitor on Mars",
+    });
+
+    expect(recommendations).toEqual([]);
+  });
+
+  it("recommends the React dev for a React dashboard need and names the skill", async () => {
+    const recommendations = await recommendPublicCodevs({
+      needs: "React dashboard",
+      skills: ["React"],
+    });
+
+    expect(recommendations.map((codev) => codev.id)).toEqual(["react-dev"]);
+    expect(recommendations[0]?.reason).toContain("React");
+  });
+
+  it("does not recommend anyone for a role match alone", async () => {
+    const recommendations = await recommendPublicCodevs({
+      needs: "quantum flux capacitor on Mars",
+      role: "Frontend",
+    });
+
+    expect(recommendations).toEqual([]);
+  });
+
+  it("labels a need-only match honestly", async () => {
+    const recommendations = await recommendPublicCodevs({ needs: "React dashboard" });
+
+    expect(recommendations.map((codev) => codev.id)).toEqual(["react-dev"]);
+    expect(recommendations[0]?.reason).toBe("Matches your project needs");
+  });
+
+  it("never emits the old engagement suffix", async () => {
+    const recommendations = await recommendPublicCodevs({
+      needs: "React dashboard",
+      skills: ["React"],
+    });
+
+    expect(recommendations[0]?.reason).not.toContain("Ranked highly for engagement");
+    expect(recommendations[0]?.reason).not.toBe("Strong engagement record");
+  });
+});
+
+describe("searchPublicCodevs", () => {
+  it("still finds the matching profile for a query", async () => {
+    const profiles = await searchPublicCodevs({ query: "React" });
+
+    expect(profiles.map((profile) => profile.id)).toContain("react-dev");
+  });
+});
