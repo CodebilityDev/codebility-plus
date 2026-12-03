@@ -1,9 +1,9 @@
 import "server-only";
 
-import { createClientAnon } from "@/lib/global/supabase-anon";
+import { getCachedPublicCodevRoster } from "@/lib/global/profiles-listing-cached";
+import type { PublicCodevRosterRow } from "@/lib/global/profiles-listing-cached";
 
 const ADMIN_ROLE_ID = 1;
-const MAX_CANDIDATES = 200;
 const SEARCH_LIMIT = 5;
 const RECOMMENDATION_LIMIT = 3;
 const FOUNDER_ID = process.env.NEXT_PUBLIC_FOUNDER_USER_ID?.trim() ?? "";
@@ -19,17 +19,7 @@ export interface PublicCodev {
   reason?: string;
 }
 
-interface PublicCodevRow {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  image_url: string | null;
-  display_position: string | null;
-  availability_status: boolean | null;
-  tech_stacks: string[] | null;
-  role_id: number | null;
-  landing_rank_score: number | null;
-}
+type PublicCodevRow = PublicCodevRosterRow;
 
 function tokenize(value: string): string[] {
   return value
@@ -108,19 +98,7 @@ function stackMatches(row: PublicCodevRow, skills: string[]): number {
 }
 
 async function fetchPublicCodevs(): Promise<PublicCodevRow[]> {
-  const { data, error } = await createClientAnon()
-    .from("codev")
-    .select(
-      "id, first_name, last_name, image_url, display_position, availability_status, tech_stacks, role_id, landing_rank_score",
-    )
-    .eq("application_status", "passed")
-    .order("landing_rank_score", { ascending: false })
-    .order("id", { ascending: true })
-    .limit(MAX_CANDIDATES);
-
-  if (error) throw error;
-
-  return data;
+  return getCachedPublicCodevRoster();
 }
 
 export async function searchPublicCodevs(input: {

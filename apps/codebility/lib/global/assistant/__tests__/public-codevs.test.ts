@@ -36,23 +36,13 @@ const mocks = vi.hoisted(() => {
       landing_rank_score: 70,
     },
   ];
-  const query = {
-    select: vi.fn(),
-    eq: vi.fn(),
-    order: vi.fn(),
-    limit: vi.fn(),
-  };
-  query.select.mockReturnValue(query);
-  query.eq.mockReturnValue(query);
-  query.order.mockReturnValue(query);
-  query.limit.mockResolvedValue({ data: rows, error: null });
-  const client = { from: vi.fn(() => query) };
+  const getCachedPublicCodevRoster = vi.fn(() => Promise.resolve(rows));
 
-  return { rows, query, client };
+  return { rows, getCachedPublicCodevRoster };
 });
 
-vi.mock("@/lib/global/supabase-anon", () => ({
-  createClientAnon: () => mocks.client,
+vi.mock("@/lib/global/profiles-listing-cached", () => ({
+  getCachedPublicCodevRoster: mocks.getCachedPublicCodevRoster,
 }));
 
 import {
@@ -111,5 +101,16 @@ describe("searchPublicCodevs", () => {
     const profiles = await searchPublicCodevs({ query: "React" });
 
     expect(profiles.map((profile) => profile.id)).toContain("react-dev");
+  });
+});
+
+describe("cached roster", () => {
+  it("reads the roster from the cache for search and recommendations", async () => {
+    mocks.getCachedPublicCodevRoster.mockClear();
+
+    await searchPublicCodevs({ query: "React" });
+    await recommendPublicCodevs({ needs: "React dashboard" });
+
+    expect(mocks.getCachedPublicCodevRoster).toHaveBeenCalledTimes(2);
   });
 });

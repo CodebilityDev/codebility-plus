@@ -12,6 +12,19 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 50;
 const MIN_QUALIFIED_POINTS = 100;
+const PUBLIC_CODEV_ROSTER_LIMIT = 200;
+
+export interface PublicCodevRosterRow {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  image_url: string | null;
+  display_position: string | null;
+  availability_status: boolean | null;
+  tech_stacks: string[] | null;
+  role_id: number | null;
+  landing_rank_score: number | null;
+}
 
 const PROFILES_LISTING_SELECT = `
   id,
@@ -364,4 +377,33 @@ export async function getCachedProfileRating(codevId: string) {
   cacheLife("hours");
   cacheTag(CACHE_TAGS.profilesListing);
   return fetchProfileRating(codevId);
+}
+
+async function fetchPublicCodevRoster(): Promise<PublicCodevRosterRow[]> {
+  const { data, error } = await createClientAnon()
+    .from("codev")
+    .select(
+      "id, first_name, last_name, image_url, display_position, availability_status, tech_stacks, role_id, landing_rank_score",
+    )
+    .eq("application_status", "passed")
+    .order("landing_rank_score", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(PUBLIC_CODEV_ROSTER_LIMIT);
+
+  if (error) {
+    throw new Error(`Failed to load public codev roster: ${error.message}`, {
+      cause: error,
+    });
+  }
+
+  return data;
+}
+
+export async function getCachedPublicCodevRoster(): Promise<
+  PublicCodevRosterRow[]
+> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAGS.profilesListing);
+  return fetchPublicCodevRoster();
 }

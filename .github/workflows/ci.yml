@@ -73,6 +73,10 @@ jobs:
       - name: Lint Codebility
         run: pnpm --filter codebility lint
 
+      # Runs the unit tests that CI previously skipped, including the assistant suite.
+      - name: Unit tests
+        run: pnpm --filter codebility test:unit
+
       # Fails when a mutation in actions/ does not call authorize() or requireIdentity().
       - name: Authorization coverage
         run: pnpm --filter codebility check:auth
