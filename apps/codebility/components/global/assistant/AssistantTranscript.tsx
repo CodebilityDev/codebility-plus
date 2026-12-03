@@ -64,18 +64,6 @@ export function AssistantTranscript({
   onFastProposalAction,
 }: AssistantTranscriptProps) {
   const theme = assistantTheme[variant];
-  const renderedCards = new Set<string>();
-  const renderedPeople = new Set<string>();
-  const renderedLinks = new Set<string>();
-
-  const claimCard = (messageId: string, signature: string) => {
-    const key = messageId + "|" + signature;
-
-    if (renderedCards.has(key)) return false;
-
-    renderedCards.add(key);
-    return true;
-  };
 
   return (
     <div
@@ -84,7 +72,19 @@ export function AssistantTranscript({
       aria-relevant="additions text"
       className="flex flex-col gap-2"
     >
-      {messages.map((message, messageIndex) => (
+      {messages.map((message, messageIndex) => {
+        const renderedCards = new Set<string>();
+        const renderedPeople = new Set<string>();
+        const renderedLinks = new Set<string>();
+
+        const claimCard = (signature: string) => {
+          if (renderedCards.has(signature)) return false;
+
+          renderedCards.add(signature);
+          return true;
+        };
+
+        return (
         <div
           key={message.id || messageIndex}
           className={cn(
@@ -150,7 +150,7 @@ export function AssistantTranscript({
                 if (
                   navigation &&
                   !renderedLinks.has(navigation.href) &&
-                  claimCard(message.id, "links:" + navigation.href)
+                  claimCard("links:" + navigation.href)
                 ) {
                   renderedLinks.add(navigation.href);
 
@@ -182,7 +182,7 @@ export function AssistantTranscript({
                       .sort()
                       .join("|");
 
-                  if (!claimCard(message.id, signature)) return null;
+                  if (!claimCard(signature)) return null;
 
                   for (const profile of profiles) {
                     renderedPeople.add(profile.href);
@@ -214,7 +214,7 @@ export function AssistantTranscript({
                       .sort()
                       .join("|");
 
-                  if (!claimCard(message.id, signature)) return null;
+                  if (!claimCard(signature)) return null;
 
                   for (const profile of profiles) {
                     renderedPeople.add(profile.href);
@@ -247,7 +247,6 @@ export function AssistantTranscript({
 
                   if (
                     !claimCard(
-                      message.id,
                       "knowledge:" +
                         visibleKnowledge.question +
                         "|" +
@@ -287,7 +286,7 @@ export function AssistantTranscript({
                       .sort()
                       .join("|");
 
-                  if (!claimCard(message.id, signature)) return null;
+                  if (!claimCard(signature)) return null;
 
                   for (const link of links) {
                     renderedLinks.add(link.href);
@@ -312,7 +311,6 @@ export function AssistantTranscript({
                 if (
                   booking &&
                   claimCard(
-                    message.id,
                     "booking:" + booking.date + "|" + booking.time,
                   )
                 ) {
@@ -357,7 +355,8 @@ export function AssistantTranscript({
             return null;
           })}
         </div>
-      ))}
+        );
+      })}
       {status === "submitted" || isWaitingForText(messages, status) ? (
         <AssistantTyping variant={variant} />
       ) : null}

@@ -104,7 +104,7 @@ export function buildPublicInfoTools() {
 
   const searchCodevs = tool({
     description:
-      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for questions about a specific person, mentor, founder, or role. Never invent a profile.",
+      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for questions about a specific person, mentor, founder, or role. For one named person, pass limit 1 so the UI shows a single profile card; leave the default only when the visitor wants a group or a list. Never invent a profile.",
     inputSchema: z.object({
       query: z
         .string()
