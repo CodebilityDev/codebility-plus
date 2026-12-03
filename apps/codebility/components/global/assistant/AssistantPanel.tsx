@@ -42,7 +42,7 @@ const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
   HOME_ASSISTANT_ENDPOINT + "/proposal";
 const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const COMPACT_HEADER_SLIME_SIZE = 40;
-const FULL_HEADER_SLIME_SIZE = 64;
+const FULL_HEADER_SLIME_SIZE = 48;
 
 export type AssistantChatStatus =
   | "ready"
@@ -491,53 +491,21 @@ export function AssistantPanel({
       role="dialog"
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-4 z-[60] flex h-[min(34rem,calc(100dvh-11rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-sm border-2 mobile:bottom-[calc(6rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(30rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
+        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] flex h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[26px] border mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
         theme.panel,
       )}
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-40 opacity-70 [background-image:repeating-linear-gradient(to_bottom,rgba(226,246,255,0.07)_0px,rgba(226,246,255,0.07)_1px,transparent_1px,transparent_3px)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-40 [background-image:radial-gradient(ellipse_at_center,transparent_62%,rgba(0,0,0,0.35)_100%)]"
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute left-0 top-0 z-50 h-3.5 w-3.5 border-l-2 border-t-2",
-          theme.cornerPrimary,
-        )}
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute right-0 top-0 z-50 h-3.5 w-3.5 border-r-2 border-t-2",
-          theme.cornerSecondary,
-        )}
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute bottom-0 left-0 z-50 h-3.5 w-3.5 border-b-2 border-l-2",
-          theme.cornerSecondary,
-        )}
-      />
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute bottom-0 right-0 z-50 h-3.5 w-3.5 border-b-2 border-r-2",
-          theme.cornerPrimary,
-        )}
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-32 bg-[radial-gradient(120%_100%_at_50%_0%,rgba(151,71,255,0.22),transparent_70%)]"
       />
       <header
         className={cn(
-          "relative z-20 flex shrink-0 items-start justify-between gap-2 border-b px-3 py-2.5 mobile:gap-1.5 mobile:px-2 mobile:py-2",
+          "relative z-20 flex shrink-0 items-start justify-between gap-3 border-b px-4 pb-3 pt-4 mobile:gap-2 mobile:px-3 mobile:pb-2.5 mobile:pt-3",
           theme.header,
         )}
       >
-        <div className="flex min-w-0 items-center gap-2.5 mobile:gap-2">
+        <div className="flex min-w-0 items-center gap-3 mobile:gap-2.5">
           <AssistantSlime
             state="open"
             expression={busy ? "talking" : "happy"}
@@ -547,44 +515,39 @@ export function AssistantPanel({
           <div className="min-w-0">
             <p
               className={cn(
-                "text-[9px] font-medium uppercase tracking-[0.2em] mobile:truncate mobile:text-[8px] mobile:tracking-[0.15em]",
+                "text-[10px] font-medium uppercase tracking-[0.16em]",
                 theme.status,
               )}
             >
-              <span className="motion-safe:animate-pulse" aria-hidden>
-                ●
-              </span>{" "}
-              {isMember ? "SYS-01 // MEMBER LINK" : "SYS-02 // PUBLIC LINK"}
+              {isMember ? "Workspace" : "Concierge"}
             </p>
             <h2
               id={titleId}
               className={cn(
-                "truncate text-sm font-semibold tracking-wide mobile:text-xs",
+                "truncate text-[15px] font-semibold leading-5 tracking-tight mobile:text-sm",
                 theme.title,
               )}
             >
-              Codebility Assistant
+              {isMember ? "Codebility Assistant" : "Codebility Concierge"}
             </h2>
             <p
               className={cn(
-                "line-clamp-2 text-[10px] leading-relaxed mobile:line-clamp-1 mobile:text-[9px]",
+                "line-clamp-1 text-[11px] leading-4 mobile:text-[10px]",
                 theme.muted,
               )}
             >
-              {isMember
-                ? "Your account thread. Changes wait for your approval."
-                : "Answers about Codebility. Kept in this tab only."}
+              {isMember ? "Private workspace thread." : "Public answers only."}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1 mobile:gap-0.5">
+        <div className="flex shrink-0 items-center gap-1">
           {messages.length > 0 ? (
             <button
               type="button"
               onClick={() => void clearConversation()}
               aria-label="Clear conversation"
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
                 theme.close,
               )}
             >
@@ -596,7 +559,7 @@ export function AssistantPanel({
             onClick={onClose}
             aria-label="Close assistant"
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2",
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
               theme.close,
             )}
           >
@@ -607,7 +570,7 @@ export function AssistantPanel({
 
       <div
         ref={scrollRef}
-        className="relative z-20 min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 mobile:space-y-2 mobile:px-2 mobile:py-2"
+        className="relative z-20 min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 mobile:space-y-2.5 mobile:px-3 mobile:py-3"
         onScroll={(event) => {
           const node = event.currentTarget;
           stickToBottomRef.current =
@@ -620,27 +583,27 @@ export function AssistantPanel({
             Loading conversation
           </p>
         ) : messages.length === 0 ? (
-          <div className="space-y-3">
-            <p className={cn("text-sm leading-relaxed", theme.title)}>
+          <div className="space-y-5 py-1">
+            <p className={cn("text-[15px] leading-6", theme.title)}>
               {copy.greeting}
             </p>
-            <div className="space-y-1.5">
+            <div>
               <p
                 className={cn(
-                  "text-[9px] font-medium uppercase tracking-[0.2em]",
-                  theme.status,
+                  "text-[10px] font-medium uppercase tracking-[0.16em]",
+                  theme.muted,
                 )}
               >
-                Quick commands
+                Try asking
               </p>
-              <div className="flex flex-wrap gap-2 mobile:flex-nowrap mobile:gap-1.5 mobile:overflow-x-auto mobile:pb-1">
+              <div className="mt-2 flex flex-wrap gap-2 mobile:flex-nowrap mobile:gap-1.5 mobile:overflow-x-auto mobile:pb-1">
                 {copy.suggestions.map((suggestion) => (
                   <button
                     key={suggestion.label}
                     type="button"
                     onClick={() => submit(suggestion.prompt)}
                     className={cn(
-                      "rounded-sm border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
+                      "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
                       theme.suggestion,
                     )}
                   >
@@ -649,6 +612,11 @@ export function AssistantPanel({
                 ))}
               </div>
             </div>
+            <p className={cn("text-[11px] leading-5", theme.muted)}>
+              {isMember
+                ? "I can read your work and prepare changes. Nothing is written until you approve it."
+                : "I answer from the public Codebility site. For your own tasks, open the assistant inside your dashboard."}
+            </p>
           </div>
         ) : (
           <AssistantTranscript
@@ -701,14 +669,11 @@ export function AssistantPanel({
           event.preventDefault();
           submit(input);
         }}
-        className={cn(
-          "relative z-20 shrink-0 border-t px-3 py-2.5 mobile:px-2 mobile:py-2",
-          theme.header,
-        )}
+        className="relative z-20 shrink-0 px-3 pb-3 pt-1"
       >
         <div
           className={cn(
-            "flex items-end gap-2 rounded-sm border px-2 py-1.5",
+            "flex items-end gap-2 rounded-[22px] border px-3 py-2 transition-colors",
             theme.composer,
           )}
         >
@@ -741,7 +706,7 @@ export function AssistantPanel({
             aria-label="Send message"
             disabled={!input.trim() || busy || unavailable}
             className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+              "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
               theme.send,
             )}
           >
@@ -752,6 +717,11 @@ export function AssistantPanel({
             )}
           </button>
         </div>
+        <p className="mt-2 text-center text-[10px] leading-4 text-white/30">
+          {isMember
+            ? "Approvals protect every change."
+            : "Answers are limited to public Codebility info."}
+        </p>
       </form>
     </section>
   );

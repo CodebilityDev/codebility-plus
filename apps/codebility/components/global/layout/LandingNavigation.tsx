@@ -1,10 +1,29 @@
 "use client";
 
-import { X, Search, ArrowRight } from "lucide-react";
+import {
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  Search,
+  ArrowRight,
+  Settings,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@codevs/ui";
+
+import { signOut } from "@/actions/global/auth-session";
+import { Avatar } from "@/components/global/design-system/Avatar";
 import { Button } from "@/components/global/design-system/Button";
 import { IconButton } from "@/components/global/design-system/IconButton";
 import { MenuGlyph } from "@/components/global/design-system/MenuGlyph";
@@ -12,12 +31,17 @@ import { NavItem } from "@/components/global/design-system/NavItem";
 import { Wordmark } from "@/components/global/design-system/Wordmark";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { landingNavLinks } from "@/constants/global/landing-chrome";
+import { useNavUser } from "@/hooks/global/useNavUser";
+import { clearNavUser } from "@/lib/global/nav-user-loader";
+import { getMenuItems } from "@/utils/global/marketing";
 
 export function LandingNavigation() {
   const pathname = usePathname();
   const router = useRouter();
+  const user = useNavUser();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [signingOut, setSigningOut] = React.useState(false);
 
   React.useEffect(() => {
     if (!mobileOpen) return;
@@ -48,6 +72,18 @@ export function LandingNavigation() {
     return () => media.removeEventListener("change", handleChange);
   }, []);
 
+  const handleSignOut = async () => {
+    setSigningOut(true);
+
+    try {
+      await signOut();
+    } finally {
+      clearNavUser();
+      setSigningOut(false);
+      setMobileOpen(false);
+    }
+  };
+
   const isNavActive = (href: string) => {
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
@@ -66,6 +102,21 @@ export function LandingNavigation() {
     router.push(value ? `/codevs?search=${encodeURIComponent(value)}` : "/codevs");
     setMobileOpen(false);
   };
+
+  const displayName = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
+    : "";
+  const initials = user
+    ? [user.first_name[0], user.last_name[0]].filter(Boolean).join("") ||
+      user.email.slice(0, 2)
+    : "";
+  const menuItems = user
+    ? getMenuItems(
+        user.application_status ?? "",
+        user.role_id ?? 0,
+        user.applicant,
+      )
+    : [];
 
   return (
     <>
@@ -108,20 +159,89 @@ export function LandingNavigation() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-[var(--cb-space-8)] lg:ml-0">
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="hidden lg:inline-flex"
-          >
-            <Link href="/auth/sign-in">Sign in</Link>
-          </Button>
+          {user ? (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger className="hidden items-center gap-[var(--cb-space-8)] rounded-[var(--cb-radius-full)] border border-[color:color-mix(in_srgb,var(--cb-white)_14%,transparent)] bg-[color:var(--cb-glass)] py-[var(--cb-space-4)] pl-[var(--cb-space-4)] pr-[var(--cb-space-8)] text-left transition-colors hover:bg-[color:var(--cb-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] lg:flex">
+                <Avatar
+                  initials={initials}
+                  src={user.image_url ?? undefined}
+                  alt={displayName}
+                  size={32}
+                />
+                <span className="max-w-[120px] truncate text-xs font-medium text-[color:var(--cb-text)]">
+                  {user.first_name}
+                </span>
+                <ChevronDown className="h-[var(--cb-size-14)] w-[var(--cb-size-14)] text-[color:var(--cb-text-muted)]" />
+              </DropdownMenuTrigger>
+
+              <DropdownMenuContent
+                align="end"
+                sideOffset={10}
+                className="w-64 rounded-[var(--cb-radius-16)] border border-[color:var(--cb-border)] bg-[color:var(--cb-panel)] p-[var(--cb-space-8)] text-[color:var(--cb-text)] shadow-2xl"
+              >
+                <DropdownMenuLabel className="flex items-center gap-[var(--cb-space-8)] px-[var(--cb-space-8)] py-[var(--cb-space-8)]">
+                  <Avatar
+                    initials={initials}
+                    src={user.image_url ?? undefined}
+                    alt={displayName}
+                    size={40}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">
+                      {displayName}
+                    </span>
+                    <span className="block truncate text-xs text-[color:var(--cb-text-muted)]">
+                      {user.email}
+                    </span>
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="my-[var(--cb-space-4)] bg-[color:var(--cb-border)]" />
+                {menuItems.map((item) => {
+                  const Icon = item.icon;
+
+                  return (
+                    <DropdownMenuItem
+                      key={item.label}
+                      asChild
+                      className="flex cursor-pointer items-center gap-[var(--cb-space-8)] rounded-[var(--cb-radius-8)] px-[var(--cb-space-8)] py-[var(--cb-space-8)] text-sm focus:bg-[color:var(--cb-surface-hover)]"
+                    >
+                      <Link href={item.href} className="flex items-center gap-[var(--cb-space-8)]">
+                        <Icon className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
+                        {item.label}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+                <DropdownMenuItem
+                  disabled={signingOut}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void handleSignOut();
+                  }}
+                  className="flex cursor-pointer items-center gap-[var(--cb-space-8)] rounded-[var(--cb-radius-8)] px-[var(--cb-space-8)] py-[var(--cb-space-8)] text-sm focus:bg-[color:var(--cb-surface-hover)]"
+                >
+                  <LogOut className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="hidden lg:inline-flex"
+            >
+              <Link href="/auth/sign-in">Sign in</Link>
+            </Button>
+          )}
+
           <Button
             asChild
             size="sm"
             className="hidden px-[var(--cb-space-16)] lg:inline-flex"
           >
-            <Link href="/bookacall">
+            <Link href="/#contact">
               Book a Call
               <ArrowRight className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
             </Link>
@@ -157,6 +277,25 @@ export function LandingNavigation() {
           className="fixed inset-x-0 bottom-0 top-[var(--cb-size-64)] z-40 overflow-y-auto overscroll-contain bg-[color:var(--cb-bg)] lg:hidden"
         >
           <LandingContainer className="flex flex-col gap-[var(--cb-space-16)] py-[var(--cb-space-16)]">
+            {user ? (
+              <div className="flex items-center gap-[var(--cb-space-12)] rounded-[var(--cb-radius-16)] border border-[color:var(--cb-border)] bg-[color:var(--cb-panel)] p-[var(--cb-space-12)]">
+                <Avatar
+                  initials={initials}
+                  src={user.image_url ?? undefined}
+                  alt={displayName}
+                  size={44}
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-[color:var(--cb-text)]">
+                    {displayName}
+                  </span>
+                  <span className="block truncate text-xs text-[color:var(--cb-text-muted)]">
+                    {user.email}
+                  </span>
+                </span>
+              </div>
+            ) : null}
+
             <nav aria-label="Mobile" className="flex flex-col gap-[var(--cb-space-4)]">
               {landingNavLinks.map((link) => (
                 <Link
@@ -188,13 +327,40 @@ export function LandingNavigation() {
               />
             </form>
             <div className="grid grid-cols-2 gap-[var(--cb-space-8)]">
-              <Button asChild variant="outline" size="sm">
-                <Link href="/auth/sign-in" onClick={() => setMobileOpen(false)}>
-                  Sign in
-                </Link>
-              </Button>
-              <Button asChild size="sm">
-                <Link href="/bookacall" onClick={() => setMobileOpen(false)}>
+              {user ? (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/home" onClick={() => setMobileOpen(false)}>
+                      <LayoutDashboard className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
+                      Dashboard
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/home/account-settings" onClick={() => setMobileOpen(false)}>
+                      <Settings className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
+                      Settings
+                    </Link>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                    className="col-span-2"
+                  >
+                    <LogOut className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]" />
+                    {signingOut ? "Signing out..." : "Sign out"}
+                  </Button>
+                </>
+              ) : (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/auth/sign-in" onClick={() => setMobileOpen(false)}>
+                    Sign in
+                  </Link>
+                </Button>
+              )}
+              <Button asChild size="sm" className={user ? "col-span-2" : undefined}>
+                <Link href="/#contact" onClick={() => setMobileOpen(false)}>
                   Book a Call
                 </Link>
               </Button>

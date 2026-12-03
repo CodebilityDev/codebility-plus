@@ -3,7 +3,7 @@
 import { Calendar, Check, Circle, Send } from "lucide-react";
 import * as React from "react";
 
-import { createStrategyCall } from "@/actions/landing/strategy-call";
+import { createStrategyCall } from "@/actions/global/strategy-call";
 import { Button } from "@/components/global/design-system/Button";
 import { Chip } from "@/components/global/design-system/Chip";
 import { Textarea } from "@/components/global/design-system/Textarea";
@@ -13,7 +13,7 @@ import {
   budgetOptions,
   needOptions,
 } from "@/constants/landing/landing-content";
-import { formatStrategyCallDate } from "@/utils/landing/strategy-call";
+import { formatStrategyCallDate } from "@/utils/global/strategy-call";
 
 interface BookingConfirmation {
   date: string;

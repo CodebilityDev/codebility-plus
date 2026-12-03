@@ -69,7 +69,7 @@ const curatedEntries: PublicKnowledgeEntry[] = [
     question: "How much does a Codebility project cost?",
     answer:
       "Pricing depends on the role, scope, seniority, and engagement length. Book a free 30-minute call and the team will scope the right setup and quote for your project.",
-    source: { label: "Book a call", href: "/bookacall" },
+    source: { label: "Book a call", href: "/#contact" },
     tags: ["price", "pricing", "cost", "budget", "rate", "quote"],
   },
   {
@@ -100,16 +100,16 @@ const curatedEntries: PublicKnowledgeEntry[] = [
     id: "ai",
     question: "Does Codebility build AI solutions?",
     answer:
-      "Yes. Codebility builds AI integrations, automation pipelines, AI-assisted applications, and intelligent web products. The AI integration page covers the approach and examples.",
-    source: { label: "AI integration", href: "/ai-integration" },
+      "Yes. Codebility builds AI integrations, automation pipelines, AI-assisted applications, and intelligent web products. The services page covers the approach and examples.",
+    source: { label: "Services", href: "/services" },
     tags: ["ai", "automation", "machine", "learning", "integration", "intelligent"],
   },
   {
     id: "contact",
     question: "How do I contact Codebility?",
     answer:
-      "You can email hello@codebility.tech, use the contact form, or book a free 30-minute call. The contact page also lists the booking options.",
-    source: { label: "Contact", href: "/contact" },
+      "You can email hello@codebility.tech, use the contact form on the landing page, or book a free 30-minute call right here in this chat.",
+    source: { label: "Contact", href: "/#contact" },
     tags: ["contact", "email", "phone", "reach", "talk", "support"],
   },
   {
@@ -256,7 +256,7 @@ export function fallbackKnowledge(): PublicKnowledgeResult {
       "I could not find that in the public Codebility site index. You can browse the FAQ, contact the team, or book a call for a direct answer.",
     sources: [
       { label: "FAQ", href: "/faq" },
-      { label: "Contact", href: "/contact" },
+      { label: "Contact", href: "/#contact" },
     ],
   };
 }

@@ -276,7 +276,7 @@ export const portfolioCta = {
   description:
     "A free 30-minute call to scope your idea, timeline and team.",
   primaryLabel: "Book a Strategy Call",
-  primaryHref: "/bookacall",
+  primaryHref: "/#contact",
   secondaryLabel: "Hire CoDevs",
   secondaryHref: "/hire-a-codev",
 };
@@ -400,7 +400,7 @@ export const portfolioProjectDetailCopy = {
     "Same team, same process. Start with a free 30-minute strategy call.",
   buildPrimary: "Book a Strategy Call",
   buildSecondary: "See all projects",
-  buildPrimaryHref: "/bookacall",
+  buildPrimaryHref: "/#contact",
   buildSecondaryHref: "/services",
 };
 

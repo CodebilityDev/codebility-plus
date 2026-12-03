@@ -27,7 +27,7 @@ const AssistantPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="fixed bottom-[calc(var(--cb-space-24)+6rem+var(--cb-space-12))] right-[var(--cb-space-16)] z-[60] h-72 w-[min(24rem,calc(100vw-2rem))] rounded-sm border-2 border-[#22d3ee]/40 bg-[#05070c] motion-safe:animate-pulse mobile:bottom-[calc(6rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(30rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]" />
+      <div className="fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] rounded-[26px] border border-white/10 bg-[#0b0813]/90 motion-safe:animate-pulse mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]" />
     ),
   },
 );
@@ -35,8 +35,8 @@ const AssistantPanel = dynamic(
 const emptySubscribe = () => () => undefined;
 const trueSnapshot = () => true;
 const falseSnapshot = () => false;
-const LAUNCHER_SLIME_SIZE = 96;
-const COMPACT_LAUNCHER_SLIME_SIZE = 80;
+const LAUNCHER_SLIME_SIZE = 88;
+const COMPACT_LAUNCHER_SLIME_SIZE = 72;
 const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const BUBBLE_SPACE_QUERY = "(min-height: 13rem)";
 const BUBBLE_FIRST_DELAY_MS = 12_000;
@@ -241,15 +241,11 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             role="status"
             aria-live="polite"
             className={cn(
-              "pointer-events-none absolute bottom-full right-0 mb-3 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal border-2 border-current bg-[#05070c] px-2.5 py-1.5 font-mono text-[10px] uppercase leading-snug tracking-[0.15em] shadow-[0_0_18px_rgba(0,0,0,0.65)]",
-              theme.status,
+              "pointer-events-none absolute bottom-full right-0 mb-3 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal rounded-2xl rounded-br-md border px-3 py-2 text-[11px] leading-snug shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl",
+              theme.launcherHud,
             )}
           >
             {bubbleText}
-            <span
-              aria-hidden
-              className="absolute bottom-[-5px] right-[42px] box-border h-2 w-2 rotate-45 border-b-2 border-r-2 border-current bg-[#05070c] mobile:right-[34px]"
-            />
           </div>
         ) : null}
         <button
@@ -283,16 +279,21 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             setOpen(true);
           }}
           className={cn(
-            "flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current mobile:h-20 mobile:w-20",
-            theme.status,
+            "relative flex h-24 w-24 items-center justify-center rounded-full border p-0 backdrop-blur-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 mobile:h-20 mobile:w-20",
+            theme.launcher,
           )}
         >
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(80%_80%_at_50%_20%,rgba(255,255,255,0.12),transparent_65%)]"
+          />
           <AssistantSlime
             state={slimeState}
             expression={slimeExpression}
             disconnected={disconnected}
             peeked={peeked}
             size={compact ? COMPACT_LAUNCHER_SLIME_SIZE : LAUNCHER_SLIME_SIZE}
+            className="relative"
           />
         </button>
       </div>

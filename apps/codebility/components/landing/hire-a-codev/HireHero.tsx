@@ -97,7 +97,7 @@ export function HireHero() {
             asChild
             className="shadow-[0_0_32px_color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
           >
-            <Link href="/bookacall">
+            <Link href="/#contact">
               Book a Call
               <ArrowRight
                 aria-hidden

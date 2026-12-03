@@ -173,7 +173,7 @@ export const WorkWithUsWORK_WITH_US_CARDS = [
 export const links = [
   { href: "/services", label: "Our Services", icon: Briefcase },
   { href: "/#whychooseus", label: "About Us", icon: Info },
-  { href: "/bookacall", label: "Book a Call", icon: Phone },
+  { href: "/#contact", label: "Book a Call", icon: Phone },
   { href: "/codevs", label: "Be a Codev", icon: CodeXml },
   { href: "/hire-a-codev", label: "Hire Codevs", icon: Search },
   { href: "/careers", label: "Careers", icon: Rocket },

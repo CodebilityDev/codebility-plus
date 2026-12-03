@@ -26,7 +26,7 @@ function NavigationDesktop({
   onSearch,
   signInHref = "/auth/sign-in",
   signInLabel = "Sign in",
-  ctaHref = "/bookacall",
+  ctaHref = "/#contact",
   ctaLabel = "Book a Call",
   logoHref = "/",
   className,

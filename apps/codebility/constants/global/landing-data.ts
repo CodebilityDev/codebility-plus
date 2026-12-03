@@ -131,7 +131,7 @@ export const MarketingCardData: MarketingCard[] = [
     title: "AI Development",
     description:
       "Build intelligent AI solutions and integrate them seamlessly into your applications.",
-    url: "/ai-integration",
+    url: "/services",
     category: "Technology",
   },
   {

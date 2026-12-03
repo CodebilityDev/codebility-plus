@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   strategyCallDurationMinutes,
   strategyCallTimes,
-} from "@/constants/landing/strategy-call";
+} from "@/constants/global/strategy-call";
 
 const CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";

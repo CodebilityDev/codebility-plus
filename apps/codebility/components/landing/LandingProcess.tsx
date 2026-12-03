@@ -29,7 +29,7 @@ function LandingProcess() {
               asChild
               className="shadow-[0_0_36px_color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
             >
-              <Link href="/bookacall">Book a Strategy Call</Link>
+              <Link href="/#contact">Book a Strategy Call</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href="#services">View Our Built Apps</Link>

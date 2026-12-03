@@ -14,6 +14,8 @@ describe("public assistant tool surface", () => {
       "searchCodevs",
       "recommendCodevs",
       "searchCodebilityInfo",
+      "checkCallAvailability",
+      "bookCall",
     ]);
   });
 

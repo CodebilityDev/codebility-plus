@@ -2,10 +2,10 @@
 
 import * as React from "react";
 
-import { getStrategyCallAvailability } from "@/actions/landing/strategy-call";
-import { strategyCallTimes } from "@/constants/landing/strategy-call";
-import { getUpcomingStrategyCallDays } from "@/utils/landing/strategy-call";
-import type { StrategyCallDay } from "@/utils/landing/strategy-call";
+import { getStrategyCallAvailability } from "@/actions/global/strategy-call";
+import { strategyCallTimes } from "@/constants/global/strategy-call";
+import { getUpcomingStrategyCallDays } from "@/utils/global/strategy-call";
+import type { StrategyCallDay } from "@/utils/global/strategy-call";
 
 interface StrategyCallContextValue {
   days: StrategyCallDay[];

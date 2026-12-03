@@ -14,7 +14,7 @@ const publicSuggestions: AssistantSuggestion[] = [
   { label: "Services", prompt: "What services does Codebility offer?" },
   { label: "FAQ", prompt: "What should I know before working with Codebility?" },
   { label: "CoDevs", prompt: "How are CoDevs vetted and matched to a project?" },
-  { label: "Book a call", prompt: "How do I book a call with Codebility?" },
+  { label: "Book a meeting", prompt: "Book me a meeting with Codebility." },
 ];
 
 const memberSuggestions: AssistantSuggestion[] = [
@@ -42,14 +42,14 @@ function publicGreeting(pathname: string) {
   }
 
   if (pathname.startsWith("/bookacall") || pathname.startsWith("/contact")) {
-    return "Ask what to prepare for the call, or how the consultation works.";
+    return "Ask what to prepare for the call, or book a meeting right here.";
   }
 
   if (pathname.startsWith("/careers")) {
     return "Ask about careers, the applicant flow, and what we look for.";
   }
 
-  return "Ask about services, CoDevs, or booking a call with Codebility.";
+  return "Ask about services, CoDevs, or book a 30-minute call right here.";
 }
 
 function memberGreeting(pathname: string) {

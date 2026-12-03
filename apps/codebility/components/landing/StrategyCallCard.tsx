@@ -3,7 +3,7 @@
 import { cn } from "@codevs/ui";
 
 import { useStrategyCall } from "@/components/landing/StrategyCallProvider";
-import { strategyCallTimes } from "@/constants/landing/strategy-call";
+import { strategyCallTimes } from "@/constants/global/strategy-call";
 
 const emptyDays = Array.from({ length: 5 }, (_, index) => ({
   isoDate: "",

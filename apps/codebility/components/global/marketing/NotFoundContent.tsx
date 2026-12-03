@@ -32,7 +32,7 @@ const popularPages = [
   {
     title: "Book a Call",
     description: "Talk to us about your project.",
-    href: "/bookacall",
+    href: "/#contact",
     icon: CalendarDays,
   },
 ];
@@ -68,7 +68,7 @@ export function NotFoundContent() {
               </Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/contact">Contact us</Link>
+              <Link href="/#contact">Contact us</Link>
             </Button>
           </div>
         </div>

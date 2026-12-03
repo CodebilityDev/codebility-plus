@@ -152,7 +152,7 @@ const SignInForm = () => {
           Looking to hire developers? You don&apos;t need an account.
         </p>
         <Link
-          href="/bookacall"
+          href="/#contact"
           className="flex w-fit items-center gap-2 font-medium text-white transition-colors hover:text-[#c084fc]"
         >
           Book a call

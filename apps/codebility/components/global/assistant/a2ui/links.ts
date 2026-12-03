@@ -63,7 +63,7 @@ export function buildLinkSurfaceMessages(
         component: "Column",
         children: [titleId, urlId, buttonId],
       },
-      { id: titleId, component: "Text", text: link.label },
+      { id: titleId, component: "Text", text: "**" + link.label + "**" },
       { id: urlId, component: "Text", text: link.href, variant: "caption" },
       {
         id: buttonId,

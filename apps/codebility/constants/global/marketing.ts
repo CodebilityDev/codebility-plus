@@ -52,7 +52,7 @@ export const PAGE_SIZE = pageSize.codevsProfiles;
 export const NAV_ITEMS = [
   { id: "1", title: "Our Services", path: "/services" },
   { id: "2", title: "About Us", path: "/#whychooseus" },
-  { id: "3", title: "Book a Call", path: "/bookacall" },
+  { id: "3", title: "Book a Call", path: "/#contact" },
   { id: "4", title: "Be a Codev", path: "/codevs" }, // ✅ ADDED: New link after Book a Call
   { id: "5", title: "Hire a CoDevs", path: "/hire-a-codev" },
 ] as const;

@@ -3,8 +3,17 @@ import { z } from "zod";
 
 import { faqDirectoryCategories } from "@/constants/global/faq-directory";
 import { MarketingCardData, connectUsData } from "@/constants/global/landing-data";
+import { strategyCallTimes } from "@/constants/global/strategy-call";
 import { TERMS_CONTACT_EMAIL } from "@/constants/global/terms-and-conditions";
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
+import {
+  bookPublicCall,
+  listPublicCallSlots,
+} from "@/lib/global/assistant/public-booking";
+import type {
+  PublicCallBooking,
+  PublicCallDay,
+} from "@/lib/global/assistant/public-booking";
 import {
   getPublicFounder,
   recommendPublicCodevs,
@@ -33,8 +42,8 @@ const faqEntries = faqDirectoryCategories.flatMap((category) =>
 );
 
 const publicContactPaths = {
-  contact: "/contact",
-  bookCall: "/bookacall",
+  contact: "/#contact",
+  bookCall: "/#contact",
   services: "/services",
   faq: "/faq",
   careers: "/careers",
@@ -49,9 +58,8 @@ const PUBLIC_PAGES = {
   "hire-a-codev": { href: "/hire-a-codev", label: "Hire a CoDev" },
   careers: { href: "/careers", label: "Careers" },
   faq: { href: "/faq", label: "FAQ" },
-  bookacall: { href: "/bookacall", label: "Book a call" },
-  contact: { href: "/contact", label: "Contact" },
-  "ai-integration": { href: "/ai-integration", label: "AI integration" },
+  bookacall: { href: "/#contact", label: "Book a call" },
+  contact: { href: "/#contact", label: "Contact" },
   proposal: { href: "/proposal", label: "Services proposal" },
   "privacy-policy": { href: "/privacy-policy", label: "Privacy policy" },
   "terms-and-conditions": {
@@ -211,11 +219,56 @@ export function buildPublicInfoTools() {
       }),
   });
 
+  const checkCallAvailability = tool({
+    description:
+      "List open slots for a free 30-minute strategy call, in Philippine time (PHT). Omit date to get the next five weekdays. Pass a date to get that day's open times. Use this before booking so you never invent availability.",
+    inputSchema: z.object({
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional()
+        .describe("ISO date, for example 2026-12-05. Omit for the next weekdays."),
+    }),
+    execute: ({ date }: { date?: string }) =>
+      runTool<{ days: PublicCallDay[] }>(async () => ({
+        data: { days: await listPublicCallSlots(date) },
+      })),
+  });
+
+  const bookCall = tool({
+    description:
+      "Book a free 30-minute strategy call. Call only when the visitor has given a date, a time, their full name and their email. Returns the confirmed meeting link. Never claim a booking without a successful result.",
+    inputSchema: z.object({
+      name: z.string().trim().min(1).max(100),
+      email: z.string().trim().email().max(254),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      time: z.enum(strategyCallTimes),
+      details: z
+        .string()
+        .trim()
+        .max(1000)
+        .optional()
+        .describe("Optional short context about the project or goal."),
+    }),
+    execute: (input: {
+      name: string;
+      email: string;
+      date: string;
+      time: (typeof strategyCallTimes)[number];
+      details?: string;
+    }) =>
+      runTool<{ booking: PublicCallBooking }>(async () => ({
+        data: { booking: await bookPublicCall(input) },
+      })),
+  });
+
   return {
     navigatePublicPage,
     searchCodevs,
     recommendCodevs,
     searchCodebilityInfo,
+    checkCallAvailability,
+    bookCall,
   } satisfies AssistantToolSet;
 }
 

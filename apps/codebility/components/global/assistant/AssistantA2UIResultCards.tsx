@@ -38,8 +38,7 @@ function ProfileFallback({
   return (
     <div
       className={cn(
-        "w-full max-w-[92%] space-y-2 rounded-sm border px-3 py-2",
-        theme.tool,
+        "w-full max-w-[92%] space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-3",
         className,
       )}
     >
@@ -69,7 +68,7 @@ export function AssistantA2UIProfileCards({
   className,
 }: AssistantA2UIResultProps) {
   const surfaceId = React.useId().replace(/[^A-Za-z0-9_-]/g, "");
-  const messages = buildProfileSurfaceMessages(surfaceId, profiles);
+  const messages = buildProfileSurfaceMessages(surfaceId, profiles, variant);
 
   if (profiles.length === 0) return null;
 
@@ -96,19 +95,20 @@ export function AssistantA2UIKnowledgeCard({
   className,
 }: AssistantA2UIKnowledgeProps) {
   const surfaceId = React.useId().replace(/[^A-Za-z0-9_-]/g, "");
-  const messages = buildKnowledgeSurfaceMessages(surfaceId, knowledge);
+  const messages = buildKnowledgeSurfaceMessages(surfaceId, knowledge, variant);
   const theme = assistantTheme[variant];
 
   const fallback = (
     <div
       className={cn(
-        "w-full max-w-[92%] space-y-2 rounded-sm border px-3 py-2 text-xs",
-        theme.tool,
+        "w-full max-w-[92%] space-y-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-3 text-xs",
         className,
       )}
     >
-      <p className={theme.title}>{knowledge.question}</p>
-      <p className={theme.muted}>{knowledge.answer}</p>
+      <p className={cn("text-sm font-semibold", theme.title)}>
+        {knowledge.question}
+      </p>
+      <p className={cn("leading-5", theme.muted)}>{knowledge.answer}</p>
       {knowledge.sources.map((source) => {
         const target = resolveAssistantLinkHref(source.href);
         if (!target) return null;

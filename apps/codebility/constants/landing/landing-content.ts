@@ -172,7 +172,7 @@ export const services: LandingService[] = [
     imageSrc: "/assets/images/index/feature1.jpg",
     icon: Sparkles,
     ctaLabel: "Explore AI integration",
-    ctaHref: "/ai-integration",
+    ctaHref: "/services",
     featured: true,
   },
   {
@@ -338,7 +338,7 @@ export const footerColumns = [
   {
     title: "Services",
     links: [
-      { label: "AI Development", href: "/ai-integration" },
+      { label: "AI Development", href: "/services" },
       { label: "Web Apps", href: "/services" },
       { label: "Mobile Apps", href: "/services" },
       { label: "Product Design", href: "/services" },

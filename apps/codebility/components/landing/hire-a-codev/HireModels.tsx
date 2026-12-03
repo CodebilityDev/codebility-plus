@@ -76,7 +76,7 @@ export function HireModels() {
                     variant={model.featured ? "primary" : "outline"}
                     className="w-full lg:w-[148px]"
                   >
-                    <Link href="/contact">Get a quote</Link>
+                    <Link href="/#contact">Get a quote</Link>
                   </Button>
                 </div>
               </div>
@@ -87,7 +87,7 @@ export function HireModels() {
         <p className="mt-[var(--cb-space-24)] text-center text-sm leading-5 text-[color:var(--cb-text-muted)]">
           Not sure which fits?{" "}
           <Link
-            href="/bookacall"
+            href="/#contact"
             className="font-medium text-[color:var(--cb-p300)] underline-offset-4 hover:underline"
           >
             Book a free 30-minute call

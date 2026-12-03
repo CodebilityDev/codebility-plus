@@ -6,6 +6,10 @@ import type { ChatStatus, DynamicToolUIPart, ToolUIPart, UIMessage } from "ai";
 import { Check, Loader2, ShieldQuestion, TriangleAlert } from "lucide-react";
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
+import {
+  AssistantBookingCard,
+  readBookingOutput,
+} from "@/components/global/assistant/AssistantBookingCard";
 import { AssistantA2UILinkCard } from "@/components/global/assistant/AssistantA2UILinkCard";
 import {
   AssistantA2UIKnowledgeCard,
@@ -60,6 +64,18 @@ export function AssistantTranscript({
   onFastProposalAction,
 }: AssistantTranscriptProps) {
   const theme = assistantTheme[variant];
+  const renderedCards = new Set<string>();
+  const renderedPeople = new Set<string>();
+  const renderedLinks = new Set<string>();
+
+  const claimCard = (messageId: string, signature: string) => {
+    const key = messageId + "|" + signature;
+
+    if (renderedCards.has(key)) return false;
+
+    renderedCards.add(key);
+    return true;
+  };
 
   return (
     <div
@@ -86,10 +102,10 @@ export function AssistantTranscript({
                 <div
                   key={key}
                   className={cn(
-                    "max-w-[85%] break-words rounded-lg px-3 py-2 text-sm leading-relaxed",
+                    "max-w-[88%] break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
                     message.role === "user"
-                      ? theme.userBubble
-                      : theme.assistantBubble,
+                      ? cn(theme.userBubble, "rounded-br-md")
+                      : cn(theme.assistantBubble, "rounded-bl-md"),
                   )}
                 >
                   {message.role === "user" ? (
@@ -131,7 +147,13 @@ export function AssistantTranscript({
               ) {
                 const navigation = readNavigationOutput(part.output);
 
-                if (navigation) {
+                if (
+                  navigation &&
+                  !renderedLinks.has(navigation.href) &&
+                  claimCard(message.id, "links:" + navigation.href)
+                ) {
+                  renderedLinks.add(navigation.href);
+
                   return (
                     <AssistantA2UILinkCard
                       key={key}
@@ -148,9 +170,24 @@ export function AssistantTranscript({
                 getToolName(part) === "searchCodevs" &&
                 part.state === "output-available"
               ) {
-                const profiles = readCodevSearchOutput(part.output);
+                const profiles = readCodevSearchOutput(part.output).filter(
+                  (profile) => !renderedPeople.has(profile.href),
+                );
 
                 if (profiles.length > 0) {
+                  const signature =
+                    "profiles:" +
+                    profiles
+                      .map((profile) => profile.href)
+                      .sort()
+                      .join("|");
+
+                  if (!claimCard(message.id, signature)) return null;
+
+                  for (const profile of profiles) {
+                    renderedPeople.add(profile.href);
+                  }
+
                   return (
                     <AssistantA2UIProfileCards
                       key={key}
@@ -165,9 +202,24 @@ export function AssistantTranscript({
                 getToolName(part) === "recommendCodevs" &&
                 part.state === "output-available"
               ) {
-                const profiles = readRecommendationOutput(part.output);
+                const profiles = readRecommendationOutput(part.output).filter(
+                  (profile) => !renderedPeople.has(profile.href),
+                );
 
                 if (profiles.length > 0) {
+                  const signature =
+                    "profiles:" +
+                    profiles
+                      .map((profile) => profile.href)
+                      .sort()
+                      .join("|");
+
+                  if (!claimCard(message.id, signature)) return null;
+
+                  for (const profile of profiles) {
+                    renderedPeople.add(profile.href);
+                  }
+
                   return (
                     <AssistantA2UIProfileCards
                       key={key}
@@ -185,11 +237,35 @@ export function AssistantTranscript({
                 const knowledge = readKnowledgeOutput(part.output);
 
                 if (knowledge) {
+                  const personHref = knowledge.person?.href;
+                  const personAlreadyShown = personHref
+                    ? renderedPeople.has(personHref)
+                    : false;
+                  const visibleKnowledge = personAlreadyShown
+                    ? { ...knowledge, person: null }
+                    : knowledge;
+
+                  if (
+                    !claimCard(
+                      message.id,
+                      "knowledge:" +
+                        visibleKnowledge.question +
+                        "|" +
+                        visibleKnowledge.answer,
+                    )
+                  ) {
+                    return null;
+                  }
+
+                  if (personHref && !personAlreadyShown) {
+                    renderedPeople.add(personHref);
+                  }
+
                   return (
                     <AssistantA2UIKnowledgeCard
                       key={key}
                       variant={variant}
-                      knowledge={knowledge}
+                      knowledge={visibleKnowledge}
                     />
                   );
                 }
@@ -199,14 +275,52 @@ export function AssistantTranscript({
                 getToolName(part) === "presentLinks" &&
                 part.state === "output-available"
               ) {
-                const links = readLinksOutput(part.output);
+                const links = readLinksOutput(part.output)?.links.filter(
+                  (link) => !renderedLinks.has(link.href),
+                );
 
-                if (links) {
+                if (links && links.length > 0) {
+                  const signature =
+                    "links:" +
+                    links
+                      .map((link) => link.href)
+                      .sort()
+                      .join("|");
+
+                  if (!claimCard(message.id, signature)) return null;
+
+                  for (const link of links) {
+                    renderedLinks.add(link.href);
+                  }
+
                   return (
                     <AssistantA2UILinkCard
                       key={key}
                       variant={variant}
-                      links={links.links}
+                      links={links}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "bookCall" &&
+                part.state === "output-available"
+              ) {
+                const booking = readBookingOutput(part.output);
+
+                if (
+                  booking &&
+                  claimCard(
+                    message.id,
+                    "booking:" + booking.date + "|" + booking.time,
+                  )
+                ) {
+                  return (
+                    <AssistantBookingCard
+                      key={key}
+                      variant={variant}
+                      booking={booking}
                     />
                   );
                 }

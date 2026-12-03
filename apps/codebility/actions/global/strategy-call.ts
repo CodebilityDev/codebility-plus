@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { strategyCallTimes } from "@/constants/landing/strategy-call";
+import { strategyCallTimes } from "@/constants/global/strategy-call";
 import {
   createStrategyCallAdminClient,
   createStrategyCallEvent,
@@ -10,8 +10,8 @@ import {
   getUnavailableStrategyTimes,
   GoogleCalendarApiError,
   isGoogleCalendarConfigured,
-} from "@/lib/landing/strategy-calls";
-import { isStrategyCallDate } from "@/utils/landing/strategy-call";
+} from "@/lib/global/strategy-calls";
+import { isStrategyCallDate } from "@/utils/global/strategy-call";
 
 const strategyCallSchema = z.object({
   name: z.string().trim().min(1).max(100),

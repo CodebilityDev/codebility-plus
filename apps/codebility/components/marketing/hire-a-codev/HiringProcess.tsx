@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef } from "react";
 import { useRevealOnView } from "@/hooks/global/useRevealOnView";
 import { motion } from "framer-motion";
@@ -188,18 +189,18 @@ const HiringProcess = () => {
                     </p>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-3 items-center justify-center md:justify-end shrink-0 w-full md:w-auto">
-                    <a
-                      href="/contact"
+                    <Link
+                      href="/#contact"
                       className="inline-flex w-full sm:w-auto items-center justify-center rounded-full bg-[#7C3AED] px-8 py-2.5 text-sm sm:text-base font-medium text-white transition-all hover:bg-[#7C3AED]/90"
                     >
                       Start Hiring
-                    </a>
-                    <a
-                      href="/bookacall"
+                    </Link>
+                    <Link
+                      href="/#contact"
                       className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-customTeal/20 bg-transparent px-8 py-2.5 text-sm sm:text-base font-medium text-customTeal transition-all hover:bg-customTeal/20 hover:border-customTeal/40"
                     >
                       Schedule a Call
-                    </a>
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -244,18 +245,18 @@ const HiringProcess = () => {
                   data-progressive-child
                   className="flex flex-col sm:flex-row gap-3 items-center justify-center md:justify-end shrink-0 w-full md:w-auto"
                 >
-                  <a
-                    href="/contact"
+                  <Link
+                    href="/#contact"
                     className="inline-flex w-full sm:w-auto items-center justify-center rounded-full bg-[#7C3AED] px-8 py-2.5 text-sm sm:text-base font-medium text-white transition-all hover:bg-[#7C3AED]/90"
                   >
                     Start Hiring
-                  </a>
-                  <a
-                    href="/bookacall"
+                  </Link>
+                  <Link
+                    href="/#contact"
                     className="inline-flex w-full sm:w-auto items-center justify-center rounded-full border border-customTeal/20 bg-transparent px-8 py-2.5 text-sm sm:text-base font-medium text-customTeal transition-all hover:bg-customTeal/20 hover:border-customTeal/40"
                   >
                     Schedule a Call
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

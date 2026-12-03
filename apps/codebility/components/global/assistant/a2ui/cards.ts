@@ -38,9 +38,38 @@ function safeHref(href: string): string | null {
   return target?.href ?? null;
 }
 
+function initialsFor(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  return (parts.map((part) => part[0]).join("") || "?").toUpperCase();
+}
+
+function avatarDataUrl(name: string, variant: "public" | "member"): string {
+  const [from, to] =
+    variant === "member" ? ["#0891b2", "#22d3ee"] : ["#9747ff", "#e879f9"];
+
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">' +
+    "<defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">" +
+    '<stop offset="0" stop-color="' + from + '"/>' +
+    '<stop offset="1" stop-color="' + to + '"/>' +
+    "</linearGradient></defs>" +
+    '<rect width="80" height="80" rx="40" fill="url(#g)"/>' +
+    '<text x="40" y="42" fill="#ffffff" font-family="Arial, sans-serif" font-size="28" font-weight="600" text-anchor="middle" dominant-baseline="central">' +
+    initialsFor(name) +
+    "</text></svg>";
+
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
 function profileComponents(
   prefix: string,
   profile: AssistantA2UIProfile,
+  variant: "public" | "member",
 ): Component[] {
   const href = safeHref(profile.href);
   if (!href) return [];
@@ -63,15 +92,13 @@ function profileComponents(
   const components: Component[] = [];
   const infoChildren: string[] = [ids.name, ids.role];
 
-  if (profile.imageUrl) {
-    components.push({
-      id: ids.avatar,
-      component: "Image",
-      url: profile.imageUrl,
-      description: profile.name,
-      variant: "avatar",
-    });
-  }
+  components.push({
+    id: ids.avatar,
+    component: "Image",
+    url: profile.imageUrl ?? avatarDataUrl(profile.name, variant),
+    description: profile.name,
+    variant: "avatar",
+  });
 
   if (profile.skills && profile.skills.length > 0) {
     infoChildren.push(ids.skills);
@@ -82,16 +109,15 @@ function profileComponents(
   }
 
   components.push(
-    { id: ids.name, component: "Text", text: profile.name },
-    { id: ids.role, component: "Text", text: profile.role, variant: "caption" },
+    { id: ids.name, component: "Text", text: "**" + profile.name + "**" },
+    { id: ids.role, component: "Text", text: profile.role },
   );
 
   if (profile.skills && profile.skills.length > 0) {
     components.push({
       id: ids.skills,
       component: "Text",
-      text: profile.skills.slice(0, 4).join(" · "),
-      variant: "caption",
+      text: "Stack: " + profile.skills.slice(0, 4).join(" · "),
     });
   }
 
@@ -99,8 +125,7 @@ function profileComponents(
     components.push({
       id: ids.available,
       component: "Text",
-      text: "Available now",
-      variant: "caption",
+      text: "**Available now**",
     });
   }
 
@@ -114,19 +139,11 @@ function profileComponents(
     });
   }
 
-  if (profile.imageUrl) {
-    components.push({
-      id: ids.header,
-      component: "Row",
-      children: [ids.avatar, ids.info],
-    });
-  } else {
-    components.push({
-      id: ids.header,
-      component: "Column",
-      children: [ids.info],
-    });
-  }
+  components.push({
+    id: ids.header,
+    component: "Row",
+    children: [ids.avatar, ids.info],
+  });
 
   components.push(
     { id: ids.info, component: "Column", children: infoChildren },
@@ -166,7 +183,7 @@ function knowledgeComponents(knowledge: AssistantA2UIKnowledge): Component[] {
   };
 
   const components: Component[] = [
-    { id: ids.question, component: "Text", text: knowledge.question },
+    { id: ids.question, component: "Text", text: "**" + knowledge.question + "**" },
     { id: ids.answer, component: "Text", text: knowledge.answer },
   ];
 
@@ -186,11 +203,11 @@ function knowledgeComponents(knowledge: AssistantA2UIKnowledge): Component[] {
       {
         id: buttonId,
         component: "Button",
-        variant: "borderless",
+        variant: "default",
         child: labelId,
         action: action(source.href),
       },
-      { id: labelId, component: "Text", text: source.label, variant: "caption" },
+      { id: labelId, component: "Text", text: source.label },
     );
   });
 
@@ -233,13 +250,14 @@ function surface(
 export function buildProfileSurfaceMessages(
   surfaceId: string,
   profiles: AssistantA2UIProfile[],
+  variant: "public" | "member" = "public",
 ): ProcessableMessagePayload {
   const components: Component[] = [];
   const cardIds: string[] = [];
 
   profiles.slice(0, 5).forEach((profile, index) => {
     const prefix = "profile" + index;
-    const cardComponents = profileComponents(prefix, profile);
+    const cardComponents = profileComponents(prefix, profile, variant);
     if (cardComponents.length === 0) return;
 
     cardIds.push(prefix + "Card");
@@ -258,6 +276,7 @@ export function buildProfileSurfaceMessages(
 export function buildKnowledgeSurfaceMessages(
   surfaceId: string,
   knowledge: AssistantA2UIKnowledge,
+  variant: "public" | "member" = "public",
 ): ProcessableMessagePayload {
   const components: Component[] = [];
   const cardIds: string[] = ["knowledgeCard"];
@@ -267,7 +286,11 @@ export function buildKnowledgeSurfaceMessages(
 
   if (knowledge.person) {
     const personPrefix = "knowledgePerson";
-    const personParts = profileComponents(personPrefix, knowledge.person);
+    const personParts = profileComponents(
+      personPrefix,
+      knowledge.person,
+      variant,
+    );
     if (personParts.length > 0) {
       cardIds.push(personPrefix + "Card");
       components.push(...personParts);

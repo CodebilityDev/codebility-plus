@@ -28,8 +28,6 @@ import type {
 const WELCOME_ENDPOINT = "/api/assistant/welcome";
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SCANLINE_BACKGROUND =
-  "repeating-linear-gradient(0deg, rgba(34,211,238,0.08) 0px, rgba(34,211,238,0.08) 1px, transparent 1px, transparent 3px)";
 
 const TASK_STATUS_LABEL: Record<WelcomeTaskItem["status"], string> = {
   open: "open",
@@ -173,12 +171,12 @@ interface WelcomeSectionProps {
 
 function WelcomeSection({ title, meta, children }: WelcomeSectionProps) {
   return (
-    <section className="border border-cyan-400/20 bg-black/30 px-3 py-2.5">
+    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-4 py-3">
       <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-300">
+        <h3 className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/45">
           {title}
         </h3>
-        <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-fuchsia-300/80">
+        <span className="text-[10px] text-white/35">
           {meta}
         </span>
       </header>
@@ -401,42 +399,25 @@ export function AssistantWelcome() {
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
-        className="relative z-10 w-full max-w-[36rem] overflow-hidden border border-cyan-400/60 bg-[#04060e] text-cyan-50 shadow-[0_0_0_1px_rgba(255,43,214,0.35),0_0_60px_rgba(34,211,238,0.18)] outline-none motion-safe:animate-fade-in-up"
+        className="relative z-10 w-full max-w-[34rem] overflow-hidden rounded-3xl border border-white/10 bg-[#07070d] text-white shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] outline-none motion-safe:animate-fade-in-up"
       >
-        <span
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 opacity-50"
-          style={{ backgroundImage: SCANLINE_BACKGROUND }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 z-20 h-3 w-3 border-l-2 border-t-2 border-fuchsia-400"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-0 z-20 h-3 w-3 border-r-2 border-t-2 border-fuchsia-400"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 z-20 h-3 w-3 border-b-2 border-l-2 border-fuchsia-400"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 right-0 z-20 h-3 w-3 border-b-2 border-r-2 border-fuchsia-400"
+          className="pointer-events-none absolute inset-x-0 top-0 z-0 h-40 bg-[radial-gradient(120%_100%_at_50%_0%,rgba(34,211,238,0.18),transparent_70%)]"
         />
 
-        <header className="relative z-10 flex items-center gap-3 border-b border-cyan-400/25 px-4 py-3">
-          <AssistantSlime state="welcome" size={80} className="shrink-0" />
+        <header className="relative z-10 flex items-center gap-3 px-5 pb-3 pt-5">
+          <AssistantSlime state="welcome" size={64} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.35em] text-fuchsia-400">
-              <span className="inline-block h-1.5 w-1.5 bg-fuchsia-400 motion-safe:animate-pulse" />
-              sys.welcome
+            <p className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#67e8f9]">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#22d3ee] motion-safe:animate-pulse" />
+              Today
             </p>
             <h2
               id={titleId}
-              className="mt-1 font-mono text-sm font-semibold uppercase tracking-[0.2em] text-cyan-100"
+              className="mt-0.5 text-lg font-semibold tracking-tight text-white"
             >
-              Daily briefing
+              Your daily briefing
             </h2>
           </div>
           <button
@@ -444,16 +425,16 @@ export function AssistantWelcome() {
             type="button"
             onClick={close}
             aria-label="Close the daily briefing"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-cyan-400/40 text-cyan-200 transition-colors hover:bg-cyan-400/10 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </header>
 
-        <div className="relative z-10 max-h-[min(58dvh,30rem)] overflow-y-auto px-4 py-4">
+        <div className="relative z-10 max-h-[min(58dvh,30rem)] overflow-y-auto px-5 pb-4">
           <p
             id={descriptionId}
-            className="text-sm leading-relaxed text-cyan-50/90"
+            className="text-sm leading-6 text-white/70"
           >
             {brief.greeting}
           </p>
@@ -508,27 +489,27 @@ export function AssistantWelcome() {
                 ) : null}
               </>
             ) : (
-              <p className="border border-cyan-400/20 bg-black/30 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.25em] text-cyan-200/70">
-                all clear // no pending signals
+              <p className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-4 py-3 text-xs text-white/45">
+                Nothing needs your attention today.
               </p>
             )}
           </div>
         </div>
 
-        <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-cyan-400/25 px-4 py-3">
+        <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-5 py-4">
           <button
             type="button"
             onClick={disableWelcome}
-            className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-200/60 underline-offset-4 transition-colors hover:text-cyan-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="text-[11px] text-white/40 underline-offset-4 transition-colors hover:text-white/75 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee]"
           >
-            disable daily welcome
+            Turn off the daily briefing
           </button>
           <button
             type="button"
             onClick={close}
-            className="border border-cyan-400/60 bg-cyan-400/10 px-4 py-1.5 font-mono text-[11px] uppercase tracking-[0.3em] text-cyan-100 transition-colors hover:bg-cyan-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="rounded-full bg-[linear-gradient(135deg,#0891b2_0%,#22d3ee_100%)] px-5 py-2 text-xs font-medium text-[#031215] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee]"
           >
-            close
+            Got it
           </button>
         </footer>
       </div>

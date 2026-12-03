@@ -34,8 +34,11 @@ describe("assistant A2UI cards", () => {
     ]);
 
     expect(surfaceCount(messages)).toBe(1);
-    expect(JSON.stringify(messages)).toContain("View profile");
-    expect(JSON.stringify(messages)).toContain("/profiles/ada");
+    const serialized = JSON.stringify(messages);
+    expect(serialized).toContain("View profile");
+    expect(serialized).toContain("/profiles/ada");
+    expect(serialized).toContain("data:image/svg+xml");
+    expect(serialized).toContain("AL");
   });
 
   it("builds a valid knowledge surface with a person", () => {

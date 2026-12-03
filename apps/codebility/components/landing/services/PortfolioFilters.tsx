@@ -95,7 +95,7 @@ export function PortfolioFilterList({
           {portfolioBrowse.sidebarDescription}
         </p>
         <Link
-          href="/bookacall"
+          href="/#contact"
           className="mt-[var(--cb-space-16)] inline-flex items-center gap-[var(--cb-space-6)] rounded-[var(--cb-radius-full)] bg-[color:var(--cb-primary)] px-[var(--cb-space-12)] py-[var(--cb-space-8)] text-xs font-medium leading-4 text-[color:var(--cb-text)] transition-colors hover:bg-[color:var(--cb-primary-hover)]"
         >
           {portfolioBrowse.sidebarCta}

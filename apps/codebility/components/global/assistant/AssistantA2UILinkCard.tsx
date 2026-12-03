@@ -5,7 +5,6 @@ import * as React from "react";
 
 import { AssistantA2UISurface } from "@/components/global/assistant/AssistantA2UISurface";
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
-import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   buildLinkSurfaceMessages,
   normalizeA2UILinks,
@@ -24,7 +23,6 @@ export function AssistantA2UILinkCard({
   variant,
   className,
 }: AssistantA2UILinkCardProps) {
-  const theme = assistantTheme[variant];
   const normalized = normalizeA2UILinks(links);
   const surfaceId = React.useId().replace(/[^A-Za-z0-9_-]/g, "");
   const messages = buildLinkSurfaceMessages(surfaceId, normalized);
@@ -34,8 +32,7 @@ export function AssistantA2UILinkCard({
   const fallback = (
     <div
       className={cn(
-        "w-full max-w-[92%] space-y-1 rounded-sm border px-3 py-2",
-        theme.tool,
+        "w-full max-w-[92%] space-y-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-4 py-3",
         className,
       )}
     >

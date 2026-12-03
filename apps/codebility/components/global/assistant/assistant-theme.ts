@@ -31,72 +31,76 @@ export interface AssistantTheme {
 export const assistantTheme: Record<AssistantVariant, AssistantTheme> = {
   public: {
     launcher:
-      "border-[#a78bfa]/70 bg-[#05070c] text-[#f5f3ff] shadow-[0_0_26px_rgba(167,139,250,0.4)] hover:shadow-[0_0_34px_rgba(167,139,250,0.6)] focus-visible:ring-[#a78bfa] focus-visible:ring-offset-[#05070c]",
-    launcherHud: "border-[#e879f9]/80 shadow-[0_0_16px_rgba(232,121,249,0.45)]",
-    closeBadge: "border-[#e879f9]/70 bg-[#05070c] text-[#f5d0fe]",
+      "border-white/15 bg-[#0b0813]/90 text-[#f6f2ff] shadow-[0_18px_50px_-12px_rgba(151,71,255,0.55)] hover:scale-[1.04] hover:border-[#a78bfa]/50 focus-visible:ring-[#a78bfa] focus-visible:ring-offset-[#030303]",
+    launcherHud:
+      "border-white/10 bg-[#0b0813]/90 text-[#e9e2ff] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)]",
+    closeBadge: "border-[#a78bfa]/50 bg-[#0b0813] text-[#e9e2ff]",
     panel:
-      "border-[#a78bfa]/55 bg-[#05070c] text-[#f4f1ff] shadow-[0_28px_80px_rgba(0,0,0,0.8),0_0_42px_rgba(167,139,250,0.18)]",
-    header: "border-[#a78bfa]/35 bg-[#0a0818]",
-    portrait:
-      "border-[#e879f9]/70 bg-[#04030a] shadow-[0_0_18px_rgba(232,121,249,0.25)]",
-    title: "text-[#f4f1ff]",
-    muted: "text-[#b3a9d6]",
+      "border-white/10 bg-[#0b0813]/95 text-[#f6f2ff] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.9),0_0_60px_-28px_rgba(151,71,255,0.55)] backdrop-blur-2xl",
+    header: "border-white/[0.06] bg-transparent",
+    portrait: "border-white/10 bg-white/[0.04]",
+    title: "text-[#f6f2ff]",
+    muted: "text-white/55",
     status: "text-[#c4b5fd]",
     close:
-      "text-[#c4b5fd] hover:bg-[#171235] hover:text-[#f4f1ff] focus-visible:ring-[#a78bfa]",
-    userBubble: "border border-[#a78bfa]/40 bg-[#241a52] text-[#f4f1ff]",
-    assistantBubble: "border border-[#a78bfa]/20 bg-[#0c0a1c] text-[#f4f1ff]",
+      "text-white/50 hover:bg-white/[0.06] hover:text-white focus-visible:ring-[#a78bfa]",
+    userBubble:
+      "bg-[linear-gradient(135deg,#9747ff_0%,#c026d3_55%,#e879f9_100%)] text-white shadow-[0_10px_30px_-14px_rgba(151,71,255,0.8)]",
+    assistantBubble:
+      "border border-white/[0.07] bg-white/[0.035] text-white/85",
     suggestion:
-      "border border-[#a78bfa]/40 bg-[#110d26] text-[#d6c9ff] hover:border-[#a78bfa]/80 hover:bg-[#1a1438] hover:text-[#f4f1ff] focus-visible:ring-[#a78bfa]",
-    composer: "border-[#a78bfa]/35 bg-[#0a0818]",
-    input: "text-[#f4f1ff] placeholder:text-[#8a7fb5]",
+      "border-white/10 bg-white/[0.04] text-white/65 hover:border-[#a78bfa]/50 hover:bg-white/[0.07] hover:text-white focus-visible:ring-[#a78bfa]",
+    composer: "border-white/10 bg-white/[0.04] focus-within:border-[#a78bfa]/50",
+    input: "text-white placeholder:text-white/35",
     send:
-      "bg-[#a78bfa] text-[#120a26] hover:bg-[#c4b5fd] disabled:bg-[#211a3a] disabled:text-[#7c6fa6] focus-visible:ring-[#a78bfa]",
-    error: "border-[#f87171]/50 bg-[#2a0d16] text-[#fecaca]",
-    notice: "border-[#fbbf24]/40 bg-[#221a08] text-[#fde68a]",
-    tool: "border-[#a78bfa]/25 bg-[#0b0919]",
-    toolTitle: "text-[#d6c9ff]",
+      "bg-[linear-gradient(135deg,#9747ff_0%,#d946ef_100%)] text-white hover:opacity-90 disabled:bg-white/[0.06] disabled:text-white/25 focus-visible:ring-[#a78bfa]",
+    error: "border-red-400/25 bg-red-500/10 text-red-200",
+    notice: "border-amber-400/25 bg-amber-400/10 text-amber-100",
+    tool: "border border-white/[0.08] bg-white/[0.03]",
+    toolTitle: "text-white/80",
     approve:
-      "bg-[#a78bfa] text-[#120a26] hover:bg-[#c4b5fd] focus-visible:ring-[#a78bfa]",
+      "bg-[linear-gradient(135deg,#9747ff_0%,#d946ef_100%)] text-white hover:opacity-90 focus-visible:ring-[#a78bfa]",
     deny:
-      "border border-[#a78bfa]/30 text-[#c4b5fd] hover:bg-[#171235] hover:text-[#f4f1ff] focus-visible:ring-[#a78bfa]",
-    pre: "bg-[#030208] text-[#b3a9d6]",
-    cornerPrimary: "border-[#a78bfa]",
-    cornerSecondary: "border-[#e879f9]",
+      "border border-white/15 text-white/60 hover:bg-white/[0.06] hover:text-white focus-visible:ring-[#a78bfa]",
+    pre: "bg-black/40 text-white/55",
+    cornerPrimary: "",
+    cornerSecondary: "",
   },
   member: {
     launcher:
-      "border-[#22d3ee]/70 bg-[#05070c] text-[#eafcff] shadow-[0_0_26px_rgba(34,211,238,0.4)] hover:shadow-[0_0_34px_rgba(34,211,238,0.6)] focus-visible:ring-[#22d3ee] focus-visible:ring-offset-[#05070c]",
-    launcherHud: "border-[#ff2cd4]/80 shadow-[0_0_16px_rgba(255,44,212,0.45)]",
-    closeBadge: "border-[#ff2cd4]/70 bg-[#05070c] text-[#ffd6f6]",
+      "border-white/15 bg-[#051015]/90 text-[#ecfdff] shadow-[0_18px_50px_-12px_rgba(34,211,238,0.5)] hover:scale-[1.04] hover:border-[#22d3ee]/50 focus-visible:ring-[#22d3ee] focus-visible:ring-offset-[#030303]",
+    launcherHud:
+      "border-white/10 bg-[#051015]/90 text-[#d9f9ff] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)]",
+    closeBadge: "border-[#22d3ee]/50 bg-[#051015] text-[#d9f9ff]",
     panel:
-      "border-[#22d3ee]/55 bg-[#05070c] text-[#e9f9ff] shadow-[0_28px_80px_rgba(0,0,0,0.8),0_0_42px_rgba(34,211,238,0.18)]",
-    header: "border-[#22d3ee]/35 bg-[#071019]",
-    portrait:
-      "border-[#ff2cd4]/70 bg-[#04060b] shadow-[0_0_18px_rgba(255,44,212,0.28)]",
-    title: "text-[#eafcff]",
-    muted: "text-[#92b6c7]",
-    status: "text-[#22d3ee]",
+      "border-white/10 bg-[#051015]/95 text-[#ecfdff] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.9),0_0_60px_-28px_rgba(34,211,238,0.45)] backdrop-blur-2xl",
+    header: "border-white/[0.06] bg-transparent",
+    portrait: "border-white/10 bg-white/[0.04]",
+    title: "text-[#ecfdff]",
+    muted: "text-white/55",
+    status: "text-[#67e8f9]",
     close:
-      "text-[#8fd8e8] hover:bg-[#0d1b26] hover:text-[#eafcff] focus-visible:ring-[#22d3ee]",
-    userBubble: "border border-[#22d3ee]/40 bg-[#0b2b38] text-[#eafcff]",
-    assistantBubble: "border border-[#22d3ee]/20 bg-[#08111c] text-[#e9f9ff]",
+      "text-white/50 hover:bg-white/[0.06] hover:text-white focus-visible:ring-[#22d3ee]",
+    userBubble:
+      "bg-[linear-gradient(135deg,#0891b2_0%,#22d3ee_100%)] text-[#031215] shadow-[0_10px_30px_-14px_rgba(34,211,238,0.7)]",
+    assistantBubble:
+      "border border-white/[0.07] bg-white/[0.035] text-white/85",
     suggestion:
-      "border border-[#22d3ee]/40 bg-[#091420] text-[#a9e7f6] hover:border-[#22d3ee]/80 hover:bg-[#0d1f2c] hover:text-[#eafcff] focus-visible:ring-[#22d3ee]",
-    composer: "border-[#22d3ee]/35 bg-[#071019]",
-    input: "text-[#eafcff] placeholder:text-[#7093a5]",
+      "border-white/10 bg-white/[0.04] text-white/65 hover:border-[#22d3ee]/50 hover:bg-white/[0.07] hover:text-white focus-visible:ring-[#22d3ee]",
+    composer: "border-white/10 bg-white/[0.04] focus-within:border-[#22d3ee]/50",
+    input: "text-white placeholder:text-white/35",
     send:
-      "bg-[#22d3ee] text-[#03121a] hover:bg-[#67e8f9] disabled:bg-[#152430] disabled:text-[#587887] focus-visible:ring-[#22d3ee]",
-    error: "border-[#f87171]/50 bg-[#2a0d12] text-[#fecaca]",
-    notice: "border-[#fbbf24]/40 bg-[#221a08] text-[#fde68a]",
-    tool: "border-[#22d3ee]/25 bg-[#08111c]",
-    toolTitle: "text-[#a9e7f6]",
+      "bg-[linear-gradient(135deg,#0891b2_0%,#22d3ee_100%)] text-[#031215] hover:opacity-90 disabled:bg-white/[0.06] disabled:text-white/25 focus-visible:ring-[#22d3ee]",
+    error: "border-red-400/25 bg-red-500/10 text-red-200",
+    notice: "border-amber-400/25 bg-amber-400/10 text-amber-100",
+    tool: "border border-white/[0.08] bg-white/[0.03]",
+    toolTitle: "text-white/80",
     approve:
-      "bg-[#22d3ee] text-[#03121a] hover:bg-[#67e8f9] focus-visible:ring-[#22d3ee]",
+      "bg-[linear-gradient(135deg,#0891b2_0%,#22d3ee_100%)] text-[#031215] hover:opacity-90 focus-visible:ring-[#22d3ee]",
     deny:
-      "border border-[#22d3ee]/30 text-[#9fc6d6] hover:bg-[#0d1b26] hover:text-[#eafcff] focus-visible:ring-[#22d3ee]",
-    pre: "bg-[#02040a] text-[#9fc6d6]",
-    cornerPrimary: "border-[#22d3ee]",
-    cornerSecondary: "border-[#ff2cd4]",
+      "border border-white/15 text-white/60 hover:bg-white/[0.06] hover:text-white focus-visible:ring-[#22d3ee]",
+    pre: "bg-black/40 text-white/55",
+    cornerPrimary: "",
+    cornerSecondary: "",
   },
 };

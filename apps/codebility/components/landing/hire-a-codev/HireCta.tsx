@@ -33,7 +33,7 @@ export function HireCta() {
               </p>
               <div className="mt-[var(--cb-space-24)] flex flex-wrap items-center gap-[var(--cb-space-12)]">
                 <Button asChild>
-                  <Link href="/bookacall">
+                  <Link href="/#contact">
                     Book a Call
                     <ArrowRight
                       aria-hidden

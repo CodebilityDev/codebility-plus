@@ -41,7 +41,7 @@ describe("public knowledge index", () => {
     expect(searchPublicKnowledge("quantum flux capacitor")).toBeNull();
     expect(fallbackKnowledge().sources.map((source) => source.href)).toEqual([
       "/faq",
-      "/contact",
+      "/#contact",
     ]);
   });
 

@@ -137,7 +137,7 @@ export async function ProfileSidebarSection({ id }: { id: string }) {
             up an interview.
           </p>
           <Button asChild className="mt-[var(--cb-space-20)] w-full">
-            <Link href="/bookacall">
+            <Link href="/#contact">
               Book a Call
               <ArrowRight
                 aria-hidden
