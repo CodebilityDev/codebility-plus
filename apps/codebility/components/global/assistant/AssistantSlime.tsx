@@ -3,6 +3,7 @@
 import { cn } from "@codevs/ui";
 import * as React from "react";
 
+import { applyFocusOutline } from "./slime/focus";
 import {
   clamp,
   createPeekSpring,
@@ -24,6 +25,7 @@ export interface AssistantSlimeProps {
   state?: AssistantSlimeState;
   expression?: AssistantSlimeExpression;
   disconnected?: boolean;
+  focused?: boolean;
   peeked?: boolean;
   size?: number;
   className?: string;
@@ -33,6 +35,7 @@ export function AssistantSlime({
   state = "idle",
   expression,
   disconnected = false,
+  focused = false,
   peeked = false,
   size = DEFAULT_SLIME_SIZE,
   className,
@@ -95,6 +98,7 @@ export function AssistantSlime({
         still,
         peek: peekRef.current.value,
       });
+      if (focused) applyFocusOutline(data, SLIME_SIZE);
       image.data.set(data);
       framebufferContext.putImageData(image, 0, 0);
       context.clearRect(0, 0, backing, backing);
@@ -169,7 +173,7 @@ export function AssistantSlime({
       reducedQuery.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [state, expression, disconnected, peeked, dimension]);
+  }, [state, expression, disconnected, focused, peeked, dimension]);
 
   const resolved = resolveExpression(state, expression, disconnected);
 

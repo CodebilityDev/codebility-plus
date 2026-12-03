@@ -44,6 +44,7 @@ const BUBBLE_VISIBLE_MS = 7_000;
 const BUBBLE_INTERVAL_MS = 45_000;
 const OFFLINE_BUBBLE = "Signal lost. Reconnecting...";
 const PEEK_RETURN_MS = 1_600;
+const SLIME_HIT_ALPHA = 16;
 
 const ATTENTION_LINES: Record<AssistantVariant, readonly string[]> = {
   member: [
@@ -60,22 +61,21 @@ const ATTENTION_LINES: Record<AssistantVariant, readonly string[]> = {
   ],
 };
 
-function isSlimeClick(event: React.MouseEvent<HTMLButtonElement>): boolean {
-  if (event.detail === 0) return true;
-
-  const canvas = event.currentTarget.querySelector("canvas");
-  if (!canvas) return true;
-
+function slimeAlphaAt(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+): number | null {
   const bounds = canvas.getBoundingClientRect();
-  if (bounds.width <= 0 || bounds.height <= 0) return true;
+  if (bounds.width <= 0 || bounds.height <= 0) return null;
 
-  const x = (event.clientX - bounds.left) / bounds.width;
-  const y = (event.clientY - bounds.top) / bounds.height;
+  const x = (clientX - bounds.left) / bounds.width;
+  const y = (clientY - bounds.top) / bounds.height;
 
-  if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return 0;
 
   const context = canvas.getContext("2d");
-  if (!context) return true;
+  if (!context) return null;
 
   const px = Math.min(
     canvas.width - 1,
@@ -86,9 +86,18 @@ function isSlimeClick(event: React.MouseEvent<HTMLButtonElement>): boolean {
     Math.max(0, Math.floor(y * canvas.height)),
   );
 
-  const alpha = context.getImageData(px, py, 1, 1).data[3] ?? 0;
+  return context.getImageData(px, py, 1, 1).data[3] ?? 0;
+}
 
-  return alpha > 16;
+function isSlimeClick(event: React.MouseEvent<HTMLButtonElement>): boolean {
+  if (event.detail === 0) return true;
+
+  const canvas = event.currentTarget.querySelector("canvas");
+  if (!canvas) return true;
+
+  const alpha = slimeAlphaAt(canvas, event.clientX, event.clientY);
+
+  return alpha === null || alpha > SLIME_HIT_ALPHA;
 }
 
 function subscribeOnline(onChange: () => void) {
@@ -140,6 +149,13 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
   const peekTimerRef = React.useRef(0);
   const bubbleIndexRef = React.useRef(0);
+  const hoveredRef = React.useRef(false);
+  const pointerFrameRef = React.useRef(0);
+  const pendingPointerRef = React.useRef<{
+    button: HTMLButtonElement;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
   const baseId = React.useId();
   const panelId = baseId + "-panel";
   const titleId = baseId + "-title";
@@ -220,6 +236,45 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
 
   const closePanel = React.useCallback(() => setOpen(false), []);
 
+  React.useEffect(() => {
+    return () => window.cancelAnimationFrame(pointerFrameRef.current);
+  }, []);
+
+  const updateHovered = (next: boolean) => {
+    if (next === hoveredRef.current) return;
+    hoveredRef.current = next;
+    setHovered(next);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    pendingPointerRef.current = {
+      button: event.currentTarget,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    };
+
+    if (pointerFrameRef.current !== 0) return;
+
+    pointerFrameRef.current = window.requestAnimationFrame(() => {
+      pointerFrameRef.current = 0;
+      const pending = pendingPointerRef.current;
+
+      if (!pending) return;
+
+      const canvas = pending.button.querySelector("canvas");
+      const alpha = canvas
+        ? slimeAlphaAt(canvas, pending.clientX, pending.clientY)
+        : null;
+
+      updateHovered(alpha !== null && alpha > SLIME_HIT_ALPHA);
+    });
+  };
+
+  const handlePointerLeave = () => {
+    pendingPointerRef.current = null;
+    updateHovered(false);
+  };
+
   if (!mounted || menuOpen) return null;
 
   const busy = chatStatus === "submitted" || chatStatus === "streaming";
@@ -288,9 +343,12 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
           }
           aria-expanded={open}
           aria-controls={panelId}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => setHovered(false)}
-          onFocus={() => setFocused(true)}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+          onPointerDown={() => setFocused(false)}
+          onFocus={(event) =>
+            setFocused(event.currentTarget.matches(":focus-visible"))
+          }
           onBlur={() => setFocused(false)}
           onClick={(event) => {
             if (open) {
@@ -312,10 +370,12 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             setOpen(true);
           }}
           className={cn(
-            "relative flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform duration-300 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 mobile:h-20 mobile:w-20",
+            "relative flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform duration-300 focus-visible:outline-none forced-colors:focus-visible:outline forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-4 mobile:h-20 mobile:w-20",
+            hovered && "scale-105",
             theme.status,
           )}
           style={{
+            cursor: hovered ? "pointer" : "default",
             filter:
               variant === "member"
                 ? "drop-shadow(0 18px 30px rgba(34,211,238,0.22))"
@@ -326,6 +386,7 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             state={slimeState}
             expression={slimeExpression}
             disconnected={disconnected}
+            focused={focused}
             peeked={peeked}
             size={compact ? COMPACT_LAUNCHER_SLIME_SIZE : LAUNCHER_SLIME_SIZE}
             className="relative"
