@@ -60,6 +60,37 @@ const ATTENTION_LINES: Record<AssistantVariant, readonly string[]> = {
   ],
 };
 
+function isSlimeClick(event: React.MouseEvent<HTMLButtonElement>): boolean {
+  if (event.detail === 0) return true;
+
+  const canvas = event.currentTarget.querySelector("canvas");
+  if (!canvas) return true;
+
+  const bounds = canvas.getBoundingClientRect();
+  if (bounds.width <= 0 || bounds.height <= 0) return true;
+
+  const x = (event.clientX - bounds.left) / bounds.width;
+  const y = (event.clientY - bounds.top) / bounds.height;
+
+  if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+
+  const context = canvas.getContext("2d");
+  if (!context) return true;
+
+  const px = Math.min(
+    canvas.width - 1,
+    Math.max(0, Math.floor(x * canvas.width)),
+  );
+  const py = Math.min(
+    canvas.height - 1,
+    Math.max(0, Math.floor(y * canvas.height)),
+  );
+
+  const alpha = context.getImageData(px, py, 1, 1).data[3] ?? 0;
+
+  return alpha > 16;
+}
+
 function subscribeOnline(onChange: () => void) {
   window.addEventListener("online", onChange);
   window.addEventListener("offline", onChange);
@@ -261,11 +292,13 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          onClick={() => {
+          onClick={(event) => {
             if (open) {
               setOpen(false);
               return;
             }
+
+            if (!isSlimeClick(event)) return;
 
             setPeeked(false);
             setChatStatus("ready");
@@ -279,14 +312,16 @@ export function AssistantWidget({ variant }: AssistantWidgetProps) {
             setOpen(true);
           }}
           className={cn(
-            "relative flex h-24 w-24 items-center justify-center rounded-full border p-0 backdrop-blur-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 mobile:h-20 mobile:w-20",
-            theme.launcher,
+            "relative flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform duration-300 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 mobile:h-20 mobile:w-20",
+            theme.status,
           )}
+          style={{
+            filter:
+              variant === "member"
+                ? "drop-shadow(0 18px 30px rgba(34,211,238,0.22))"
+                : "drop-shadow(0 18px 30px rgba(151,71,255,0.26))",
+          }}
         >
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(80%_80%_at_50%_20%,rgba(255,255,255,0.12),transparent_65%)]"
-          />
           <AssistantSlime
             state={slimeState}
             expression={slimeExpression}

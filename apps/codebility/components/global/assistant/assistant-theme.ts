@@ -1,7 +1,6 @@
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 
 export interface AssistantTheme {
-  launcher: string;
   launcherHud: string;
   closeBadge: string;
   panel: string;
@@ -30,8 +29,6 @@ export interface AssistantTheme {
 
 export const assistantTheme: Record<AssistantVariant, AssistantTheme> = {
   public: {
-    launcher:
-      "border-white/15 bg-[#0b0813]/90 text-[#f6f2ff] shadow-[0_18px_50px_-12px_rgba(151,71,255,0.55)] hover:scale-[1.04] hover:border-[#a78bfa]/50 focus-visible:ring-[#a78bfa] focus-visible:ring-offset-[#030303]",
     launcherHud:
       "border-white/10 bg-[#0b0813]/90 text-[#e9e2ff] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)]",
     closeBadge: "border-[#a78bfa]/50 bg-[#0b0813] text-[#e9e2ff]",
@@ -67,8 +64,6 @@ export const assistantTheme: Record<AssistantVariant, AssistantTheme> = {
     cornerSecondary: "",
   },
   member: {
-    launcher:
-      "border-white/15 bg-[#051015]/90 text-[#ecfdff] shadow-[0_18px_50px_-12px_rgba(34,211,238,0.5)] hover:scale-[1.04] hover:border-[#22d3ee]/50 focus-visible:ring-[#22d3ee] focus-visible:ring-offset-[#030303]",
     launcherHud:
       "border-white/10 bg-[#051015]/90 text-[#d9f9ff] shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)]",
     closeBadge: "border-[#22d3ee]/50 bg-[#051015] text-[#d9f9ff]",
