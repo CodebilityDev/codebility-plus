@@ -14,11 +14,8 @@ function LandingNumbers() {
           eyebrowVariant="outline"
           align="center"
           eyebrow="BY THE NUMBERS"
-          title={
-            <span className="bg-gradient-to-r from-[#F4F4F4] via-[#E9D5FF] to-[#A5F3FC] bg-clip-text text-transparent">
-              Proven results
-            </span>
-          }
+          title=""
+          accent="Proven results"
           description="Numbers from years of building products with clients around the world."
           className="gap-[var(--cb-space-20)]"
         />

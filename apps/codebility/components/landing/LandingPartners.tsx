@@ -12,11 +12,8 @@ function LandingPartners() {
           eyebrowVariant="outline"
           align="center"
           eyebrow="OUR PARTNERS"
-          title={
-            <span className="bg-gradient-to-r from-[#F4F4F4] via-[#E9D5FF] to-[#A5F3FC] bg-clip-text text-transparent">
-              You&apos;re in great company
-            </span>
-          }
+          title=""
+          accent="You&apos;re in great company"
           description="Teams across industries trust Codebility to design, build and ship."
         />
 

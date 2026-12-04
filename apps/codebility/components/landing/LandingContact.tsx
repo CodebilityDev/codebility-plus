@@ -32,11 +32,9 @@ export function LandingContact() {
           <Eyebrow variant="outline">{"LET'S CONNECT"}</Eyebrow>
           <h2
             id="contact-heading"
-            className="mt-[var(--cb-space-24)] text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[44px]"
+            className="cb-accent-text mt-[var(--cb-space-24)] text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-[44px]"
           >
-            <span className="bg-gradient-to-r from-[#F4F4F4] via-[#E9D5FF] to-[#A5F3FC] bg-clip-text text-transparent">
-              Let&apos;s build something together
-            </span>
+            Let&apos;s build something together
           </h2>
           <p className="mt-[var(--cb-space-16)] max-w-[560px] text-sm leading-6 text-[color:var(--cb-text-muted)]">
             Tell us about your project. Then pick a time for a free 30-minute
