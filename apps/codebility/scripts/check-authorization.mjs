@@ -29,7 +29,7 @@ const PUBLIC = new Set([
   "actions/global/nda-storage.ts#completeNdaRequest",
   "actions/global/account-settings.ts#checkUsernameAvailability",
   "actions/global/job-application.ts#submitJobApplication",
-  "actions/landing/strategy-call.ts#createStrategyCall",
+  "actions/global/strategy-call.ts#createStrategyCall",
 ]);
 
 const MUTATION =
