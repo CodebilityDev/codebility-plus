@@ -37,7 +37,8 @@ export function LandingFaq() {
           eyebrowVariant="outline"
           eyebrow="FAQS"
           eyebrowClassName="px-[var(--cb-space-20)] tracking-[0.08em]"
-          title="Common questions we get"
+          title=""
+          accent="Common questions we get"
           description="Everything clients and future CoDevs ask before getting started."
         />
 
