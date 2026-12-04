@@ -41,11 +41,7 @@ export function ServicesCta({ data }: { data: PortfolioData }) {
   return (
     <section className="relative border-t border-[color:var(--cb-border)] py-[7rem]">
       <LandingContainer>
-        <div className="relative overflow-hidden rounded-[var(--cb-radius-24)] border border-[color:color-mix(in_srgb,var(--cb-primary)_32%,transparent)] bg-[linear-gradient(135deg,#2A0B4D_0%,#160A24_42%,#0A0A0A_78%)]">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_0%_0%,color-mix(in_srgb,var(--cb-primary)_38%,transparent)_0%,transparent_62%)]"
-          />
+        <div className="relative overflow-hidden rounded-[var(--cb-radius-24)] border border-[color:color-mix(in_srgb,var(--cb-primary)_32%,transparent)] bg-[radial-gradient(ellipse_90%_130%_at_0%_0%,#281536_0%,#17111D_38%,#0A0A0A_76%)]">
           <div className="relative grid gap-[var(--cb-space-32)] px-[var(--cb-space-24)] py-[var(--cb-space-32)] sm:px-[var(--cb-space-40)] sm:py-[var(--cb-space-40)] lg:min-h-[445px] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-center lg:gap-[var(--cb-space-40)] lg:px-[var(--cb-space-64)] lg:py-[var(--cb-space-48)]">
             <div className="max-w-[460px]">
               <Eyebrow variant="outline" className="tracking-[0.14em]">
