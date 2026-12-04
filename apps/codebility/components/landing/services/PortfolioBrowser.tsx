@@ -4,7 +4,7 @@ import SectionError from "@/components/global/feedback/SectionError";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { SectionHeader } from "@/components/global/design-system/SectionHeader";
 import { PortfolioFilters, PortfolioFilterList } from "@/components/landing/services/PortfolioFilters";
-import { PortfolioGridSkeleton } from "@/components/landing/services/PortfolioGridSkeleton";
+import {PortfolioGridLoading} from "@/components/landing/services/PortfolioGridLoading";
 import { PortfolioInfiniteGrid } from "@/components/landing/services/PortfolioInfiniteGrid";
 import { PortfolioSearch, PortfolioSearchFallback } from "@/components/landing/services/PortfolioSearch";
 import {
@@ -100,8 +100,8 @@ export function PortfolioBrowser({ searchParams }: PortfolioBrowserProps) {
               </aside>
 
               <div className="min-w-0" id="portfolio-grid">
-                <Suspense fallback={<PortfolioGridSkeleton />}>
-                  <PortfolioCardsFrame fallback={<PortfolioGridSkeleton />}>
+                <Suspense fallback={<PortfolioGridLoading />}>
+                  <PortfolioCardsFrame fallback={<PortfolioGridLoading />}>
                     <PortfolioGrid searchParams={searchParams} />
                   </PortfolioCardsFrame>
                 </Suspense>
