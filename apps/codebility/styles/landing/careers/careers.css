@@ -400,14 +400,15 @@
 .careers-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 18px;
 }
 .careers-metric {
-  height: 220px;
+  height: 100%;
   background: rgb(244 244 244 / 0.045);
 }
 .careers-metric > p:nth-child(2) {
-  margin-top: 20px;
+  margin-top: 18px;
   font-size: 17px;
 }
 .careers-metric > p:last-child {
@@ -889,25 +890,33 @@
     min-height: 0;
   }
   .careers-metrics {
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .careers-metric {
-    height: auto;
-    min-height: 215px;
-    padding: 18px;
+    height: 172px;
+    min-height: 172px;
+    max-height: 172px;
+    padding: 12px 12px 14px;
+    border-radius: 16px;
+    overflow: hidden;
   }
   .careers-metric > div {
-    flex-wrap: wrap;
     gap: 8px;
   }
   .careers-metric > div > p {
-    font-size: 34px;
+    font-size: 20px;
+    line-height: 1;
   }
   .careers-metric > p:nth-child(2) {
-    font-size: 15px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.2;
   }
   .careers-metric > p:last-child {
-    font-size: 12px;
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.35;
   }
   .careers-form-panel {
     padding: 22px;
