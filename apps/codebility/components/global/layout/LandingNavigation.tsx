@@ -43,19 +43,38 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
-  // State to track the origin section (home or about)
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // Sync state when pathname changes
+  // Sync state when pathname or URL hash changes
   React.useEffect(() => {
-    if (pathname !== "/") {
-      setActiveSection(pathname.replace("/", ""));
-    } else if (pathname === "/" && !window.location.hash) {
-      setActiveSection("home");
-    }
+    const handleHashChange = () => {
+      const hash = window.location.hash;
+      if (pathname === "/") {
+        if (hash === "#people") {
+          setActiveSection("about");
+        } else {
+          setActiveSection("home");
+        }
+      } else {
+        setActiveSection(pathname.replace("/", ""));
+      }
+    };
+
+    // Run on mount and when pathname changes
+    handleHashChange();
+
+    // Listen to hash changes (e.g., when clicking About)
+    window.addEventListener("hashchange", handleHashChange);
+
+    // Optional: fallback for browsers that don't trigger hashchange
+    const interval = setInterval(handleHashChange, 100);
+
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+      clearInterval(interval);
+    };
   }, [pathname]);
 
-  // Restored handleSignOut function
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
@@ -67,7 +86,6 @@ export function LandingNavigation() {
     }
   };
 
-  // Function called when a navbar link is clicked
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -79,28 +97,20 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // Updated isNavActive to fix the highlight issue and ESLint error
+  // Clean isNavActive logic (no ESLint errors)
   const isNavActive = (href: string) => {
-    // For Home: active only if on home path AND origin is home
-    // We don't check href === "/" because it's always true for the Home link,
-    // which triggers the ESLint "unnecessary condition" error.
-    if (activeSection === "home" && pathname === "/") {
-      return true;
+    if (href === "/") {
+      return activeSection === "home" && pathname === "/";
     }
-
-    // For About: active only if on home path AND origin is about AND the link is "/#people"
-    if (activeSection === "about" && pathname === "/" && href === "/#people") {
-      return true;
+    if (href === "/#people") {
+      return activeSection === "about" && pathname === "/";
     }
-
-    // For Services, CoDevs, Careers: active if pathname matches
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
     if (href === "/services") {
       return pathname === "/services" || pathname.startsWith("/services/");
     }
-
     return pathname === href;
   };
 
@@ -111,7 +121,6 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // Fixed initials to resolve the unsafe call error
   const displayName = user
     ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
     : "";
