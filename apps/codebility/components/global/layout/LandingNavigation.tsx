@@ -43,21 +43,28 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
-  // 1. STATE PARA MAALALA KUNG SAAN NAG-ORIGIN (HOME OR ABOUT)
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // 2. I-SYNC ANG STATE KAPAG NAGBAGO ANG PATHNAME
   React.useEffect(() => {
-    // Kapag lumipat ng page (e.g., /services, /codevs), i-reset ang activeSection
     if (pathname !== "/") {
       setActiveSection(pathname.replace("/", ""));
     } else if (pathname === "/" && !window.location.hash) {
-      // Kung nasa "/" at walang hash, default sa home
       setActiveSection("home");
     }
   }, [pathname]);
 
-  // 3. FUNCTION NA TATAWAGIN KAPAG PININDOT ANG NAVBAR LINKS
+  // IBINALIK ANG HANDLESIGNOUT FUNCTION
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      clearNavUser();
+      setSigningOut(false);
+      setMobileOpen(false);
+    }
+  };
+
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -69,27 +76,20 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // 4. I-UPDATE ANG ISNAVACTIVE LOGIC (Gamit ang activeSection)
+  // INAYOS ANG ISNAVACTIVE PARA MAWALA ANG "UNNECESSARY CONDITIONAL" ERROR
   const isNavActive = (href: string) => {
-    // Para sa Home
-    if (href === "/") {
-      return activeSection === "home" && pathname === "/";
+    if (activeSection === "home" && pathname === "/" && href === "/") {
+      return true;
     }
-
-    // Para sa About
-    if (href === "/#people") {
-      return activeSection === "about" && pathname === "/";
+    if (activeSection === "about" && pathname === "/" && href === "/#people") {
+      return true;
     }
-
-    // Para sa ibang pages (Services, CoDevs)
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
-
     if (href === "/services") {
       return pathname === "/services" || pathname.startsWith("/services/");
     }
-
     return pathname === href;
   };
 
@@ -100,12 +100,13 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
+  // INAYOS ANG INITIALS PARA MAWALA ANG UNSAFE CALL ERROR
   const displayName = user
     ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
     : "";
   const initials = user
-    ? [user.first_name[0], user.last_name[0]].filter(Boolean).join("") ||
-      user.email.slice(0, 2)
+    ? [user.first_name?.[0], user.last_name?.[0]].filter(Boolean).join("") ||
+      user.email?.slice(0, 2) || ""
     : "";
   const menuItems = user
     ? getMenuItems(
@@ -123,7 +124,7 @@ export function LandingNavigation() {
             href="/"
             aria-label="Codebility home"
             prefetch={true}
-            onClick={() => handleNavClick("/")} // Reset sa home
+            onClick={() => handleNavClick("/")}
             className="shrink-0 rounded-[var(--cb-radius-full)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)]"
           >
             <Wordmark width={170} priority />
@@ -141,7 +142,7 @@ export function LandingNavigation() {
               >
                 <Link 
                   href={link.href} 
-                  onClick={() => handleNavClick(link.href)} // I-set ang active section
+                  onClick={() => handleNavClick(link.href)}
                 >
                   {link.label}
                 </Link>
@@ -304,7 +305,7 @@ export function LandingNavigation() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  onClick={() => handleNavClick(link.href)} // I-set ang active section
+                  onClick={() => handleNavClick(link.href)}
                   className={
                     "flex h-[var(--cb-size-44)] items-center rounded-[var(--cb-radius-full)] px-[var(--cb-space-16)] text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] " +
                     (isNavActive(link.href)
