@@ -51,10 +51,8 @@ export default async function LandingPage({
       <LandingNumbers />
       <LandingProcess />
       
-      {/* Scroll anchor for the navbar "About" link (href="/#people") */}
-     <section id="people">
+      {/* Removed duplicate id="people" wrapper as requested in PR review */}
       <LandingPeople searchParams={searchParams} />
-     </section>
       
       <LandingStories />
       <LandingFaq />
