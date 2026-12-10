@@ -45,7 +45,7 @@ export function LandingNavigation() {
   
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // Restored: Scroll lock and Escape key to close mobile menu
+  // 1. Restored: Scroll lock and Escape key to close mobile menu
   React.useEffect(() => {
     if (!mobileOpen) return;
 
@@ -64,7 +64,7 @@ export function LandingNavigation() {
     };
   }, [mobileOpen]);
 
-  // Restored: Auto-close when viewport reaches 1024px
+  // 2. Restored: Auto-close when viewport reaches 1024px
   React.useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
     const handleChange = () => {
@@ -76,7 +76,7 @@ export function LandingNavigation() {
     return () => media.removeEventListener("change", handleChange);
   }, []);
 
-  // Fixed: Sync state based on pathname AND hash changes
+  // 3. Fixed: Sync state based on pathname AND hash changes
   React.useEffect(() => {
     const handleHashChange = () => {
       if (pathname === "/") {
@@ -107,7 +107,6 @@ export function LandingNavigation() {
     }
   };
 
-  // Function called when a navbar link is clicked
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -119,26 +118,20 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // STRICT isNavActive logic to prevent multiple highlights
+  // 4. Strict isNavActive logic to prevent multiple highlights
   const isNavActive = (href: string) => {
-    // Home is active ONLY if on the exact home path AND origin is home
     if (href === "/") {
       return pathname === "/" && activeSection === "home";
     }
-
-    // About is active ONLY if on home path AND origin is about
     if (href === "/#people") {
       return pathname === "/" && activeSection === "about";
     }
-
-    // Services and CoDevs follow path matching
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
     if (href === "/services") {
       return pathname === "/services" || pathname.startsWith("/services/");
     }
-
     return pathname === href;
   };
 
