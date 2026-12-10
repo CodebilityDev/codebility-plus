@@ -36,9 +36,6 @@ loadEnvForRuntime();
  * @type {import('next').NextConfig}
  */
 const config = {
-  // 1. IDINAGDAG PARA SA NETWORK ACCESS (mobile testing)
-  allowedDevOrigins: ['192.168.1.10'], // Palitan ng aktwal na IP address mo
-  
   cacheComponents: true,
   partialPrefetching: true,
   reactStrictMode: true,
