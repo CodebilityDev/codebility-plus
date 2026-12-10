@@ -81,12 +81,15 @@ export function LandingNavigation() {
 
   // Updated isNavActive to fix the "unnecessary conditional" error
   const isNavActive = (href: string) => {
-    if (activeSection === "home" && pathname === "/" && href === "/") {
+    // For Home
+    if (activeSection === "home" && pathname === "/") {
       return true;
     }
+    // For About
     if (activeSection === "about" && pathname === "/" && href === "/#people") {
       return true;
     }
+    // For other pages
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
@@ -108,8 +111,8 @@ export function LandingNavigation() {
     ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
     : "";
   const initials = user
-    ? [user.first_name?.[0], user.last_name?.[0]].filter(Boolean).join("") ||
-      user.email?.slice(0, 2) || ""
+    ? [user.first_name.charAt(0), user.last_name.charAt(0)].filter(Boolean).join("") ||
+      user.email.slice(0, 2)
     : "";
   const menuItems = user
     ? getMenuItems(
