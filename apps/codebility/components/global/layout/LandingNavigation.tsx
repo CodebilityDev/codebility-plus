@@ -43,49 +43,27 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
+  // 1. State para maalala kung saan ka nanggaling (Home o About)
+  // Default ay "home" kapag unang load.
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // Sync state when pathname or URL hash changes
+  // 2. I-sync ANG STATE KAPAG NAGBAGO ANG PATHNAME (halimbawa pumunta ka sa /services)
   React.useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash;
-      if (pathname === "/") {
-        if (hash === "#people") {
-          setActiveSection("about");
-        } else {
-          setActiveSection("home");
-        }
-      } else {
-        setActiveSection(pathname.replace("/", ""));
+    if (pathname !== "/") {
+      setActiveSection(pathname.replace("/", ""));
+    } else {
+      // Kapag nasa "/" ka, titingnan natin kung may #people hash.
+      // Pero hindi natin ito gagawing basehan sa tabs (All, Admin, etc.)
+      // Ang mahalaga, kapag nag-refresh ka sa /#people, mag-stay siya sa About.
+      if (typeof window !== "undefined" && window.location.hash === "#people") {
+        setActiveSection("about");
+      } else if (!window.location.hash) {
+        setActiveSection("home");
       }
-    };
-
-    // Run on mount and when pathname changes
-    handleHashChange();
-
-    // Listen to hash changes (e.g., when clicking About)
-    window.addEventListener("hashchange", handleHashChange);
-
-    // Optional: fallback for browsers that don't trigger hashchange
-    const interval = setInterval(handleHashChange, 100);
-
-    return () => {
-      window.removeEventListener("hashchange", handleHashChange);
-      clearInterval(interval);
-    };
+    }
   }, [pathname]);
 
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      clearNavUser();
-      setSigningOut(false);
-      setMobileOpen(false);
-    }
-  };
-
+  // 3. Function na tatawagin KAPAG PININDOT ANG NAVBAR LINKS
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -97,21 +75,38 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // Clean isNavActive logic (no ESLint errors)
+  // 4. TAMANG ISNAVACTIVE LOGIC (Walang ESLint errors)
   const isNavActive = (href: string) => {
+    // Para sa Home
     if (href === "/") {
       return activeSection === "home" && pathname === "/";
     }
+
+    // Para sa About
     if (href === "/#people") {
       return activeSection === "about" && pathname === "/";
     }
+
+    // Para sa ibang pages (Services, CoDevs, Careers)
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
     if (href === "/services") {
       return pathname === "/services" || pathname.startsWith("/services/");
     }
+
     return pathname === href;
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      clearNavUser();
+      setSigningOut(false);
+      setMobileOpen(false);
+    }
   };
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
