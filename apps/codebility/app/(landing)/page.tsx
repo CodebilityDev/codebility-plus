@@ -51,10 +51,10 @@ export default async function LandingPage({
       <LandingNumbers />
       <LandingProcess />
       
-      {/* 1. DITO NATIN IDINAGDAG ANG ID="people" */}
-      <section id="people">
-        <LandingPeople searchParams={searchParams} />
-      </section>
+      {/* Scroll anchor for the navbar "About" link (href="/#people") */}
+     <section id="people">
+      <LandingPeople searchParams={searchParams} />
+     </section>
       
       <LandingStories />
       <LandingFaq />
