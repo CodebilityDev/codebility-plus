@@ -43,8 +43,10 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
+  // State to track the origin section (home or about)
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
+  // Sync state when pathname changes
   React.useEffect(() => {
     if (pathname !== "/") {
       setActiveSection(pathname.replace("/", ""));
@@ -53,7 +55,7 @@ export function LandingNavigation() {
     }
   }, [pathname]);
 
-  // IBINALIK ANG HANDLESIGNOUT FUNCTION
+  // Restored handleSignOut function
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
@@ -65,6 +67,7 @@ export function LandingNavigation() {
     }
   };
 
+  // Function called when a navbar link is clicked
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -76,7 +79,7 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // INAYOS ANG ISNAVACTIVE PARA MAWALA ANG "UNNECESSARY CONDITIONAL" ERROR
+  // Updated isNavActive to fix the "unnecessary conditional" error
   const isNavActive = (href: string) => {
     if (activeSection === "home" && pathname === "/" && href === "/") {
       return true;
@@ -100,7 +103,7 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // INAYOS ANG INITIALS PARA MAWALA ANG UNSAFE CALL ERROR
+  // Fixed initials to resolve the unsafe call error
   const displayName = user
     ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
     : "";
