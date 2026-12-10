@@ -50,7 +50,12 @@ export default async function LandingPage({
       <LandingServices />
       <LandingNumbers />
       <LandingProcess />
-      <LandingPeople searchParams={searchParams} />
+      
+      {/* 1. DITO NATIN IDINAGDAG ANG ID="people" */}
+      <section id="people">
+        <LandingPeople searchParams={searchParams} />
+      </section>
+      
       <LandingStories />
       <LandingFaq />
       <LandingCommunity codevs={codevs} />

@@ -12,7 +12,8 @@ function LandingPartners() {
           eyebrowVariant="outline"
           align="center"
           eyebrow="OUR PARTNERS"
-          title="You're in great company"
+          title=""
+          accent="You&apos;re in great company"
           description="Teams across industries trust Codebility to design, build and ship."
         />
 

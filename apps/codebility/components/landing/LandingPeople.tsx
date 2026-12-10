@@ -137,7 +137,8 @@ function LandingPeople({ searchParams }: LandingPeopleProps) {
       <LandingContainer className="flex flex-col gap-[var(--cb-space-32)]">
         <SectionHeader
           align="center"
-          title="Meet the people behind Codebility"
+          title=""
+          accent="Meet the people behind Codebility"
           description="Admins, mentors and CoDevs who turn ideas into shipped products."
         />
 
