@@ -45,7 +45,7 @@ export function LandingNavigation() {
   
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // 1. Restored: Scroll lock and Escape key to close mobile menu
+  // Restored: Scroll lock and Escape key to close mobile menu
   React.useEffect(() => {
     if (!mobileOpen) return;
 
@@ -64,7 +64,7 @@ export function LandingNavigation() {
     };
   }, [mobileOpen]);
 
-  // 2. Restored: Auto-close when viewport reaches 1024px
+  // Restored: Auto-close when viewport reaches 1024px
   React.useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
     const handleChange = () => {
@@ -76,7 +76,7 @@ export function LandingNavigation() {
     return () => media.removeEventListener("change", handleChange);
   }, []);
 
-  // 3. Fixed: Sync state based on pathname AND hash changes
+  // Fixed: Sync state based on pathname AND hash changes
   React.useEffect(() => {
     const handleHashChange = () => {
       if (pathname === "/") {
@@ -90,10 +90,7 @@ export function LandingNavigation() {
       }
     };
 
-    // Run on mount and pathname change
     handleHashChange();
-
-    // Listen to hash changes (back button, manual typing)
     window.addEventListener("hashchange", handleHashChange);
 
     return () => window.removeEventListener("hashchange", handleHashChange);
@@ -122,19 +119,19 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // Updated isNavActive to fix the highlight issue and ESLint error
+  // STRICT isNavActive logic to prevent multiple highlights
   const isNavActive = (href: string) => {
-    // For Home: active only if on home path AND origin is home
-    if (activeSection === "home" && pathname === "/") {
-      return true;
+    // Home is active ONLY if on the exact home path AND origin is home
+    if (href === "/") {
+      return pathname === "/" && activeSection === "home";
     }
 
-    // For About: active only if on home path AND origin is about AND the link is "/#people"
-    if (activeSection === "about" && pathname === "/" && href === "/#people") {
-      return true;
+    // About is active ONLY if on home path AND origin is about
+    if (href === "/#people") {
+      return pathname === "/" && activeSection === "about";
     }
 
-    // For Services, CoDevs, Careers: active if pathname matches
+    // Services and CoDevs follow path matching
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
