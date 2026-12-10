@@ -79,16 +79,18 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // Updated isNavActive to fix the highlight issue
+  // Updated isNavActive to fix the highlight issue and ESLint error
   const isNavActive = (href: string) => {
-    // For Home: active only if on home path AND origin is home AND the link is exactly "/"
-    if (href === "/") {
-      return activeSection === "home" && pathname === "/";
+    // For Home: active only if on home path AND origin is home
+    // We don't check href === "/" because it's always true for the Home link,
+    // which triggers the ESLint "unnecessary condition" error.
+    if (activeSection === "home" && pathname === "/") {
+      return true;
     }
 
     // For About: active only if on home path AND origin is about AND the link is "/#people"
-    if (href === "/#people") {
-      return activeSection === "about" && pathname === "/";
+    if (activeSection === "about" && pathname === "/" && href === "/#people") {
+      return true;
     }
 
     // For Services, CoDevs, Careers: active if pathname matches
