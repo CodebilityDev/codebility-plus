@@ -43,27 +43,74 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
-  // 1. State para maalala kung saan ka nanggaling (Home o About)
-  // Default ay "home" kapag unang load.
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
-  // 2. I-sync ANG STATE KAPAG NAGBAGO ANG PATHNAME (halimbawa pumunta ka sa /services)
+  // 1. Restored: Scroll lock and Escape key to close mobile menu
   React.useEffect(() => {
-    if (pathname !== "/") {
-      setActiveSection(pathname.replace("/", ""));
-    } else {
-      // Kapag nasa "/" ka, titingnan natin kung may #people hash.
-      // Pero hindi natin ito gagawing basehan sa tabs (All, Admin, etc.)
-      // Ang mahalaga, kapag nag-refresh ka sa /#people, mag-stay siya sa About.
-      if (typeof window !== "undefined" && window.location.hash === "#people") {
-        setActiveSection("about");
-      } else if (!window.location.hash) {
-        setActiveSection("home");
+    if (!mobileOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileOpen]);
+
+  // 2. Restored: Auto-close when viewport reaches 1024px
+  React.useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const handleChange = () => {
+      if (media.matches) setMobileOpen(false);
+    };
+
+    media.addEventListener("change", handleChange);
+
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
+
+  // 3. Fixed: Sync state based on pathname AND hash changes
+  React.useEffect(() => {
+    const handleHashChange = () => {
+      if (pathname === "/") {
+        if (window.location.hash === "#people") {
+          setActiveSection("about");
+        } else {
+          setActiveSection("home");
+        }
+      } else {
+        setActiveSection(pathname.replace("/", ""));
       }
-    }
+    };
+
+    // Run on mount and pathname change
+    handleHashChange();
+
+    // Listen to hash changes (back button, manual typing)
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () => window.removeEventListener("hashchange", handleHashChange);
   }, [pathname]);
 
-  // 3. Function na tatawagin KAPAG PININDOT ANG NAVBAR LINKS
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      clearNavUser();
+      setSigningOut(false);
+      setMobileOpen(false);
+    }
+  };
+
+  // Function called when a navbar link is clicked
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -75,19 +122,19 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // 4. TAMANG ISNAVACTIVE LOGIC (Walang ESLint errors)
+  // Updated isNavActive to fix the highlight issue and ESLint error
   const isNavActive = (href: string) => {
-    // Para sa Home
-    if (href === "/") {
-      return activeSection === "home" && pathname === "/";
+    // For Home: active only if on home path AND origin is home
+    if (activeSection === "home" && pathname === "/") {
+      return true;
     }
 
-    // Para sa About
-    if (href === "/#people") {
-      return activeSection === "about" && pathname === "/";
+    // For About: active only if on home path AND origin is about AND the link is "/#people"
+    if (activeSection === "about" && pathname === "/" && href === "/#people") {
+      return true;
     }
 
-    // Para sa ibang pages (Services, CoDevs, Careers)
+    // For Services, CoDevs, Careers: active if pathname matches
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
@@ -96,17 +143,6 @@ export function LandingNavigation() {
     }
 
     return pathname === href;
-  };
-
-  const handleSignOut = async () => {
-    setSigningOut(true);
-    try {
-      await signOut();
-    } finally {
-      clearNavUser();
-      setSigningOut(false);
-      setMobileOpen(false);
-    }
   };
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
