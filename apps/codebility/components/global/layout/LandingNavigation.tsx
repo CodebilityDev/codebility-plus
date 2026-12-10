@@ -43,8 +43,10 @@ export function LandingNavigation() {
   const [query, setQuery] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
   
+  // State to track the origin section (home or about)
   const [activeSection, setActiveSection] = React.useState<string>("home");
 
+  // Sync state when pathname changes
   React.useEffect(() => {
     if (pathname !== "/") {
       setActiveSection(pathname.replace("/", ""));
@@ -53,6 +55,7 @@ export function LandingNavigation() {
     }
   }, [pathname]);
 
+  // Restored handleSignOut function
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
@@ -64,6 +67,7 @@ export function LandingNavigation() {
     }
   };
 
+  // Function called when a navbar link is clicked
   const handleNavClick = (href: string) => {
     if (href === "/") {
       setActiveSection("home");
@@ -75,16 +79,19 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
-  // TAMANG ISNAVACTIVE LOGIC
+  // Updated isNavActive to fix the highlight issue
   const isNavActive = (href: string) => {
+    // For Home: active only if on home path AND origin is home AND the link is exactly "/"
     if (href === "/") {
       return activeSection === "home" && pathname === "/";
     }
 
+    // For About: active only if on home path AND origin is about AND the link is "/#people"
     if (href === "/#people") {
       return activeSection === "about" && pathname === "/";
     }
 
+    // For Services, CoDevs, Careers: active if pathname matches
     if (href === "/codevs") {
       return pathname.startsWith("/profiles") || pathname === "/codevs";
     }
@@ -102,6 +109,7 @@ export function LandingNavigation() {
     setMobileOpen(false);
   };
 
+  // Fixed initials to resolve the unsafe call error
   const displayName = user
     ? [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email
     : "";
