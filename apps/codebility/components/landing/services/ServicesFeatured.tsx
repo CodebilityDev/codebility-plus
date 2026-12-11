@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Briefcase, Globe, Sparkles, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@codevs/ui";
@@ -87,6 +87,32 @@ export function ServicesFeatured({
   const [announce, setAnnounce] = useState(false);
   const active = slides.find((item) => item.id === activeId) ?? slides[0];
   const slideIds = slides.map((item) => item.id).join("|");
+  const stripRef = useRef<HTMLDivElement>(null);
+  const scrolledIdRef = useRef(activeId);
+
+  useEffect(() => {
+    if (scrolledIdRef.current === activeId) return;
+    scrolledIdRef.current = activeId;
+
+    if (window.matchMedia("(min-width: 640px)").matches) return;
+
+    const strip = stripRef.current;
+    const card = strip?.querySelector<HTMLElement>(
+      `[data-thumbnail-id="${CSS.escape(activeId)}"]`,
+    );
+
+    if (!strip || !card) return;
+
+    const padding = parseFloat(getComputedStyle(strip).scrollPaddingLeft) || 0;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    strip.scrollTo({
+      left: card.offsetLeft - padding,
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, [activeId]);
 
   useEffect(() => {
     const ids = slideIds ? slideIds.split("|") : [];
@@ -235,10 +261,11 @@ export function ServicesFeatured({
         </article>
 
         <div
+          ref={stripRef}
           role="group"
           aria-label="Featured project thumbnails"
           tabIndex={0}
-          className="scrollbar-hide flex snap-x snap-mandatory gap-[var(--cb-space-16)] overflow-x-auto pb-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)]"
+          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] sm:mx-0 sm:scroll-px-0 sm:pt-0 sm:gap-[var(--cb-space-16)] sm:px-0"
         >
           {thumbnailSlides.map((item) => {
             const meta =
@@ -251,6 +278,7 @@ export function ServicesFeatured({
             <button
               key={item.id}
               type="button"
+              data-thumbnail-id={item.id}
               aria-controls="featured-project-panel"
               aria-label={`Show ${item.name}`}
               aria-pressed={selected}
@@ -259,19 +287,19 @@ export function ServicesFeatured({
                 setAnnounce(true);
               }}
               className={cn(
-                "group flex w-[82%] shrink-0 snap-start flex-col overflow-hidden rounded-[var(--cb-radius-16)] border bg-[color:var(--cb-surface-2)] text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)] sm:w-[calc(50%-8px)] lg:w-[calc(25%-12px)]",
+                "group flex w-[44%] shrink-0 snap-start flex-col overflow-hidden rounded-[var(--cb-radius-12)] border text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)] sm:w-[calc(50%-8px)] sm:rounded-[var(--cb-radius-16)] lg:w-[calc(25%-12px)]",
                 selected
-                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] ring-1 ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
-                  : "border-[color:var(--cb-border)] hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)]",
+                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_8%,var(--cb-surface-2))] ring-1 sm:bg-[color:var(--cb-surface-2)] ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
+                  : "border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)]",
               )}
             >
-              <span className="relative block aspect-[2.05/1] w-full overflow-hidden bg-[color:var(--cb-surface)]">
+              <span className="relative block aspect-[16/10] w-full overflow-hidden bg-[color:var(--cb-surface)] sm:aspect-[2.05/1]">
                 {item.imageSrc ? (
                   <Image
                     src={item.imageSrc}
                     alt=""
                     fill
-                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 45vw"
                     loading="lazy"
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
@@ -283,17 +311,34 @@ export function ServicesFeatured({
                 )}
               </span>
 
-              <span className="flex flex-1 flex-col gap-[var(--cb-space-4)] p-[var(--cb-space-20)]">
-                <span className="text-[17px] font-semibold leading-5 text-[color:var(--cb-text)]">
+              <span className="flex flex-1 flex-col gap-[var(--cb-space-4)] p-[var(--cb-space-12)] sm:p-[var(--cb-space-20)]">
+                <span className="truncate text-sm font-semibold leading-5 text-[color:var(--cb-text)] sm:overflow-visible sm:whitespace-normal sm:text-[17px]">
                   {item.name}
                 </span>
-                <span className="line-clamp-1 text-[13px] leading-4 text-[color:var(--cb-text-muted)]">
+                <span className="hidden text-[13px] leading-4 text-[color:var(--cb-text-muted)] sm:line-clamp-1">
                   {meta}
                 </span>
               </span>
             </button>
             );
           })}
+        </div>
+
+        <div
+          aria-hidden
+          className="flex justify-center gap-[var(--cb-space-6)] sm:hidden"
+        >
+          {thumbnailSlides.map((item) => (
+            <span
+              key={item.id}
+              className={cn(
+                "h-[6px] rounded-[var(--cb-radius-full)] transition-[width] duration-300 motion-reduce:transition-none",
+                item.id === active.id
+                  ? "w-[18px] bg-[color:var(--cb-primary)]"
+                  : "w-[6px] bg-[color:var(--cb-border)]",
+              )}
+            />
+          ))}
         </div>
       </LandingContainer>
     </section>
