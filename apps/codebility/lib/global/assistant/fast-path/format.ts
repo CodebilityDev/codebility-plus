@@ -145,6 +145,26 @@ function formatMyWork(data: unknown): string {
   return lines.join("\n");
 }
 
+function formatTaskCollection(
+  title: string,
+  data: unknown,
+  envelope: AssistantEnvelope<unknown>,
+  emptyText: string,
+): string {
+  const tasks = asArray(asRecord(data).tasks);
+  const totalCount = asNumber(envelope.page?.totalCount);
+  const found = totalCount ?? tasks.length;
+
+  if (found === 0) return emptyText;
+
+  const shown = tasks.length < found ? ", showing " + tasks.length : "";
+  const lines = [title + " (" + plural(found, "task") + shown + "):"];
+
+  for (const task of tasks) lines.push(taskLine(task));
+
+  return lines.join("\n");
+}
+
 function formatActivity(data: unknown): string {
   const activity = asArray(asRecord(data).activity).map(asRecord);
 
@@ -205,6 +225,20 @@ export function formatFastReadResult(
   switch (command.kind) {
     case "my-tasks":
       return formatMyWork(data);
+    case "due-today":
+      return formatTaskCollection(
+        "Tasks due today",
+        data,
+        envelope,
+        "No tasks are due today.",
+      );
+    case "overdue":
+      return formatTaskCollection(
+        "Overdue tasks",
+        data,
+        envelope,
+        "No overdue tasks.",
+      );
     case "projects":
       return formatProjects(data);
     case "identity":

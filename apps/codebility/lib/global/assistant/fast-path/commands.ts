@@ -1,5 +1,7 @@
 export type FastReadCommand =
   | { kind: "my-tasks" }
+  | { kind: "due-today" }
+  | { kind: "overdue" }
   | { kind: "projects" }
   | { kind: "identity" }
   | { kind: "activity" }
@@ -37,6 +39,16 @@ export function parseFastReadCommand(text: string): FastReadCommand | null {
   if (!normalized) return null;
 
   if (normalized === "my tasks") return { kind: "my-tasks" };
+  if (normalized === "due today" || normalized === "my tasks due today") {
+    return { kind: "due-today" };
+  }
+  if (
+    normalized === "overdue" ||
+    normalized === "overdue tasks" ||
+    normalized === "my overdue tasks"
+  ) {
+    return { kind: "overdue" };
+  }
   if (normalized === "list projects" || normalized === "my projects") {
     return { kind: "projects" };
   }
@@ -54,10 +66,37 @@ export function parseFastReadCommand(text: string): FastReadCommand | null {
   return { kind: "search", term };
 }
 
+function isoDateOffset(days: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function taskFilterInput(input: Record<string, unknown>): Record<string, unknown> {
+  return {
+    assigneeIds: ["me"],
+    limit: 10,
+    orderBy: "dueDate",
+    ...input,
+  };
+}
+
 export function toFastReadToolCall(command: FastReadCommand): FastReadToolCall {
   switch (command.kind) {
     case "my-tasks":
       return { toolName: "getMyWork", input: {} };
+    case "due-today": {
+      const today = isoDateOffset(0);
+      return {
+        toolName: "searchTasks",
+        input: taskFilterInput({ dueAfter: today, dueBefore: today }),
+      };
+    }
+    case "overdue":
+      return {
+        toolName: "searchTasks",
+        input: taskFilterInput({ dueBefore: isoDateOffset(-1) }),
+      };
     case "projects":
       return { toolName: "listProjects", input: {} };
     case "identity":

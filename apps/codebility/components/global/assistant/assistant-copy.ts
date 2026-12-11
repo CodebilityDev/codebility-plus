@@ -3,6 +3,7 @@ export type AssistantVariant = "public" | "member";
 export interface AssistantSuggestion {
   label: string;
   prompt: string;
+  inputPrefix?: string;
 }
 
 export interface AssistantCopy {
@@ -19,9 +20,16 @@ const publicSuggestions: AssistantSuggestion[] = [
 
 const memberSuggestions: AssistantSuggestion[] = [
   { label: "My tasks", prompt: "My tasks" },
+  { label: "Due today", prompt: "Due today" },
+  { label: "Overdue", prompt: "Overdue" },
   { label: "My projects", prompt: "My projects" },
   { label: "Recent activity", prompt: "Recent activity" },
   { label: "My access", prompt: "My access" },
+  {
+    label: "Search tasks",
+    prompt: "search task ",
+    inputPrefix: "search task ",
+  },
 ];
 
 function publicGreeting(pathname: string) {

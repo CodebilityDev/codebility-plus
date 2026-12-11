@@ -656,7 +656,15 @@ export function AssistantPanel({
                   <button
                     key={suggestion.label}
                     type="button"
-                    onClick={() => submit(suggestion.prompt)}
+                    onClick={() => {
+                      if (suggestion.inputPrefix) {
+                        setInput(suggestion.inputPrefix);
+                        inputRef.current?.focus();
+                        return;
+                      }
+
+                      submit(suggestion.prompt);
+                    }}
                     className={cn(
                       "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
                       theme.suggestion,

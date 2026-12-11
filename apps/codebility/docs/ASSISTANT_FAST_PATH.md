@@ -17,6 +17,8 @@ The message must match the whole command. Matching is case-insensitive, repeated
 | Message | Result | Tool |
 |---|---|---|
 | `My tasks` | Open task counts, top tasks and suggestions | `getMyWork` |
+| `Due today` or `My tasks due today` | Tasks assigned to the member with a due date of today | `searchTasks` |
+| `Overdue`, `Overdue tasks` or `My overdue tasks` | Tasks assigned to the member past their due date | `searchTasks` |
 | `My projects` or `List projects` | Accessible projects with status and counts | `listProjects` |
 | `Recent activity` | Recent task activity | `getActivity` |
 | `My access` or `Whoami` | Name, role, permissions and project access | `whoami` |
@@ -105,6 +107,7 @@ A read command executes one read-only tool. A create task command resolves the p
 ## Limitations
 
 - Exact grammar only. There is no free-form conversion and no paraphrase support.
+- Due today and overdue use the current UTC day.
 - No follow-up context. Every message is parsed on its own, so "do the same for Beta" is not a command.
 - Project and column names must match exactly, ignoring case, and must resolve to one item. There is no fuzzy matching.
 - The project needs an active sprint with a board, otherwise the route returns a clarification.
