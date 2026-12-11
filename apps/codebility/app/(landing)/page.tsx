@@ -50,7 +50,10 @@ export default async function LandingPage({
       <LandingServices />
       <LandingNumbers />
       <LandingProcess />
+      
+      {/* Removed duplicate id="people" wrapper as requested in PR review */}
       <LandingPeople searchParams={searchParams} />
+      
       <LandingStories />
       <LandingFaq />
       <LandingCommunity codevs={codevs} />
