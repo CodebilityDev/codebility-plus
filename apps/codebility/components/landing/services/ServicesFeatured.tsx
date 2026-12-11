@@ -287,7 +287,7 @@ export function ServicesFeatured({
               className={cn(
                 "group flex w-[44%] shrink-0 snap-start flex-col overflow-hidden rounded-[var(--cb-radius-12)] border text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)] sm:w-[calc(50%-8px)] sm:rounded-[var(--cb-radius-16)] lg:w-[calc(25%-12px)]",
                 selected
-                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_8%,var(--cb-surface-2))] ring-1 ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
+                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_8%,var(--cb-surface-2))] ring-1 sm:bg-[color:var(--cb-surface-2)] ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
                   : "border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)]",
               )}
             >
@@ -310,7 +310,7 @@ export function ServicesFeatured({
               </span>
 
               <span className="flex flex-1 flex-col gap-[var(--cb-space-4)] p-[var(--cb-space-12)] sm:p-[var(--cb-space-20)]">
-                <span className="truncate text-sm font-semibold leading-5 text-[color:var(--cb-text)] sm:text-[17px]">
+                <span className="truncate text-sm font-semibold leading-5 text-[color:var(--cb-text)] sm:overflow-visible sm:whitespace-normal sm:text-[17px]">
                   {item.name}
                 </span>
                 <span className="hidden text-[13px] leading-4 text-[color:var(--cb-text-muted)] sm:line-clamp-1">
