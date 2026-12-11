@@ -2,10 +2,28 @@
 
 import { cn } from "@codevs/ui";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import * as React from "react";
 import { createPortal } from "react-dom";
 
+import { AssistantNudge } from "@/components/global/assistant/AssistantNudge";
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
+import type {
+  NudgeState,
+  NudgeStorage,
+} from "@/components/global/assistant/assistant-nudge";
+import {
+  canShowNudge,
+  dismissNudgeForSession,
+  EMPTY_NUDGE_STATE,
+  getNudgeStorage,
+  markNudgeShown,
+  nextNudgeDelayMs,
+  NUDGE_INTERVAL_MS,
+  NUDGE_VISIBLE_MS,
+  nudgePhrase,
+  readNudgeState,
+} from "@/components/global/assistant/assistant-nudge";
 import type {
   AssistantChatStatus,
   AssistantConnectionErrors,
@@ -40,27 +58,9 @@ const LAUNCHER_SLIME_SIZE = 88;
 const COMPACT_LAUNCHER_SLIME_SIZE = 72;
 const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const BUBBLE_SPACE_QUERY = "(min-height: 13rem)";
-const BUBBLE_FIRST_DELAY_MS = 12_000;
-const BUBBLE_VISIBLE_MS = 7_000;
-const BUBBLE_INTERVAL_MS = 45_000;
 const OFFLINE_BUBBLE = "Signal lost. Reconnecting...";
 const PEEK_RETURN_MS = 1_600;
 const SLIME_HIT_ALPHA = 16;
-
-const ATTENTION_LINES: Record<AssistantVariant, readonly string[]> = {
-  member: [
-    "Need a hand?",
-    "Ask me about your tasks.",
-    "I can open pages for you.",
-    "Try: my tasks",
-  ],
-  public: [
-    "Need a hand?",
-    "Ask about Codebility.",
-    "I can answer questions.",
-    "Try: services",
-  ],
-};
 
 function slimeAlphaAt(
   canvas: HTMLCanvasElement,
@@ -121,6 +121,7 @@ function getServerOnlineSnapshot() {
 
 export function AssistantWidget() {
   const { userId } = useAssistantIdentity();
+  const pathname = usePathname();
   const mode: AssistantVariant = userId ? "member" : "public";
   const menuOpen = useMenuOpen();
   const compact = useMediaQuery(MOBILE_QUERY);
@@ -143,11 +144,17 @@ export function AssistantWidget() {
   const [chatError, setChatError] = React.useState(false);
   const [unavailable, setUnavailable] = React.useState(false);
   const [historyError, setHistoryError] = React.useState(false);
-  const [bubble, setBubble] = React.useState<string | null>(null);
+  const [nudge, setNudge] = React.useState<string | null>(null);
+  const [nudgeDismissed, setNudgeDismissed] = React.useState(false);
+  const [launcherHovered, setLauncherHovered] = React.useState(false);
   const [peeked, setPeeked] = React.useState(true);
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
+  const launcherRef = React.useRef<HTMLButtonElement>(null);
   const peekTimerRef = React.useRef(0);
-  const bubbleIndexRef = React.useRef(0);
+  const nudgeStorageRef = React.useRef<NudgeStorage | null>(null);
+  const nudgeStateRef = React.useRef<NudgeState>(EMPTY_NUDGE_STATE);
+  const nudgeIndexRef = React.useRef(0);
+  const nudgeShownRef = React.useRef(0);
   const hoveredRef = React.useRef(false);
   const pointerFrameRef = React.useRef(0);
   const pendingPointerRef = React.useRef<{
@@ -159,12 +166,21 @@ export function AssistantWidget() {
   const panelId = baseId + "-panel";
   const titleId = baseId + "-title";
   const theme = assistantTheme[mode];
-  const attentionLines = ATTENTION_LINES[mode];
   const interacting = hovered || focused;
 
   React.useEffect(() => {
     if (menuOpen) setOpen(false);
   }, [menuOpen]);
+
+  React.useEffect(() => {
+    const storage = getNudgeStorage();
+    const state = readNudgeState(storage);
+
+    nudgeStorageRef.current = storage;
+    nudgeStateRef.current = state;
+    nudgeShownRef.current = state.count;
+    setNudgeDismissed(state.dismissed);
+  }, []);
 
   React.useEffect(() => {
     window.clearTimeout(peekTimerRef.current);
@@ -195,29 +211,64 @@ export function AssistantWidget() {
   }, [open]);
 
   React.useEffect(() => {
-    setBubble(null);
+    setNudge(null);
 
-    if (open || interacting || !online || peeked) return;
+    if (
+      nudgeDismissed ||
+      open ||
+      hovered ||
+      focused ||
+      launcherHovered ||
+      menuOpen ||
+      !online ||
+      !bubbleHasSpace
+    ) {
+      return;
+    }
 
+    if (!canShowNudge(nudgeStateRef.current)) return;
+
+    let showTimer = 0;
     let hideTimer = 0;
     let cycleTimer = 0;
 
     const show = () => {
-      const index = bubbleIndexRef.current % attentionLines.length;
-      bubbleIndexRef.current += 1;
-      setBubble(attentionLines[index] ?? null);
-      hideTimer = window.setTimeout(() => setBubble(null), BUBBLE_VISIBLE_MS);
-      cycleTimer = window.setTimeout(show, BUBBLE_INTERVAL_MS);
+      const current = nudgeStateRef.current;
+
+      if (!canShowNudge(current)) return;
+
+      setNudge(nudgePhrase(mode, nudgeIndexRef.current));
+      nudgeIndexRef.current += 1;
+      nudgeShownRef.current += 1;
+      nudgeStateRef.current = markNudgeShown(
+        nudgeStorageRef.current,
+        current,
+      );
+      hideTimer = window.setTimeout(() => setNudge(null), NUDGE_VISIBLE_MS);
+
+      if (canShowNudge(nudgeStateRef.current)) {
+        cycleTimer = window.setTimeout(show, NUDGE_INTERVAL_MS);
+      }
     };
 
-    const firstTimer = window.setTimeout(show, BUBBLE_FIRST_DELAY_MS);
+    showTimer = window.setTimeout(show, nextNudgeDelayMs(nudgeShownRef.current));
 
     return () => {
-      window.clearTimeout(firstTimer);
+      window.clearTimeout(showTimer);
       window.clearTimeout(hideTimer);
       window.clearTimeout(cycleTimer);
     };
-  }, [attentionLines, interacting, online, open, peeked]);
+  }, [
+    bubbleHasSpace,
+    focused,
+    hovered,
+    launcherHovered,
+    menuOpen,
+    mode,
+    nudgeDismissed,
+    online,
+    open,
+  ]);
 
   const handleChatStatusChange = React.useCallback(
     (status: AssistantChatStatus) => setChatStatus(status),
@@ -234,6 +285,33 @@ export function AssistantWidget() {
   );
 
   const closePanel = React.useCallback(() => setOpen(false), []);
+
+  const openAssistant = React.useCallback(
+    (restoreFocus: HTMLElement | null) => {
+      setPeeked(false);
+      setChatStatus("ready");
+      setChatError(false);
+      setUnavailable(false);
+      setHistoryError(false);
+      restoreFocusRef.current = restoreFocus;
+      setOpen(true);
+    },
+    [],
+  );
+
+  const handleNudgeOpen = React.useCallback(() => {
+    openAssistant(launcherRef.current);
+  }, [openAssistant]);
+
+  const handleNudgeDismiss = React.useCallback(() => {
+    nudgeStateRef.current = dismissNudgeForSession(
+      nudgeStorageRef.current,
+      nudgeStateRef.current,
+    );
+    setNudgeDismissed(true);
+    setNudge(null);
+    launcherRef.current?.focus();
+  }, []);
 
   React.useEffect(() => {
     return () => window.cancelAnimationFrame(pointerFrameRef.current);
@@ -271,10 +349,11 @@ export function AssistantWidget() {
 
   const handlePointerLeave = () => {
     pendingPointerRef.current = null;
+    setLauncherHovered(false);
     updateHovered(false);
   };
 
-  if (!mounted || menuOpen) return null;
+  if (!mounted || menuOpen || pathname.startsWith("/mochi")) return null;
 
   const busy = chatStatus === "submitted" || chatStatus === "streaming";
   const disconnected = !online;
@@ -296,12 +375,10 @@ export function AssistantWidget() {
       : interacting
         ? "curious"
         : "neutral";
-  const bubbleText =
-    open || interacting || peeked
-      ? null
-      : disconnected
-        ? OFFLINE_BUBBLE
-        : bubble;
+  const connectionNotice =
+    !open && !interacting && disconnected && bubbleHasSpace && peeked
+      ? OFFLINE_BUBBLE
+      : null;
 
   return createPortal(
     <>
@@ -323,27 +400,23 @@ export function AssistantWidget() {
           theme.status,
         )}
       >
-        {bubbleText && bubbleHasSpace ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className={cn(
-              "pointer-events-none absolute bottom-full right-0 mb-3 w-max max-w-[min(18rem,calc(100vw-2rem))] whitespace-normal rounded-2xl rounded-br-md border px-3 py-2 text-[11px] leading-snug shadow-[0_12px_36px_-12px_rgba(0,0,0,0.9)] backdrop-blur-xl",
-              theme.launcherHud,
-            )}
-          >
-            {bubbleText}
-          </div>
+        {connectionNotice ? (
+          <AssistantNudge text={connectionNotice} variant={mode} offline />
+        ) : nudge && bubbleHasSpace ? (
+          <AssistantNudge
+            text={nudge}
+            variant={mode}
+            onOpen={handleNudgeOpen}
+            onDismiss={handleNudgeDismiss}
+          />
         ) : null}
         <button
+          ref={launcherRef}
           type="button"
-          aria-label={
-            open
-              ? "Close MOCHI"
-              : "Open MOCHI"
-          }
+          aria-label={open ? "Close MOCHI" : "Open MOCHI"}
           aria-expanded={open}
           aria-controls={panelId}
+          onPointerEnter={() => setLauncherHovered(true)}
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}
           onPointerDown={() => setFocused(false)}
@@ -359,16 +432,11 @@ export function AssistantWidget() {
 
             if (!isSlimeClick(event)) return;
 
-            setPeeked(false);
-            setChatStatus("ready");
-            setChatError(false);
-            setUnavailable(false);
-            setHistoryError(false);
-            restoreFocusRef.current =
+            openAssistant(
               document.activeElement instanceof HTMLElement
                 ? document.activeElement
-                : null;
-            setOpen(true);
+                : null,
+            );
           }}
           className={cn(
             "relative flex h-24 w-24 items-center justify-center bg-transparent p-0 transition-transform duration-300 focus-visible:outline-none forced-colors:focus-visible:outline forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-4 mobile:h-20 mobile:w-20",

@@ -66,7 +66,9 @@ export interface AssistantPanelProps {
   userId: string | null;
   panelId: string;
   titleId: string;
-  onClose: () => void;
+  presentation?: "floating" | "embedded";
+  showClose?: boolean;
+  onClose?: () => void;
   onChatStatusChange?: (status: AssistantChatStatus) => void;
   onConnectionErrorsChange?: (errors: AssistantConnectionErrors) => void;
 }
@@ -102,11 +104,15 @@ export function AssistantPanel({
   userId,
   panelId,
   titleId,
+  presentation = "floating",
+  showClose = true,
   onClose,
   onChatStatusChange,
   onConnectionErrorsChange,
 }: AssistantPanelProps) {
   const pathname = usePathname() || "/";
+  const embedded = presentation === "embedded";
+  const closable = !embedded && Boolean(onClose);
   const compact = useMediaQuery(MOBILE_QUERY);
   const isMember = userId !== null;
   const tier: AssistantTier = isMember ? "member" : "public";
@@ -347,17 +353,22 @@ export function AssistantPanel({
   }, [router, status, visibleMessages]);
 
   React.useEffect(() => {
+    if (embedded) return;
+
     inputRef.current?.focus();
-  }, []);
+  }, [embedded]);
 
   React.useEffect(() => {
+    if (!closable || !onClose) return;
+
+    const close = onClose;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") close();
     };
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [closable, onClose]);
 
   const busy = status === "submitted" || status === "streaming";
 
@@ -535,10 +546,13 @@ export function AssistantPanel({
   return (
     <section
       id={panelId}
-      role="dialog"
+      role={embedded ? "region" : "dialog"}
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] flex h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[26px] border mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
+        "pointer-events-auto flex flex-col overflow-hidden rounded-[26px] border",
+        embedded
+          ? "relative h-[min(40rem,calc(100dvh-8rem))] w-full"
+          : "fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
         theme.panel,
       )}
     >
@@ -603,17 +617,19 @@ export function AssistantPanel({
               <Trash2 className="h-4 w-4" />
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close MOCHI"
-            className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
-              theme.close,
-            )}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {closable && showClose ? (
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              aria-label="Close MOCHI"
+              className={cn(
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+                theme.close,
+              )}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
       </header>
 
