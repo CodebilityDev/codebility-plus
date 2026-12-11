@@ -4,6 +4,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { AssistantModel } from "@/lib/global/assistant/contracts";
 
 export const ASSISTANT_MODEL_ID = "deepseek-v4.1-flash";
+export const ASSISTANT_MODEL_ENV = "ASSISTANT_MODEL_ID";
 export const OPENCODE_GO_BASE_URL =
   "https://opencode.ai/inference/go/openai/v1";
 
@@ -33,6 +34,12 @@ export function getAssistantApprovalSecret(): string {
   return requireEnv(ASSISTANT_APPROVAL_SECRET);
 }
 
+export function getAssistantModelId(): string {
+  const configured = process.env[ASSISTANT_MODEL_ENV]?.trim();
+
+  return configured ?? ASSISTANT_MODEL_ID;
+}
+
 export function getAssistantModel(sessionId: string): AssistantModel {
   const provider = createOpenAICompatible({
     name: "opencode-go",
@@ -43,5 +50,5 @@ export function getAssistantModel(sessionId: string): AssistantModel {
     },
   });
 
-  return provider(ASSISTANT_MODEL_ID);
+  return provider(getAssistantModelId());
 }
