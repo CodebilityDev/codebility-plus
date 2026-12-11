@@ -575,7 +575,7 @@ export function AssistantPanel({
                 theme.title,
               )}
             >
-              {isMember ? "Codebility Assistant" : "Codebility Concierge"}
+              MOCHI
             </h2>
             <p
               className={cn(
@@ -583,7 +583,9 @@ export function AssistantPanel({
                 theme.muted,
               )}
             >
-              {isMember ? "Private workspace thread." : "Public answers only."}
+              {isMember
+                ? "Modular Operational Companion."
+                : "Codebility's public concierge."}
             </p>
           </div>
         </div>
@@ -604,7 +606,7 @@ export function AssistantPanel({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close assistant"
+            aria-label="Close MOCHI"
             className={cn(
               "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
               theme.close,
@@ -642,39 +644,6 @@ export function AssistantPanel({
             <p className={cn("text-[15px] leading-6", theme.title)}>
               {copy.greeting}
             </p>
-            <div>
-              <p
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-[0.16em]",
-                  theme.muted,
-                )}
-              >
-                Try asking
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2 mobile:flex-nowrap mobile:gap-1.5 mobile:overflow-x-auto mobile:pb-1">
-                {copy.suggestions.map((suggestion) => (
-                  <button
-                    key={suggestion.label}
-                    type="button"
-                    onClick={() => {
-                      if (suggestion.inputPrefix) {
-                        setInput(suggestion.inputPrefix);
-                        inputRef.current?.focus();
-                        return;
-                      }
-
-                      submit(suggestion.prompt);
-                    }}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
-                      theme.suggestion,
-                    )}
-                  >
-                    {suggestion.label}
-                  </button>
-                ))}
-              </div>
-            </div>
             <p className={cn("text-[11px] leading-5", theme.muted)}>
               {isMember
                 ? "I can read your work and prepare changes. Nothing is written until you approve it."
@@ -720,6 +689,43 @@ export function AssistantPanel({
         ) : null}
       </div>
 
+      {copy.suggestions.length > 0 ? (
+        <div className="relative z-20 shrink-0 border-t px-3 py-2">
+          <p
+            className={cn(
+              "text-[10px] font-medium uppercase tracking-[0.16em]",
+              theme.muted,
+            )}
+          >
+            Quick options
+          </p>
+          <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {copy.suggestions.map((suggestion) => (
+              <button
+                key={suggestion.label}
+                type="button"
+                disabled={busy || unavailable}
+                onClick={() => {
+                  if (suggestion.inputPrefix) {
+                    setInput(suggestion.inputPrefix);
+                    inputRef.current?.focus();
+                    return;
+                  }
+
+                  submit(suggestion.prompt);
+                }}
+                className={cn(
+                  "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
+                  theme.suggestion,
+                )}
+              >
+                {suggestion.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -738,7 +744,7 @@ export function AssistantPanel({
             rows={1}
             value={input}
             disabled={unavailable}
-            aria-label="Message the assistant"
+            aria-label="Message MOCHI"
             placeholder={
               isMember ? "Ask about your work..." : "Ask about Codebility..."
             }

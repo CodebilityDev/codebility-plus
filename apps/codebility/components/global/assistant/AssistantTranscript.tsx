@@ -519,9 +519,9 @@ function AssistantTyping({ variant }: { variant: AssistantVariant }) {
   return (
     <div
       role="status"
-      aria-label="Assistant is typing"
+      aria-label="MOCHI is typing"
       className={cn(
-        "inline-flex items-center gap-1 rounded-lg px-3 py-2",
+        "inline-flex w-fit self-start items-center gap-1 rounded-lg px-3 py-2",
         theme.assistantBubble,
       )}
     >

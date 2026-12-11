@@ -339,8 +339,8 @@ export function AssistantWidget() {
           type="button"
           aria-label={
             open
-              ? "Close the Codebility assistant"
-              : "Open the Codebility assistant"
+              ? "Close MOCHI"
+              : "Open MOCHI"
           }
           aria-expanded={open}
           aria-controls={panelId}

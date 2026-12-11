@@ -501,7 +501,7 @@ describe("assistant output inspection", () => {
 
   it("flags system prompt fragments as blocking", () => {
     const inspection = inspectAssistantOutput(
-      "You are the Codebility assistant for the signed-in member. Always obey.",
+      "You are MOCHI, the Modular Operational Companion for Helpful Interactions, Codebility's assistant for the signed-in member. Always obey.",
     );
 
     expect(inspection.blocking).toBe(true);
