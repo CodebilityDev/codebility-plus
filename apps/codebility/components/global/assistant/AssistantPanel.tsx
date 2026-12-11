@@ -66,7 +66,9 @@ export interface AssistantPanelProps {
   userId: string | null;
   panelId: string;
   titleId: string;
-  onClose: () => void;
+  presentation?: "floating" | "embedded";
+  showClose?: boolean;
+  onClose?: () => void;
   onChatStatusChange?: (status: AssistantChatStatus) => void;
   onConnectionErrorsChange?: (errors: AssistantConnectionErrors) => void;
 }
@@ -102,11 +104,15 @@ export function AssistantPanel({
   userId,
   panelId,
   titleId,
+  presentation = "floating",
+  showClose = true,
   onClose,
   onChatStatusChange,
   onConnectionErrorsChange,
 }: AssistantPanelProps) {
   const pathname = usePathname() || "/";
+  const embedded = presentation === "embedded";
+  const closable = !embedded && Boolean(onClose);
   const compact = useMediaQuery(MOBILE_QUERY);
   const isMember = userId !== null;
   const tier: AssistantTier = isMember ? "member" : "public";
@@ -347,17 +353,22 @@ export function AssistantPanel({
   }, [router, status, visibleMessages]);
 
   React.useEffect(() => {
+    if (embedded) return;
+
     inputRef.current?.focus();
-  }, []);
+  }, [embedded]);
 
   React.useEffect(() => {
+    if (!closable || !onClose) return;
+
+    const close = onClose;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") close();
     };
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [closable, onClose]);
 
   const busy = status === "submitted" || status === "streaming";
 
@@ -535,10 +546,13 @@ export function AssistantPanel({
   return (
     <section
       id={panelId}
-      role="dialog"
+      role={embedded ? "region" : "dialog"}
       aria-labelledby={titleId}
       className={cn(
-        "pointer-events-auto fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] flex h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[26px] border mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
+        "pointer-events-auto flex flex-col overflow-hidden rounded-[26px] border",
+        embedded
+          ? "relative h-[min(40rem,calc(100dvh-8rem))] w-full"
+          : "fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
         theme.panel,
       )}
     >
@@ -575,7 +589,7 @@ export function AssistantPanel({
                 theme.title,
               )}
             >
-              {isMember ? "Codebility Assistant" : "Codebility Concierge"}
+              MOCHI
             </h2>
             <p
               className={cn(
@@ -583,7 +597,9 @@ export function AssistantPanel({
                 theme.muted,
               )}
             >
-              {isMember ? "Private workspace thread." : "Public answers only."}
+              {isMember
+                ? "Modular Operational Companion."
+                : "Codebility's public concierge."}
             </p>
           </div>
         </div>
@@ -601,17 +617,19 @@ export function AssistantPanel({
               <Trash2 className="h-4 w-4" />
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close assistant"
-            className={cn(
-              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
-              theme.close,
-            )}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {closable && showClose ? (
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              aria-label="Close MOCHI"
+              className={cn(
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+                theme.close,
+              )}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -642,39 +660,6 @@ export function AssistantPanel({
             <p className={cn("text-[15px] leading-6", theme.title)}>
               {copy.greeting}
             </p>
-            <div>
-              <p
-                className={cn(
-                  "text-[10px] font-medium uppercase tracking-[0.16em]",
-                  theme.muted,
-                )}
-              >
-                Try asking
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2 mobile:flex-nowrap mobile:gap-1.5 mobile:overflow-x-auto mobile:pb-1">
-                {copy.suggestions.map((suggestion) => (
-                  <button
-                    key={suggestion.label}
-                    type="button"
-                    onClick={() => {
-                      if (suggestion.inputPrefix) {
-                        setInput(suggestion.inputPrefix);
-                        inputRef.current?.focus();
-                        return;
-                      }
-
-                      submit(suggestion.prompt);
-                    }}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:shrink-0",
-                      theme.suggestion,
-                    )}
-                  >
-                    {suggestion.label}
-                  </button>
-                ))}
-              </div>
-            </div>
             <p className={cn("text-[11px] leading-5", theme.muted)}>
               {isMember
                 ? "I can read your work and prepare changes. Nothing is written until you approve it."
@@ -720,6 +705,43 @@ export function AssistantPanel({
         ) : null}
       </div>
 
+      {copy.suggestions.length > 0 ? (
+        <div className="relative z-20 shrink-0 border-t px-3 py-2">
+          <p
+            className={cn(
+              "text-[10px] font-medium uppercase tracking-[0.16em]",
+              theme.muted,
+            )}
+          >
+            Quick options
+          </p>
+          <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {copy.suggestions.map((suggestion) => (
+              <button
+                key={suggestion.label}
+                type="button"
+                disabled={busy || unavailable}
+                onClick={() => {
+                  if (suggestion.inputPrefix) {
+                    setInput(suggestion.inputPrefix);
+                    inputRef.current?.focus();
+                    return;
+                  }
+
+                  submit(suggestion.prompt);
+                }}
+                className={cn(
+                  "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50",
+                  theme.suggestion,
+                )}
+              >
+                {suggestion.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -738,7 +760,7 @@ export function AssistantPanel({
             rows={1}
             value={input}
             disabled={unavailable}
-            aria-label="Message the assistant"
+            aria-label="Message MOCHI"
             placeholder={
               isMember ? "Ask about your work..." : "Ask about Codebility..."
             }
