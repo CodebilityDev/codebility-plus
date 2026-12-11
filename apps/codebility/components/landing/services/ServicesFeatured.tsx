@@ -3,13 +3,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Briefcase, Globe, Sparkles, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Briefcase,
+  Globe,
+  Pause,
+  Play,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@codevs/ui";
 
 import { Button } from "@/components/global/design-system/Button";
 import { Eyebrow } from "@/components/global/design-system/Eyebrow";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
+import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 import {
   portfolioFeaturedCopy,
   portfolioFeaturedName,
@@ -84,11 +93,18 @@ export function ServicesFeatured({
   const slides = project ? [project, ...secondary] : secondary;
   const thumbnailSlides = project ? [...secondary, project] : secondary;
   const [activeId, setActiveId] = useState(slides[0]?.id ?? "");
-  const [announce, setAnnounce] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [paused, setPaused] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const active = slides.find((item) => item.id === activeId) ?? slides[0];
   const slideIds = slides.map((item) => item.id).join("|");
+  const canAutoplay = slides.length > 1 && !reducedMotion;
+  const stopped = paused || focused || touched;
   const stripRef = useRef<HTMLDivElement>(null);
   const scrolledIdRef = useRef(activeId);
+  const touchTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (scrolledIdRef.current === activeId) return;
@@ -104,21 +120,17 @@ export function ServicesFeatured({
     if (!strip || !card) return;
 
     const padding = parseFloat(getComputedStyle(strip).scrollPaddingLeft) || 0;
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
 
     strip.scrollTo({
       left: card.offsetLeft - padding,
-      behavior: reduced ? "auto" : "smooth",
+      behavior: reducedMotion ? "auto" : "smooth",
     });
-  }, [activeId]);
+  }, [activeId, reducedMotion]);
 
   useEffect(() => {
     const ids = slideIds ? slideIds.split("|") : [];
 
-    if (ids.length < 2) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (ids.length < 2 || reducedMotion || stopped) return;
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
@@ -127,11 +139,19 @@ export function ServicesFeatured({
         const index = ids.indexOf(current);
         return ids[(index + 1) % ids.length] ?? current;
       });
-      setAnnounce(false);
+      setAnnouncement("");
     }, 6500);
 
     return () => window.clearInterval(timer);
-  }, [activeId, slideIds]);
+  }, [activeId, slideIds, reducedMotion, stopped]);
+
+  useEffect(() => () => window.clearTimeout(touchTimerRef.current), []);
+
+  function holdAfterTouch() {
+    setTouched(true);
+    window.clearTimeout(touchTimerRef.current);
+    touchTimerRef.current = window.setTimeout(() => setTouched(false), 8000);
+  }
 
   if (!active) return null;
 
@@ -155,7 +175,18 @@ export function ServicesFeatured({
   const href = portfolioProjectHref(active.id);
 
   return (
-    <section className="pb-[var(--cb-space-64)] sm:pb-[var(--cb-space-80)] lg:pb-[var(--cb-space-96)]">
+    <section
+      onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setFocused(false);
+        }
+      }}
+      className="pb-[var(--cb-space-64)] sm:pb-[var(--cb-space-80)] lg:pb-[var(--cb-space-96)]"
+    >
+      <p aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </p>
       <LandingContainer className="flex flex-col gap-[var(--cb-space-16)]">
         <article
           id="featured-project-panel"
@@ -169,11 +200,7 @@ export function ServicesFeatured({
                 className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_95%_at_0%_0%,color-mix(in_srgb,var(--cb-primary)_30%,transparent)_0%,transparent_68%)]"
               />
 
-              <div
-                key={active.id}
-                aria-live={announce ? "polite" : "off"}
-                className="cb-portfolio-slide-left relative"
-              >
+              <div key={active.id} className="cb-portfolio-slide-left relative">
                 <div className="flex flex-wrap items-center gap-[var(--cb-space-12)]">
                   <Eyebrow variant="outline" className="tracking-[0.14em]">
                     {portfolioFeaturedCopy.eyebrow}
@@ -264,8 +291,13 @@ export function ServicesFeatured({
           ref={stripRef}
           role="group"
           aria-label="Featured project thumbnails"
-          tabIndex={0}
-          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] sm:mx-0 sm:scroll-px-0 sm:pt-0 sm:gap-[var(--cb-space-16)] sm:px-0"
+          onTouchStart={holdAfterTouch}
+          onWheel={(event) => {
+            if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+              holdAfterTouch();
+            }
+          }}
+          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] sm:mx-0 sm:pt-0 sm:scroll-px-0 sm:gap-[var(--cb-space-16)] sm:px-0"
         >
           {thumbnailSlides.map((item) => {
             const meta =
@@ -281,15 +313,17 @@ export function ServicesFeatured({
               data-thumbnail-id={item.id}
               aria-controls="featured-project-panel"
               aria-label={`Show ${item.name}`}
-              aria-pressed={selected}
+              aria-current={selected ? "true" : undefined}
               onClick={() => {
                 setActiveId(item.id);
-                setAnnounce(true);
+                setAnnouncement(
+                  `${portfolioFeaturedCopy.showingLabel} ${item.name}`,
+                );
               }}
               className={cn(
                 "group flex w-[44%] shrink-0 snap-start flex-col overflow-hidden rounded-[var(--cb-radius-12)] border text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)] sm:w-[calc(50%-8px)] sm:rounded-[var(--cb-radius-16)] lg:w-[calc(25%-12px)]",
                 selected
-                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_8%,var(--cb-surface-2))] ring-1 sm:bg-[color:var(--cb-surface-2)] ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)]"
+                  ? "border-[color:color-mix(in_srgb,var(--cb-primary)_65%,transparent)] bg-[color:color-mix(in_srgb,var(--cb-primary)_8%,var(--cb-surface-2))] ring-1 ring-[color:color-mix(in_srgb,var(--cb-primary)_35%,transparent)] sm:bg-[color:var(--cb-surface-2)]"
                   : "border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)]",
               )}
             >
@@ -301,7 +335,7 @@ export function ServicesFeatured({
                     fill
                     sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 45vw"
                     loading="lazy"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                   />
                 ) : (
                   <span
@@ -325,20 +359,62 @@ export function ServicesFeatured({
         </div>
 
         <div
-          aria-hidden
-          className="flex justify-center gap-[var(--cb-space-6)] sm:hidden"
+          className={cn(
+            "flex items-center justify-center gap-[var(--cb-space-12)] sm:justify-end",
+            !canAutoplay && "sm:hidden",
+          )}
         >
-          {thumbnailSlides.map((item) => (
-            <span
-              key={item.id}
-              className={cn(
-                "h-[6px] rounded-[var(--cb-radius-full)] transition-[width] duration-300 motion-reduce:transition-none",
-                item.id === active.id
-                  ? "w-[18px] bg-[color:var(--cb-primary)]"
-                  : "w-[6px] bg-[color:var(--cb-border)]",
+          <div
+            aria-hidden
+            className="flex gap-[var(--cb-space-6)] sm:hidden"
+          >
+            {thumbnailSlides.map((item) => (
+              <span
+                key={item.id}
+                className={cn(
+                  "h-[6px] rounded-[var(--cb-radius-full)] transition-[width] duration-300 motion-reduce:transition-none",
+                  item.id === active.id
+                    ? "w-[18px] bg-[color:var(--cb-primary)]"
+                    : "w-[6px] bg-[color:var(--cb-border)]",
+                )}
+              />
+            ))}
+          </div>
+
+          {canAutoplay ? (
+            <button
+              type="button"
+              aria-label={
+                paused
+                  ? portfolioFeaturedCopy.playLabel
+                  : portfolioFeaturedCopy.pauseLabel
+              }
+              onClick={() => {
+                if (!paused) {
+                  setPaused(true);
+                  return;
+                }
+
+                setPaused(false);
+                setFocused(false);
+                setTouched(false);
+                window.clearTimeout(touchTimerRef.current);
+              }}
+              className="flex h-[var(--cb-size-36)] w-[var(--cb-size-36)] items-center justify-center rounded-[var(--cb-radius-full)] border border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] text-[color:var(--cb-text-muted)] transition-colors duration-200 hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)] hover:text-[color:var(--cb-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)]"
+            >
+              {paused ? (
+                <Play
+                  aria-hidden
+                  className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]"
+                />
+              ) : (
+                <Pause
+                  aria-hidden
+                  className="h-[var(--cb-size-16)] w-[var(--cb-size-16)]"
+                />
               )}
-            />
-          ))}
+            </button>
+          ) : null}
         </div>
       </LandingContainer>
     </section>
