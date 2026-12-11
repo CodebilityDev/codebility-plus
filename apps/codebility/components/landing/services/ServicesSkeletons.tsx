@@ -30,11 +30,11 @@ export function ServicesFeaturedSkeleton() {
           </div>
         </div>
 
-        <div className="flex gap-[var(--cb-space-12)] overflow-hidden py-[var(--cb-space-4)] sm:gap-[var(--cb-space-16)]">
+        <div className="flex gap-[var(--cb-space-12)] overflow-hidden py-[var(--cb-space-4)] sm:grid sm:grid-cols-2 sm:gap-[var(--cb-space-16)] sm:overflow-visible sm:py-0 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <Skeleton
               key={index}
-              className="h-[136px] w-[44%] shrink-0 rounded-[var(--cb-radius-12)] sm:h-[238px] sm:w-[calc(50%-8px)] sm:rounded-[var(--cb-radius-16)] lg:w-[calc(25%-12px)]"
+              className="h-[136px] w-[44%] shrink-0 rounded-[var(--cb-radius-12)] sm:h-[238px] sm:w-auto sm:rounded-[var(--cb-radius-16)]"
             />
           ))}
         </div>

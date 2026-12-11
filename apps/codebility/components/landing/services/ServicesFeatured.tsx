@@ -94,6 +94,8 @@ export function ServicesFeatured({
     if (scrolledIdRef.current === activeId) return;
     scrolledIdRef.current = activeId;
 
+    if (window.matchMedia("(min-width: 640px)").matches) return;
+
     const strip = stripRef.current;
     const card = strip?.querySelector<HTMLElement>(
       `[data-thumbnail-id="${CSS.escape(activeId)}"]`,
@@ -263,7 +265,7 @@ export function ServicesFeatured({
           role="group"
           aria-label="Featured project thumbnails"
           tabIndex={0}
-          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] sm:mx-0 sm:scroll-px-0 sm:gap-[var(--cb-space-16)] sm:px-0"
+          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] sm:mx-0 sm:scroll-px-0 sm:pt-0 sm:gap-[var(--cb-space-16)] sm:px-0"
         >
           {thumbnailSlides.map((item) => {
             const meta =
