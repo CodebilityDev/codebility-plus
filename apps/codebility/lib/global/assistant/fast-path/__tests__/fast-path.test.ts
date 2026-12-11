@@ -65,6 +65,11 @@ describe("parseFastReadCommand", () => {
     ["my tasks", { kind: "my-tasks" }],
     ["  MY   Tasks ", { kind: "my-tasks" }],
     ["my tasks?", { kind: "my-tasks" }],
+    ["due today", { kind: "due-today" }],
+    ["My Tasks Due Today", { kind: "due-today" }],
+    ["overdue", { kind: "overdue" }],
+    ["overdue tasks", { kind: "overdue" }],
+    ["my overdue tasks", { kind: "overdue" }],
     ["list projects", { kind: "projects" }],
     ["My Projects", { kind: "projects" }],
     ["whoami", { kind: "identity" }],
@@ -118,6 +123,35 @@ describe("parseFastReadCommand", () => {
       toolName: "searchTasks",
       input: { text: "api" },
     });
+  });
+
+  it("maps due and overdue commands to date-filtered task searches", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T12:00:00.000Z"));
+
+    try {
+      expect(toFastReadToolCall({ kind: "due-today" })).toEqual({
+        toolName: "searchTasks",
+        input: {
+          assigneeIds: ["me"],
+          limit: 10,
+          orderBy: "dueDate",
+          dueAfter: "2026-12-11",
+          dueBefore: "2026-12-11",
+        },
+      });
+      expect(toFastReadToolCall({ kind: "overdue" })).toEqual({
+        toolName: "searchTasks",
+        input: {
+          assigneeIds: ["me"],
+          limit: 10,
+          orderBy: "dueDate",
+          dueBefore: "2026-12-10",
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -236,6 +270,37 @@ describe("formatFastReadResult", () => {
 
     expect(text).toContain("You have 0 open tasks: 0 overdue, 0 due today, 0 due this week.");
     expect(text).not.toContain("Top tasks:");
+  });
+
+  it("formats due today and overdue task collections", () => {
+    const due = formatFastReadResult(
+      { kind: "due-today" },
+      envelope(
+        {
+          tasks: [
+            {
+              taskId: "task-1",
+              title: "Fix login",
+              priority: "high",
+              dueDate: "2026-12-11",
+            },
+          ],
+        },
+        { nextCursor: null, hasMore: false, totalCount: 1 },
+      ),
+    );
+
+    expect(due).toBe("Tasks due today (1 task):\n- Fix login (high, due 2026-12-11)");
+
+    const overdue = formatFastReadResult(
+      { kind: "overdue" },
+      envelope(
+        { tasks: [] },
+        { nextCursor: null, hasMore: false, totalCount: 0 },
+      ),
+    );
+
+    expect(overdue).toBe("No overdue tasks.");
   });
 
   it("formats the activity feed", () => {
