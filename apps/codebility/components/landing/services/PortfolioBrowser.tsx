@@ -4,7 +4,7 @@ import SectionError from "@/components/global/feedback/SectionError";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { SectionHeader } from "@/components/global/design-system/SectionHeader";
 import { PortfolioFilters, PortfolioFilterList } from "@/components/landing/services/PortfolioFilters";
-import {PortfolioGridLoading} from "@/components/landing/services/PortfolioGridLoading";
+import { PortfolioGridLoading } from "@/components/landing/services/PortfolioGridLoading";
 import { PortfolioInfiniteGrid } from "@/components/landing/services/PortfolioInfiniteGrid";
 import { PortfolioSearch, PortfolioSearchFallback } from "@/components/landing/services/PortfolioSearch";
 import {
