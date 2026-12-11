@@ -400,14 +400,15 @@
 .careers-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 18px;
 }
 .careers-metric {
-  height: 220px;
+  height: 100%;
   background: rgb(244 244 244 / 0.045);
 }
 .careers-metric > p:nth-child(2) {
-  margin-top: 20px;
+  margin-top: 18px;
   font-size: 17px;
 }
 .careers-metric > p:last-child {
@@ -889,25 +890,37 @@
     min-height: 0;
   }
   .careers-metrics {
-    gap: 12px;
+    gap: var(--cb-space-12);
   }
   .careers-metric {
     height: auto;
-    min-height: 215px;
-    padding: 18px;
+    padding: var(--cb-space-12);
+    border-radius: var(--cb-radius-16);
   }
   .careers-metric > div {
-    flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--cb-space-8);
+  }
+  .careers-metric > div > span {
+    height: var(--cb-size-36);
+    width: var(--cb-size-36);
+  }
+  .careers-metric > div > span > svg {
+    height: var(--cb-size-16);
+    width: var(--cb-size-16);
   }
   .careers-metric > div > p {
-    font-size: 34px;
+    font-size: var(--cb-size-20);
+    line-height: 1;
   }
   .careers-metric > p:nth-child(2) {
-    font-size: 15px;
+    margin-top: var(--cb-space-8);
+    font-size: var(--cb-size-14);
+    line-height: 1.2;
   }
   .careers-metric > p:last-child {
-    font-size: 12px;
+    margin-top: var(--cb-space-4);
+    font-size: var(--cb-size-12);
+    line-height: 1.35;
   }
   .careers-form-panel {
     padding: 22px;
