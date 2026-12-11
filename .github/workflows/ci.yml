@@ -4,9 +4,10 @@ on:
   push:
     branches:
       - dev
+      - master
+      - main
   pull_request:
-    branches:
-      - dev
+  workflow_dispatch:
 
 jobs:
   turbo:
@@ -21,9 +22,10 @@ jobs:
       NEXT_PUBLIC_THEME_COLOR_DARK: "black"
       NEXT_PUBLIC_APP_BASE_URL: "http://localhost:3000"
       
-      # Sensitive variables from repository secrets
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # Public Supabase config must be available to fork PR builds.
+      # Repository variables work for forks; secrets remain the fallback.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_FOUNDER_USER_ID: ${{ secrets.NEXT_PUBLIC_FOUNDER_USER_ID }}
       NEXT_PUBLIC_RESEND_API_KEY: ${{ secrets.NEXT_PUBLIC_RESEND_API_KEY }}
       NEXT_PUBLIC_MESSENGER_WAITLIST: ${{ secrets.NEXT_PUBLIC_MESSENGER_WAITLIST }}
