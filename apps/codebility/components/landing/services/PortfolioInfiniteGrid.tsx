@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadPortfolioPage } from "@/actions/landing/services/portfolio";
-import { PortfolioGridSkeleton } from "@/components/landing/services/PortfolioGridSkeleton";
+import { PortfolioGridLoading } from "@/components/landing/services/PortfolioGridLoading";
 import { PortfolioProjectCard } from "@/components/landing/services/PortfolioProjectCard";
 import {
   portfolioBrowse,
@@ -119,7 +119,7 @@ export function PortfolioInfiniteGrid({
 
       {loading ? (
         <div className="w-full">
-          <PortfolioGridSkeleton count={3} />
+          <PortfolioGridLoading />
         </div>
       ) : null}
 
