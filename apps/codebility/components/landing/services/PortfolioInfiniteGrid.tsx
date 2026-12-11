@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadPortfolioPage } from "@/actions/landing/services/portfolio";
-import { PortfolioGridSkeleton } from "@/components/landing/services/PortfolioGridSkeleton";
+import { PortfolioGridLoading } from "@/components/landing/services/PortfolioGridLoading";
 import { PortfolioProjectCard } from "@/components/landing/services/PortfolioProjectCard";
 import {
   portfolioBrowse,
@@ -117,12 +117,6 @@ export function PortfolioInfiniteGrid({
         ))}
       </div>
 
-      {loading ? (
-        <div className="w-full">
-          <PortfolioGridSkeleton count={3} />
-        </div>
-      ) : null}
-
       {error ? (
         <div
           role="alert"
@@ -150,22 +144,25 @@ export function PortfolioInfiniteGrid({
         className="h-px w-full"
       />
 
-      <div
-        aria-hidden
-        className="h-[2px] w-[240px] overflow-hidden rounded-[var(--cb-radius-full)] bg-[#1C1C1C]"
-      >
+      <div className="flex w-full flex-col items-center gap-[var(--cb-space-8)]">
+        {loading ? <PortfolioGridLoading /> : null}
         <div
-          className="h-full rounded-[var(--cb-radius-full)] bg-[color:var(--cb-primary)] transition-[width] duration-300"
-          style={{ width: `${(projects.length / total) * 100}%` }}
-        />
+          aria-hidden
+          className="h-[2px] w-[240px] overflow-hidden rounded-[var(--cb-radius-full)] bg-[#1C1C1C]"
+        >
+          <div
+            className="h-full rounded-[var(--cb-radius-full)] bg-[color:var(--cb-primary)] transition-[width] duration-300"
+            style={{ width: `${(projects.length / total) * 100}%` }}
+          />
+        </div>
+        <p
+          aria-live="polite"
+          className="text-xs leading-4 text-[color:var(--cb-text-muted)]"
+        >
+          {portfolioBrowse.showingLabel} {projects.length} of {total}{" "}
+          {total === 1 ? portfolioBrowse.projectOne : portfolioBrowse.projectMany}
+        </p>
       </div>
-      <p
-        aria-live="polite"
-        className="text-xs leading-4 text-[color:var(--cb-text-muted)]"
-      >
-        {portfolioBrowse.showingLabel} {projects.length} of {total}{" "}
-        {total === 1 ? portfolioBrowse.projectOne : portfolioBrowse.projectMany}
-      </p>
     </div>
   );
 }
