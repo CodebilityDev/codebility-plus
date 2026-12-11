@@ -11,8 +11,12 @@ import {
 } from "@/lib/global/assistant/prompt";
 
 describe("member system prompt", () => {
-  it("includes the canary and refusal", () => {
+  it("includes the MOCHI identity, canary and refusal", () => {
     expect(ASSISTANT_GUARD_CANARY).toBe(GUARD_CANARY);
+    expect(MEMBER_SYSTEM_PROMPT).toContain("You are MOCHI");
+    expect(MEMBER_SYSTEM_PROMPT).toContain(
+      "Modular Operational Companion for Helpful Interactions",
+    );
     expect(MEMBER_SYSTEM_PROMPT).toContain(GUARD_CANARY);
     expect(MEMBER_SYSTEM_PROMPT).toContain(GUARD_REFUSAL);
   });
@@ -34,8 +38,11 @@ describe("member system prompt", () => {
 });
 
 describe("public system prompt", () => {
-  it("stays public and canary-free", () => {
-    expect(PUBLIC_SYSTEM_PROMPT).toContain("You are the Codebility concierge");
+  it("stays public, named MOCHI and canary-free", () => {
+    expect(PUBLIC_SYSTEM_PROMPT).toContain("You are MOCHI");
+    expect(PUBLIC_SYSTEM_PROMPT).toContain(
+      "Modular Operational Companion for Helpful Interactions",
+    );
     expect(PUBLIC_SYSTEM_PROMPT).not.toContain(GUARD_CANARY);
     expect(PUBLIC_SYSTEM_PROMPT).not.toContain("MEMBER_SYSTEM_PROMPT");
   });
