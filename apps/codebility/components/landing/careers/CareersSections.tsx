@@ -128,7 +128,7 @@ export function CareersInvitation() {
             <h2>
               We’re always meeting
               <br />
-              <span className="cb-metric-text">great people</span>
+              <span className="cb-accent-text">great people</span>
             </h2>
             <p className="careers-description">
               Send your CV and we’ll reach out when a role fits your skills.

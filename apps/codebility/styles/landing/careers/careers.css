@@ -890,32 +890,36 @@
     min-height: 0;
   }
   .careers-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--cb-space-12);
   }
   .careers-metric {
-    height: 172px;
-    min-height: 172px;
-    max-height: 172px;
-    padding: 12px 12px 14px;
-    border-radius: 16px;
-    overflow: hidden;
+    height: auto;
+    padding: var(--cb-space-12);
+    border-radius: var(--cb-radius-16);
   }
   .careers-metric > div {
-    gap: 8px;
+    gap: var(--cb-space-8);
+  }
+  .careers-metric > div > span {
+    height: var(--cb-size-36);
+    width: var(--cb-size-36);
+  }
+  .careers-metric > div > span > svg {
+    height: var(--cb-size-16);
+    width: var(--cb-size-16);
   }
   .careers-metric > div > p {
-    font-size: 20px;
+    font-size: var(--cb-size-20);
     line-height: 1;
   }
   .careers-metric > p:nth-child(2) {
-    margin-top: 10px;
-    font-size: 13px;
+    margin-top: var(--cb-space-8);
+    font-size: var(--cb-size-14);
     line-height: 1.2;
   }
   .careers-metric > p:last-child {
-    margin-top: 4px;
-    font-size: 11px;
+    margin-top: var(--cb-space-4);
+    font-size: var(--cb-size-12);
     line-height: 1.35;
   }
   .careers-form-panel {
