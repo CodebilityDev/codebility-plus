@@ -8,7 +8,7 @@ The Codebility assistant has a member endpoint and a public endpoint. Both strea
 |---|---|---|
 | `OPENCODE_API_KEY` | server only | Authenticates requests to the OpenCode Go gateway |
 | `ASSISTANT_APPROVAL_SECRET` | server only | Signs member tool approval requests; required only for the member assistant |
-| `ASSISTANT_MODEL_ID` | server only, optional | Overrides the model id. Defaults to `deepseek-v4.1-flash`. |
+| `ASSISTANT_MODEL_ID` | server only, optional | Overrides the model id. Defaults to `hy4-flash`. |
 
 None of these values belong in source control. Set `OPENCODE_API_KEY` for both assistants, `ASSISTANT_APPROVAL_SECRET` for the member assistant, and optionally `ASSISTANT_MODEL_ID` in `apps/codebility/.env.local` and the deployment environment. `turbo.json` lists them in `globalEnv`, so changes invalidate the task cache.
 
@@ -38,7 +38,7 @@ After applying it, regenerate `types/global/supabase.ts` from the live schema. U
 
 | Setting | Value |
 |---|---|
-| Model id | `deepseek-v4.1-flash` by default, or `ASSISTANT_MODEL_ID` |
+| Model id | `hy4-flash` by default, or `ASSISTANT_MODEL_ID` |
 | Base URL | `https://opencode.ai/inference/go/openai/v1` |
 
 `getAssistantModel(sessionId)` builds an OpenAI-compatible provider with the session id in the `x-opencode-session` header. Members pass their conversation id as the session id. Tool approvals use `ASSISTANT_APPROVAL_SECRET` in the route's `experimental_toolApprovalSecret` option, so a tampered approval fails verification.

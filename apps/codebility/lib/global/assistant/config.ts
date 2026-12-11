@@ -3,7 +3,7 @@ import "server-only";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { AssistantModel } from "@/lib/global/assistant/contracts";
 
-export const ASSISTANT_MODEL_ID = "deepseek-v4.1-flash";
+export const ASSISTANT_MODEL_ID = "hy4-flash";
 export const ASSISTANT_MODEL_ENV = "ASSISTANT_MODEL_ID";
 export const OPENCODE_GO_BASE_URL =
   "https://opencode.ai/inference/go/openai/v1";
