@@ -235,11 +235,10 @@ export function ServicesFeatured({
         </article>
 
         <div
-          role="group"
-          aria-label="Featured project thumbnails"
-          tabIndex={0}
-          className="scrollbar-hide flex snap-x snap-mandatory gap-[var(--cb-space-16)] overflow-x-auto pb-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)]"
-        >
+         role="group"
+         aria-label="Featured project thumbnails"
+         className="scrollbar-hide flex snap-x snap-mandatory gap-[var(--cb-space-16)] overflow-x-auto pb-[var(--cb-space-4)]"
+         >
           {thumbnailSlides.map((item) => {
             const meta =
               item.sourceName === portfolioFeaturedName
