@@ -84,7 +84,7 @@ export function ServicesFeatured({
   const slides = project ? [project, ...secondary] : secondary;
   const thumbnailSlides = project ? [...secondary, project] : secondary;
   const [activeId, setActiveId] = useState(slides[0]?.id ?? "");
-  const [announce, setAnnounce] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   const active = slides.find((item) => item.id === activeId) ?? slides[0];
   const slideIds = slides.map((item) => item.id).join("|");
 
@@ -101,7 +101,6 @@ export function ServicesFeatured({
         const index = ids.indexOf(current);
         return ids[(index + 1) % ids.length] ?? current;
       });
-      setAnnounce(false);
     }, 6500);
 
     return () => window.clearInterval(timer);
@@ -130,6 +129,9 @@ export function ServicesFeatured({
 
   return (
     <section className="pb-[var(--cb-space-64)] sm:pb-[var(--cb-space-80)] lg:pb-[var(--cb-space-96)]">
+      <span className='sr-only' aria-live='polite'>
+        {announcement}
+      </span>
       <LandingContainer className="flex flex-col gap-[var(--cb-space-16)]">
         <article
           id="featured-project-panel"
@@ -145,7 +147,6 @@ export function ServicesFeatured({
 
               <div
                 key={active.id}
-                aria-live={announce ? "polite" : "off"}
                 className="cb-portfolio-slide-left relative"
               >
                 <div className="flex flex-wrap items-center gap-[var(--cb-space-12)]">
@@ -253,10 +254,10 @@ export function ServicesFeatured({
               type="button"
               aria-controls="featured-project-panel"
               aria-label={`Show ${item.name}`}
-              aria-pressed={selected}
+              aria-current={selected ? "true" : undefined}
               onClick={() => {
                 setActiveId(item.id);
-                setAnnounce(true);
+                setAnnouncement(`Showing ${item.name}`);
               }}
               className={cn(
                 "group flex w-[82%] shrink-0 snap-start flex-col overflow-hidden rounded-[var(--cb-radius-16)] border bg-[color:var(--cb-surface-2)] text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)] sm:w-[calc(50%-8px)] lg:w-[calc(25%-12px)]",
