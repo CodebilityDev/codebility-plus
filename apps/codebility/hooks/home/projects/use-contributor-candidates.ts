@@ -180,12 +180,6 @@ export function useContributorCandidates(query: string): {
     void loadMore();
   }, [inView, isLoading, isLoadingMore, entry, term, loadMore]);
 
-  useEffect(() => {
-    return () => {
-      observerRef.current?.disconnect();
-    };
-  }, []);
-
   return {
     candidates: entry?.term === term ? entry.rows : [],
     isLoading,

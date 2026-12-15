@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import { Button } from "@/components/global/ui/button";
 import { Checkbox } from "@codevs/ui/checkbox";
 import type { CommitmentProps } from "@/types/applicant/onboarding/onboarding";
@@ -14,31 +14,27 @@ export default function Commitment({ userName, onComplete }: CommitmentProps) {
   const [isReady, setIsReady] = useState(false);
   const [canDoMobile, setCanDoMobile] = useState<boolean | null>(null);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
+  const prepareCanvas = (canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return null;
 
-    // Set canvas size
     const rect = canvas.getBoundingClientRect();
     canvas.width = rect.width * window.devicePixelRatio;
     canvas.height = rect.height * window.devicePixelRatio;
     ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-
-    // Set drawing style
-    ctx.strokeStyle = "#3b82f6"; // blue-500
+    ctx.strokeStyle = "#3b82f6";
     ctx.lineWidth = 2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-  }, []);
+
+    return ctx;
+  };
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const ctx = canvas.getContext("2d");
+    const ctx = prepareCanvas(canvas);
     if (!ctx) return;
 
     setIsDrawing(true);

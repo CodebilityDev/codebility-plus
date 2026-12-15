@@ -205,6 +205,9 @@ export const portfolioFeaturedCopy = {
   ],
   viewLabel: "View project",
   liveCta: "Visit live site",
+  pauseLabel: "Pause slideshow",
+  playLabel: "Play slideshow",
+  showingLabel: "Showing",
 };
 
 export const portfolioBrowse = {

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Check, CircleAlert, Lock } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -12,6 +12,7 @@ import { AuthAlert } from "@/components/global/auth/AuthAlert";
 import { AuthField } from "@/components/global/auth/AuthField";
 import { AuthStatusPanel } from "@/components/global/auth/AuthStatusPanel";
 import { AuthSubmitButton } from "@/components/global/auth/AuthSubmitButton";
+import { useAsyncValue } from "@/hooks/global/useAsyncValue";
 import { getClientSupabase } from "@/lib/global/supabase-client";
 
 const updatePasswordSchema = z
@@ -30,9 +31,22 @@ type SessionState = "checking" | "ready" | "invalid" | "success";
 const primaryButtonClass =
   "h-[56px] w-full rounded-full bg-[#9747ff] text-[16px] font-medium shadow-[0_0_34px_rgba(151,71,255,0.26)] hover:bg-[#a855f7]";
 
+async function checkResetSession(): Promise<SessionState> {
+  try {
+    const supabase = getClientSupabase();
+    const { error } = await supabase.auth.getUser();
+
+    return error ? "invalid" : "ready";
+  } catch {
+    return "invalid";
+  }
+}
+
 export default function UpdatePasswordForm() {
-  const [sessionState, setSessionState] = useState<SessionState>("checking");
+  const checkedSession = useAsyncValue(checkResetSession, "checking");
+  const [updated, setUpdated] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const sessionState: SessionState = updated ? "success" : checkedSession;
   const form = useForm<UpdatePasswordValues>({
     resolver: zodResolver(updatePasswordSchema),
     defaultValues: {
@@ -41,27 +55,6 @@ export default function UpdatePasswordForm() {
     },
     mode: "onChange",
   });
-
-  useEffect(() => {
-    let active = true;
-
-    async function checkSession() {
-      try {
-        const supabase = getClientSupabase();
-        const { error } = await supabase.auth.getUser();
-
-        if (active) setSessionState(error ? "invalid" : "ready");
-      } catch {
-        if (active) setSessionState("invalid");
-      }
-    }
-
-    void checkSession();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const onSubmit = async ({ password }: UpdatePasswordValues) => {
     setFormError(null);
@@ -76,7 +69,7 @@ export default function UpdatePasswordForm() {
       }
 
       await supabase.auth.signOut();
-      setSessionState("success");
+      setUpdated(true);
       form.reset();
     } catch {
       setFormError("An unexpected error occurred. Please try again.");

@@ -16,6 +16,7 @@ import {
   parseWelcomeBrief,
 } from "@/components/global/assistant/assistant-welcome";
 import pathsConfig from "@/constants/global/paths";
+import { useAsyncValue } from "@/hooks/global/useAsyncValue";
 import { HOME_ASSISTANT_ENDPOINT } from "@/lib/global/assistant/contracts";
 import { resolveAssistantLinkHref } from "@/lib/global/assistant/navigation/links";
 import type {
@@ -270,46 +271,33 @@ function ProposalList({ items }: { items: WelcomeProposalItem[] }) {
 }
 
 export function AssistantWelcome() {
-  const [brief, setBrief] = React.useState<WelcomeBrief | null>(null);
-  const [open, setOpen] = React.useState(false);
-  const conversationIdRef = React.useRef<string | null>(null);
+  const welcome = useAsyncValue(loadWelcome, null);
+  const brief = welcome?.brief ?? null;
+  const [dismissed, setDismissed] = React.useState(false);
   const dialogRef = React.useRef<HTMLDivElement>(null);
   const closeRef = React.useRef<HTMLButtonElement>(null);
   const baseId = React.useId();
   const titleId = baseId + "-title";
   const descriptionId = baseId + "-description";
-
-  React.useEffect(() => {
-    let active = true;
-
-    void loadWelcome().then((result) => {
-      if (!active || !result) return;
-
-      conversationIdRef.current = result.conversationId;
-      setBrief(result.brief);
-      setOpen(true);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  const open = welcome !== null && !dismissed;
 
   const close = React.useCallback(() => {
-    setOpen(false);
+    setDismissed(true);
   }, []);
 
   const disableWelcome = React.useCallback(() => {
-    setOpen(false);
+    setDismissed(true);
 
-    const conversationId = conversationIdRef.current;
-
-    if (conversationId) {
-      markWelcomeSeen(getWelcomeStorage(), conversationId, localDayKey(new Date()));
+    if (welcome) {
+      markWelcomeSeen(
+        getWelcomeStorage(),
+        welcome.conversationId,
+        localDayKey(new Date()),
+      );
     }
 
     requestDisableWelcome();
-  }, []);
+  }, [welcome]);
 
   React.useEffect(() => {
     if (!open) return;
