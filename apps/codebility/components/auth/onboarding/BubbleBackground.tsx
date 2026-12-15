@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
+
+import { useClientValue } from "@/hooks/global/useClientValue";
 import type { Bubble } from "@/types/auth/onboarding/onboarding";
 
 
@@ -96,38 +98,34 @@ function generateBubbles(): { big: Bubble[]; small: Bubble[] } {
   return { big, small };
 }
 
+const EMPTY_BUBBLES: { big: Bubble[]; small: Bubble[] } = {
+  big: [],
+  small: [],
+};
+
 export function BubbleBackground() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [bubbles, setBubbles] = useState<{ big: Bubble[]; small: Bubble[] }>({
-    big: [],
-    small: [],
-  });
-  const { big, small } = bubbles;
+  const { big, small } = useClientValue(generateBubbles, EMPTY_BUBBLES);
 
-  useEffect(() => {
-    const mount = () => setBubbles(generateBubbles());
-    mount();
-  }, []);
-
-  // Mouse parallax via CSS variables (hook-safe)
-  useEffect(() => {
-    const el = ref.current;
+  const attachParallax = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
-    const onMove = (e: MouseEvent) => {
-      const mx = (e.clientX / window.innerWidth - 0.5) * 16; // -8..+8
-      const my = (e.clientY / window.innerHeight - 0.5) * 16;
+
+    const onMove = (event: MouseEvent) => {
+      const mx = (event.clientX / window.innerWidth - 0.5) * 16;
+      const my = (event.clientY / window.innerHeight - 0.5) * 16;
       el.style.setProperty("--mx", `${mx}px`);
       el.style.setProperty("--my", `${my}px`);
     };
+
     el.style.setProperty("--mx", "0px");
     el.style.setProperty("--my", "0px");
     window.addEventListener("mousemove", onMove);
+
     return () => window.removeEventListener("mousemove", onMove);
   }, []);
 
   return (
     <div
-      ref={ref}
+      ref={attachParallax}
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-3xl"
     >
       {/* subtle vignette */}

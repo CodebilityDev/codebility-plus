@@ -2,18 +2,20 @@
 
 import { createAppointment } from "@/actions/marketing/contact/contact-appointment";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/global/ui/button";
 import { meetingTypes, timeSlots, unavailableSlots, DAYS, MONTHS } from "@/constants/marketing/contact/contact";
 import type { AppointmentProps } from "@/types/marketing/contact/contact";
+import { useClientValue } from "@/hooks/global/useClientValue";
 import { getPHTToday, toDateString, formatDisplay } from "@/utils/marketing/contact/contact";
 
 
 
 export default function Appointment({ formData, onBack }: AppointmentProps) {
-  const [today, setToday] = useState<Date | null>(null);
-  const [viewYear, setViewYear] = useState(1970);
-  const [viewMonth, setViewMonth] = useState(0);
+  const today = useClientValue(getPHTToday, null);
+  const [view, setView] = useState<{ year: number; month: number } | null>(null);
+  const viewYear = view?.year ?? today?.getFullYear() ?? 1970;
+  const viewMonth = view?.month ?? today?.getMonth() ?? 0;
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState("");
   const [meetingType, setMeetingType] = useState("");
@@ -22,16 +24,6 @@ export default function Appointment({ formData, onBack }: AppointmentProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const mount = () => {
-      const current = getPHTToday();
-      setToday(current);
-      setViewYear(current.getFullYear());
-      setViewMonth(current.getMonth());
-    };
-    mount();
-  }, []);
-
   const canSubmit = selectedDate && selectedSlot && meetingType &&
     (meetingType !== "other" || otherTool.trim());
 
@@ -39,12 +31,18 @@ export default function Appointment({ formData, onBack }: AppointmentProps) {
   const daysInMonth = useMemo(() => new Date(viewYear, viewMonth + 1, 0).getDate(), [viewYear, viewMonth]);
 
   const prevMonth = () => {
-    if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); }
-    else setViewMonth(m => m - 1);
+    setView(
+      viewMonth === 0
+        ? { year: viewYear - 1, month: 11 }
+        : { year: viewYear, month: viewMonth - 1 },
+    );
   };
   const nextMonth = () => {
-    if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y + 1); }
-    else setViewMonth(m => m + 1);
+    setView(
+      viewMonth === 11
+        ? { year: viewYear + 1, month: 0 }
+        : { year: viewYear, month: viewMonth + 1 },
+    );
   };
 
   const canGoPrev =

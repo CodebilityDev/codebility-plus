@@ -168,7 +168,7 @@ function effectHookName(callee) {
 function hasInlineDependencyArray(node) {
   let deps = node.arguments[1];
   while (deps && EFFECT_DEP_WRAPPERS.has(deps.type)) deps = deps.expression;
-  return deps?.type === "ArrayExpression";
+  return deps?.type === "ArrayExpression" && deps.elements.length > 0;
 }
 
 function collectEffectAliases(node, names) {
@@ -196,7 +196,7 @@ const noEffectWithoutDeps = {
         if (hasInlineDependencyArray(node)) return;
         context.report({
           node,
-          message: name + " requires an inline dependency array. Pass [dependencies] as the second argument, or replace the effect with a more specific hook.",
+          message: name + " requires a non-empty inline dependency array. Pass [dependencies] as the second argument, or replace the effect with a more specific hook.",
         });
       },
     };

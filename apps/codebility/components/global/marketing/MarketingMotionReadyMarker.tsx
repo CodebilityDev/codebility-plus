@@ -1,13 +1,13 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { useCallback } from "react";
 
 import { markMarketingMotionReady } from "@/utils/global/marketing-motion-ready";
 
 export default function MarketingMotionReadyMarker() {
-  useLayoutEffect(() => {
+  const markReady = useCallback(() => {
     markMarketingMotionReady();
   }, []);
 
-  return null;
+  return <span ref={markReady} hidden aria-hidden="true" />;
 }

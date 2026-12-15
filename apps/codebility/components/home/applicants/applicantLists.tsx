@@ -64,10 +64,13 @@ function ApplicantLists({
     setSearchTerm(search);
   }, [search]);
 
-  useEffect(() => {
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
+  const clearSearchTimer = useCallback((node: HTMLDivElement | null) => {
+    if (node !== null) return;
+
+    if (searchTimer.current) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
   }, []);
 
   const onSearchChange = useCallback(
@@ -94,7 +97,10 @@ function ApplicantLists({
   );
 
   return (
-    <div className="mx-auto flex max-w-full flex-col gap-6">
+    <div
+      ref={clearSearchTimer}
+      className="mx-auto flex max-w-full flex-col gap-6"
+    >
       <ApplicantFilterHeaders
         applicants={applicants}
         search={searchTerm}
