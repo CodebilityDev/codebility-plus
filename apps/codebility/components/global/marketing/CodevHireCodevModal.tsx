@@ -12,6 +12,7 @@ import { getCodev } from "@/actions/global/marketing-profiles";
 import { toast } from "@/components/global/ui/use-toast";
 import { toErrorMessage } from "@/utils/global/feedback";
 import { useAsyncValue } from "@/hooks/global/useAsyncValue";
+import { useCallback } from "react";
 import { sentHireCodevEmail } from "@/actions/global/profiles-email";
 import type {HireCodevEmail} from "@/types/global/hire-codev-email";
 import { hireCodevEmailSchema } from "@/utils/global/hire-codev-email";
@@ -21,11 +22,11 @@ export function CodevHireCodevModal() {
 	const { isOpen, onClose, type, data: codevId } = useModal() as { isOpen: boolean; onClose: () => void; type: string; data: string };
 	const isModalOpen = isOpen && type === "marketingCodevHireCodevModal";
 
-	const codev = useAsyncValue(
+	const loadCodev = useCallback(
 		() => (isModalOpen && codevId ? getCodev(codevId) : Promise.resolve(null)),
-		null,
 		[codevId, isModalOpen],
 	);
+	const codev = useAsyncValue(loadCodev, null);
 
 	const form = useForm<HireCodevEmail>({
 		resolver: zodResolver(hireCodevEmailSchema),

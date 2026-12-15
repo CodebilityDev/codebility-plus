@@ -15,7 +15,6 @@ import type {
 import {
   canShowNudge,
   dismissNudgeForSession,
-  EMPTY_NUDGE_STATE,
   getNudgeStorage,
   markNudgeShown,
   nextNudgeDelayMs,
@@ -144,17 +143,25 @@ export function AssistantWidget() {
   const [chatError, setChatError] = React.useState(false);
   const [unavailable, setUnavailable] = React.useState(false);
   const [historyError, setHistoryError] = React.useState(false);
+  const [initialNudge] = React.useState(() => {
+    const storage = getNudgeStorage();
+    return { storage, state: readNudgeState(storage) };
+  });
   const [nudge, setNudge] = React.useState<string | null>(null);
-  const [nudgeDismissed, setNudgeDismissed] = React.useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = React.useState(
+    initialNudge.state.dismissed,
+  );
   const [launcherHovered, setLauncherHovered] = React.useState(false);
   const [peeked, setPeeked] = React.useState(true);
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
   const launcherRef = React.useRef<HTMLButtonElement>(null);
   const peekTimerRef = React.useRef(0);
-  const nudgeStorageRef = React.useRef<NudgeStorage | null>(null);
-  const nudgeStateRef = React.useRef<NudgeState>(EMPTY_NUDGE_STATE);
+  const nudgeStorageRef = React.useRef<NudgeStorage | null>(
+    initialNudge.storage,
+  );
+  const nudgeStateRef = React.useRef<NudgeState>(initialNudge.state);
   const nudgeIndexRef = React.useRef(0);
-  const nudgeShownRef = React.useRef(0);
+  const nudgeShownRef = React.useRef(initialNudge.state.count);
   const hoveredRef = React.useRef(false);
   const pointerFrameRef = React.useRef(0);
   const pendingPointerRef = React.useRef<{
@@ -171,16 +178,6 @@ export function AssistantWidget() {
   React.useEffect(() => {
     if (menuOpen) setOpen(false);
   }, [menuOpen]);
-
-  React.useEffect(() => {
-    const storage = getNudgeStorage();
-    const state = readNudgeState(storage);
-
-    nudgeStorageRef.current = storage;
-    nudgeStateRef.current = state;
-    nudgeShownRef.current = state.count;
-    setNudgeDismissed(state.dismissed);
-  }, []);
 
   React.useEffect(() => {
     window.clearTimeout(peekTimerRef.current);
@@ -313,9 +310,16 @@ export function AssistantWidget() {
     launcherRef.current?.focus();
   }, []);
 
-  React.useEffect(() => {
-    return () => window.cancelAnimationFrame(pointerFrameRef.current);
-  }, []);
+  const setLauncherNode = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      launcherRef.current = node;
+
+      if (!node) {
+        window.cancelAnimationFrame(pointerFrameRef.current);
+      }
+    },
+    [],
+  );
 
   const updateHovered = (next: boolean) => {
     if (next === hoveredRef.current) return;
@@ -411,7 +415,7 @@ export function AssistantWidget() {
           />
         ) : null}
         <button
-          ref={launcherRef}
+          ref={setLauncherNode}
           type="button"
           aria-label={open ? "Close MOCHI" : "Open MOCHI"}
           aria-expanded={open}
