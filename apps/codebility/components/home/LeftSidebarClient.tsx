@@ -10,20 +10,28 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { SidebarSidebarLink as SidebarLink } from "@/types/home/home";
 import type { Sidebar } from "@/types/home/home";
 
+
 const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
   const { isToggleOpen, toggleNav } = useNavStore();
   const pathname = usePathname();
 
-  const isStaging = process.env.NEXT_PUBLIC_APP_BASE_URL?.includes("staging");
+  // Check if we're in staging environment
+  const isStaging = process.env.NEXT_PUBLIC_APP_BASE_URL?.includes('staging');
 
   const sidebarVariants = {
     closed: {
       width: "5rem",
-      transition: { duration: 0.3, ease: "easeInOut" },
+      transition: {
+        duration: 0.3,
+        ease: "easeInOut",
+      },
     },
     open: {
       width: "16rem",
-      transition: { duration: 0.3, ease: "easeInOut" },
+      transition: {
+        duration: 0.3,
+        ease: "easeInOut",
+      },
     },
   };
 
@@ -32,13 +40,13 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
       initial={false}
       animate={isToggleOpen ? "open" : "closed"}
       variants={sidebarVariants}
-      className="fixed left-0 top-0 z-40 hidden h-screen flex-col overflow-hidden bg-white/80 backdrop-blur-xl dark:bg-gray-950/90 border-r border-gray-200/50 dark:border-gray-800/50 lg:flex flex-shrink-0"
+      className="fixed left-0 top-0 z-40 hidden h-screen flex-col gap-8 overflow-hidden p-1 bg-white/80 dark:bg-gray-950/90 backdrop-blur-xl border-r border-gray-200/50 dark:border-gray-800/50 lg:flex flex-shrink-0"
       role="complementary"
       aria-label="Main navigation sidebar"
-      style={{
+      style={{ 
         minWidth: isToggleOpen ? "16rem" : "5rem",
         maxWidth: isToggleOpen ? "16rem" : "5rem",
-        width: isToggleOpen ? "16rem" : "5rem",
+        width: isToggleOpen ? "16rem" : "5rem"
       }}
     >
       {/* Logo and Toggle Button */}
@@ -84,7 +92,7 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
         <motion.button
           onClick={toggleNav}
           whileTap={{ scale: 0.95 }}
-          className="z-50 rounded p-2 text-gray-600 hover:text-black focus:outline-none focus:ring-2 focus:ring-offset-2 dark:text-gray-400 dark:hover:text-white"
+          className="focus:ring-customBlue-500 z-50 rounded p-2 text-gray-600 hover:text-black focus:outline-none focus:ring-2 focus:ring-offset-2 dark:text-gray-400 dark:hover:text-white"
           aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
           aria-expanded={isToggleOpen ? "true" : "false"}
           aria-controls="sidebar-navigation"
@@ -113,7 +121,7 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
       <nav
         id="sidebar-navigation"
         className={cn(
-          "flex flex-1 flex-col overflow-y-auto px-3 py-2",
+          "flex flex-col overflow-y-auto",
           isToggleOpen ? "" : "items-center justify-center",
         )}
         role="navigation"
@@ -133,20 +141,20 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -20 }}
                   transition={{ duration: 0.3 }}
-                  className="mb-1 mt-4 px-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+                  className="ml-2 mt-4 text-sm uppercase text-gray-600 dark:text-white"
                 >
                   {section.title}
                 </motion.h4>
               ) : (
                 <div
-                  className="my-3 border-2 border-gray-200 dark:border-gray-700"
+                  className="bg-dark300_light900 my-3 border-2"
                   role="separator"
                   aria-hidden="true"
                 />
               )}
             </AnimatePresence>
 
-            <ul className="flex flex-col gap-1" role="list">
+            <ul className="mt-3 flex flex-col gap-2" role="list">
               {section.links.map((link: SidebarLink) => {
                 const isActive =
                   link.route === "/home"
@@ -157,32 +165,34 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
                   <li key={link.route} role="none">
                     <Link
                       href={link.route}
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2",
+                      className={`${
                         isActive
-                          ? "bg-gradient-to-r from-purple-800 via-customBlue-900 to-sky-500 text-white"
-                          : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800",
-                      )}
+                          ? "bg-gradient-to-r from-purple-800 via-customBlue-900 to-sky-500 text-light-900 rounded-lg"
+                          : "text-dark300_light900"
+                      } focus:ring-customBlue-500 mt-2 flex items-center gap-4 rounded-sm px-4 py-4 transition duration-100 hover:bg-[#F5F5F5] focus:outline-none focus:ring-2 focus:ring-offset-2 dark:hover:bg-[#131417]`}
                       aria-current={isActive ? "page" : undefined}
                       aria-label={`Navigate to ${link.label}${isActive ? " (current page)" : ""}`}
                       title={!isToggleOpen ? link.label : undefined}
                     >
-                      <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+                      <div
+                        className="flex items-center justify-center"
+                        style={{ width: "18px", height: "18px" }}
+                      >
                         <Image
                           src={link.imgURL}
                           alt=""
-                          width={18}
-                          height={18}
-                          className={cn(
-                            isActive
-                              ? "brightness-0 invert"
-                              : "brightness-0 dark:invert",
-                          )}
+                          width={28}
+                          height={28}
+                          className={`${isActive ? "brightness-0 invert" : "brightness-0 dark:invert"} h-full w-full`}
                           aria-hidden="true"
                           priority={isActive}
                         />
                       </div>
-                      <span className={cn(isToggleOpen ? "block" : "hidden")}>
+                      <span
+                        className={`${
+                          isToggleOpen ? "block" : "hidden"
+                        } transition-opacity duration-300`}
+                      >
                         {link.label}
                       </span>
                       {!isToggleOpen && (
@@ -196,58 +206,6 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
           </div>
         ))}
       </nav>
-
-      {/* Settings link — hiwalay sa ibaba */}
-      <div className="border-t border-gray-200/50 px-3 py-2 dark:border-gray-800/50">
-        <Link
-          href="/home/settings"
-          className={cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2",
-            pathname === "/home/settings"
-              ? "bg-gradient-to-r from-purple-800 via-customBlue-900 to-sky-500 text-white"
-              : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800",
-          )}
-          aria-current={pathname === "/home/settings" ? "page" : undefined}
-        >
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center">
-            <Image
-              src="/assets/svgs/settings.svg"
-              alt=""
-              width={18}
-              height={18}
-              className={cn(
-                pathname === "/home/settings"
-                  ? "brightness-0 invert"
-                  : "brightness-0 dark:invert",
-              )}
-              aria-hidden="true"
-            />
-          </div>
-          <span className={cn(isToggleOpen ? "block" : "hidden")}>
-            Settings
-          </span>
-        </Link>
-      </div>
-
-      {/* User area sa ibaba */}
-      <div className="border-t border-gray-200/50 p-3 dark:border-gray-800/50">
-        <div className="flex items-center gap-3">
-          <div
-            aria-hidden
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-600 text-sm font-semibold text-white"
-          >
-            NB
-          </div>
-          <div className={cn("min-w-0", isToggleOpen ? "block" : "hidden")}>
-            <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
-              Nico Balasa
-            </p>
-            <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-              Admin
-            </p>
-          </div>
-        </div>
-      </div>
     </motion.aside>
   );
 };
