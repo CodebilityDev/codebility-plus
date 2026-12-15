@@ -1,11 +1,68 @@
-import { readHomeAccess } from "@/lib/home/proxy-access";
-import { getCachedSidebarData } from "@/lib/home/sidebar-cached";
-
 import LeftSidebarClient from "@/components/home/LeftSidebarClient";
+import type { Sidebar } from "@/types/home/home";
 
-export default async function HomeSidebar() {
-  const access = await readHomeAccess();
-  const sidebarData = await getCachedSidebarData(access);
+// Static mock data — no data fetching (UI placeholders only)
+const mockSidebarData: Sidebar[] = [
+  {
+    id: "main-menu",
+    title: "Main Menu",
+    links: [
+      {
+        route: "/home",
+        label: "Home",
+        imgURL: "/assets/svgs/home.svg",
+      },
+      {
+        route: "/home/kanban",
+        label: "Kanban",
+        imgURL: "/assets/svgs/kanban.svg",
+      },
+      {
+        route: "/home/tasks",
+        label: "My Tasks",
+        imgURL: "/assets/svgs/tasks.svg",
+      },
+      {
+        route: "/home/inbox",
+        label: "Inbox",
+        imgURL: "/assets/svgs/inbox.svg",
+      },
+    ],
+  },
+  {
+    id: "management",
+    title: "Management",
+    links: [
+      {
+        route: "/home/applicants",
+        label: "Applicants",
+        imgURL: "/assets/svgs/applicants.svg",
+      },
+      {
+        route: "/home/projects",
+        label: "Projects",
+        imgURL: "/assets/svgs/projects.svg",
+      },
+      {
+        route: "/home/members",
+        label: "Members",
+        imgURL: "/assets/svgs/members.svg",
+      },
+    ],
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    links: [
+      {
+        route: "/home/settings",
+        label: "Settings",
+        imgURL: "/assets/svgs/settings.svg",
+      },
+    ],
+  },
+];
 
-  return <LeftSidebarClient sidebarData={sidebarData} />;
+export default function HomeSidebar() {
+  return <LeftSidebarClient sidebarData={mockSidebarData} />;
 }
