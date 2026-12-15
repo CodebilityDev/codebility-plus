@@ -171,6 +171,16 @@ function hasInlineDependencyArray(node) {
   return deps?.type === "ArrayExpression";
 }
 
+function collectEffectAliases(node, names) {
+  if (node.source.value !== "react") return;
+
+  for (const specifier of node.specifiers) {
+    if (specifier.type !== "ImportSpecifier") continue;
+    const imported = specifier.imported?.name;
+    if (EFFECT_HOOKS.has(imported)) names.add(specifier.local.name);
+  }
+}
+
 const noEffectWithoutDeps = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -178,12 +188,7 @@ const noEffectWithoutDeps = {
 
     return {
       ImportDeclaration(node) {
-        if (node.source.value !== "react") return;
-        for (const specifier of node.specifiers) {
-          if (specifier.type !== "ImportSpecifier") continue;
-          const imported = specifier.imported?.name;
-          if (EFFECT_HOOKS.has(imported)) effectNames.add(specifier.local.name);
-        }
+        collectEffectAliases(node, effectNames);
       },
       CallExpression(node) {
         const name = effectHookName(node.callee);
@@ -192,6 +197,27 @@ const noEffectWithoutDeps = {
         context.report({
           node,
           message: name + " requires an inline dependency array. Pass [dependencies] as the second argument, or replace the effect with a more specific hook.",
+        });
+      },
+    };
+  },
+};
+
+const noUseEffect = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const effectNames = new Set(EFFECT_HOOKS);
+
+    return {
+      ImportDeclaration(node) {
+        collectEffectAliases(node, effectNames);
+      },
+      CallExpression(node) {
+        const name = effectHookName(node.callee);
+        if (!name || !effectNames.has(name)) return;
+        context.report({
+          node,
+          message: "This file must stay effect-free. Use an event handler, derived state or a shared hook instead of " + name + ".",
         });
       },
     };
@@ -220,6 +246,7 @@ export default [
           "no-mount-flag": noMountFlag,
           "no-render-time-value": noRenderTimeValue,
           "no-effect-without-deps": noEffectWithoutDeps,
+          "no-use-effect": noUseEffect,
         },
       },
     },
@@ -230,6 +257,12 @@ export default [
       "codebility/no-mount-flag": "warn",
       "codebility/no-render-time-value": "warn",
       "codebility/no-effect-without-deps": "error",
+    },
+  },
+  {
+    files: ["components/landing/services/ServicesFeatured.tsx"],
+    rules: {
+      "codebility/no-use-effect": "error",
     },
   },
 ];

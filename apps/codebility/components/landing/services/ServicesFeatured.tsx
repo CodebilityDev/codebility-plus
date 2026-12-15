@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   Briefcase,
@@ -19,6 +19,7 @@ import { Button } from "@/components/global/design-system/Button";
 import { Eyebrow } from "@/components/global/design-system/Eyebrow";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { useMediaQuery } from "@/hooks/global/useMediaQuery";
+import { useTimeout } from "@/hooks/global/useInterval";
 import { useTouchPause } from "@/hooks/global/useTouchPause";
 import {
   FEATURED_AUTOPLAY_INTERVAL_MS,
@@ -109,17 +110,19 @@ export function ServicesFeatured({
   const slideIds = slides.map((item) => item.id).join("|");
   const canAutoplay = slides.length > 1 && !reducedMotion;
   const stripRef = useRef<HTMLDivElement>(null);
-  const scrolledIdRef = useRef(activeId);
+  const ids = slideIds ? slideIds.split("|") : [];
+  const autoplay = shouldAutoplay({
+    slideCount: ids.length,
+    reducedMotion,
+    state: { paused, focused, touched },
+  });
 
-  useEffect(() => {
-    if (scrolledIdRef.current === activeId) return;
-    scrolledIdRef.current = activeId;
-
+  function scrollToThumbnail(id: string) {
     if (window.matchMedia("(min-width: 640px)").matches) return;
 
     const strip = stripRef.current;
     const card = strip?.querySelector<HTMLElement>(
-      `[data-thumbnail-id="${CSS.escape(activeId)}"]`,
+      `[data-thumbnail-id="${CSS.escape(id)}"]`,
     );
 
     if (!strip || !card) return;
@@ -130,30 +133,20 @@ export function ServicesFeatured({
       left: card.offsetLeft - padding,
       behavior: reducedMotion ? "auto" : "smooth",
     });
-  }, [activeId, reducedMotion]);
+  }
 
-  useEffect(() => {
-    const ids = slideIds ? slideIds.split("|") : [];
+  useTimeout(
+    () => {
+      const nextId = nextFeaturedSlideId(ids, activeId);
+      if (nextId === activeId) return;
 
-    if (
-      !shouldAutoplay({
-        slideCount: ids.length,
-        reducedMotion,
-        state: { paused, focused, touched },
-      })
-    ) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-
-      setActiveId((current) => nextFeaturedSlideId(ids, current));
+      scrollToThumbnail(nextId);
+      setActiveId(nextId);
       setAnnouncement(featuredAnnouncement({ kind: "advance" }));
-    }, FEATURED_AUTOPLAY_INTERVAL_MS);
-
-    return () => window.clearInterval(timer);
-  }, [activeId, focused, paused, reducedMotion, slideIds, touched]);
+    },
+    autoplay ? FEATURED_AUTOPLAY_INTERVAL_MS : null,
+    activeId,
+  );
 
   function holdAfterTouch() {
     hold();
@@ -322,6 +315,7 @@ export function ServicesFeatured({
               aria-label={`Show ${item.name}`}
               aria-current={selected ? "true" : undefined}
               onClick={() => {
+                scrollToThumbnail(item.id);
                 setActiveId(item.id);
                 setAnnouncement(
                   featuredAnnouncement({
