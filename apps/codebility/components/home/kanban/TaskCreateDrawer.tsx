@@ -186,7 +186,7 @@ export default function TaskCreateDrawer({
     return () => {
       active = false;
     };
-  }, []);
+  }, [taskId]);
 
   useEffect(() => {
     if (!taskId || cachedDetail) return;

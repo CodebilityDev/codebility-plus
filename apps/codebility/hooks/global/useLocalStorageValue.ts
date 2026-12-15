@@ -69,10 +69,16 @@ function getServerSnapshot() {
 }
 
 
-export function useLocalStorageValue<T>(key: string): T | null {
+export function useLocalStorageValue<T>(
+  key: string,
+  onSubscribe?: () => void,
+): T | null {
   const subscribe = useCallback(
-    (onStoreChange: Listener) => subscribeKey(key, onStoreChange),
-    [key],
+    (onStoreChange: Listener) => {
+      onSubscribe?.();
+      return subscribeKey(key, onStoreChange);
+    },
+    [key, onSubscribe],
   );
 
   const getSnapshot = useCallback(() => readValue<T>(key), [key]);

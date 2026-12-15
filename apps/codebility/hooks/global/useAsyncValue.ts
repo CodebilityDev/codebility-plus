@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export function useAsyncValue<T>(load: () => Promise<T>, fallback: T, deps: unknown[]) {
+export function useAsyncValue<T>(load: () => Promise<T>, fallback: T) {
   const [value, setValue] = useState<T>(fallback);
 
   useEffect(() => {
@@ -20,9 +20,7 @@ export function useAsyncValue<T>(load: () => Promise<T>, fallback: T, deps: unkn
     return () => {
       active = false;
     };
-    // The caller owns the dependency list; the load function is recreated per render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [load]);
 
   return value;
 }

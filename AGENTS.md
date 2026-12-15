@@ -67,6 +67,8 @@ Import with the `@/` alias (`@/components/global/ui/button`), not `../` chains.
 7. Don't create new top-level folders, and don't put docs, notes or backup copies next to code. Docs go in `apps/codebility/docs/`.
 8. Don't commit scratch output: lint dumps, `tsc` logs, `.patch` files, one-off fix scripts.
 9. Change the database only through a new migration in `supabase/migrations/`, named `YYYYMMDD_description.sql`. Never edit an applied migration.
+10. Every `useEffect`, `useLayoutEffect` and `useInsertionEffect` call must pass a non-empty inline dependency array. `codebility/no-effect-without-deps` in `apps/codebility/eslint.config.js` enforces this, including empty arrays. Prefer derived values, event handlers, callback refs, external stores or focused hooks over effects. `components/landing/services/ServicesFeatured.tsx` is effect-free; `codebility/no-use-effect` rejects any effect there, including ones with dependency arrays.
+11. Reuse existing hooks, components and utils. If a pattern is used more than once and no shared abstraction exists, extract a hook, component or util instead of copying it.
 
 ESLint (`codebility/route-scope` in `apps/codebility/eslint.config.js`) enforces rules 2 and 3, and fails on any non-routing file inside `app/`.
 

@@ -31,6 +31,7 @@ import { NavItem } from "@/components/global/design-system/NavItem";
 import { Wordmark } from "@/components/global/design-system/Wordmark";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { landingNavLinks } from "@/constants/global/landing-chrome";
+import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 import { useNavUser } from "@/hooks/global/useNavUser";
 import { clearNavUser } from "@/lib/global/nav-user-loader";
 import { getMenuItems } from "@/utils/global/marketing";
@@ -64,17 +65,11 @@ export function LandingNavigation() {
     };
   }, [mobileOpen]);
 
-  // 2. Restored: Auto-close when viewport reaches 1024px
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+
   React.useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
-    const handleChange = () => {
-      if (media.matches) setMobileOpen(false);
-    };
-
-    media.addEventListener("change", handleChange);
-
-    return () => media.removeEventListener("change", handleChange);
-  }, []);
+    if (isDesktop) setMobileOpen(false);
+  }, [isDesktop]);
 
   // 3. Fixed: Sync state based on pathname AND hash changes
   React.useEffect(() => {
