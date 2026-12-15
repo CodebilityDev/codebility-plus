@@ -4,32 +4,26 @@ import type { Sidebar } from "@/types/home/home";
 // Static mock data — no data fetching (UI placeholders only)
 const mockSidebarData: Sidebar[] = [
   {
-    id: "main-menu",
-    title: "Main Menu",
+    id: "menu",
+    title: "Menu",
     links: [
       {
         route: "/home",
         label: "Home",
         imgURL: "/assets/svgs/home.svg",
-        permission: "home",
+        permission: "dashboard",
       },
+    ],
+  },
+  {
+    id: "work",
+    title: "Work",
+    links: [
       {
         route: "/home/kanban",
         label: "Kanban",
         imgURL: "/assets/svgs/kanban.svg",
         permission: "kanban",
-      },
-      {
-        route: "/home/tasks",
-        label: "My Tasks",
-        imgURL: "/assets/svgs/tasks.svg",
-        permission: "tasks",
-      },
-      {
-        route: "/home/inbox",
-        label: "Inbox",
-        imgURL: "/assets/svgs/inbox.svg",
-        permission: "inbox",
       },
     ],
   },
@@ -53,7 +47,7 @@ const mockSidebarData: Sidebar[] = [
         route: "/home/members",
         label: "Members",
         imgURL: "/assets/svgs/members.svg",
-        permission: "members",
+        permission: "orgchart",
       },
     ],
   },
