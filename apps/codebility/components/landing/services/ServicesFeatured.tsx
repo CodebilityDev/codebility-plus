@@ -20,6 +20,14 @@ import { Eyebrow } from "@/components/global/design-system/Eyebrow";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 import {
+  createTouchPauseController,
+  FEATURED_AUTOPLAY_INTERVAL_MS,
+  featuredAnnouncement,
+  nextFeaturedSlideId,
+  shouldAutoplay,
+} from "@/utils/global/services-featured-controls";
+import type { TouchPauseController } from "@/utils/global/services-featured-controls";
+import {
   portfolioFeaturedCopy,
   portfolioFeaturedName,
   portfolioProjectHref,
@@ -101,10 +109,9 @@ export function ServicesFeatured({
   const active = slides.find((item) => item.id === activeId) ?? slides[0];
   const slideIds = slides.map((item) => item.id).join("|");
   const canAutoplay = slides.length > 1 && !reducedMotion;
-  const stopped = paused || focused || touched;
   const stripRef = useRef<HTMLDivElement>(null);
   const scrolledIdRef = useRef(activeId);
-  const touchTimerRef = useRef<number | undefined>(undefined);
+  const touchPauseRef = useRef<TouchPauseController | null>(null);
 
   useEffect(() => {
     if (scrolledIdRef.current === activeId) return;
@@ -130,27 +137,38 @@ export function ServicesFeatured({
   useEffect(() => {
     const ids = slideIds ? slideIds.split("|") : [];
 
-    if (ids.length < 2 || reducedMotion || stopped) return;
+    if (
+      !shouldAutoplay({
+        slideCount: ids.length,
+        reducedMotion,
+        state: { paused, focused, touched },
+      })
+    ) {
+      return;
+    }
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
 
-      setActiveId((current) => {
-        const index = ids.indexOf(current);
-        return ids[(index + 1) % ids.length] ?? current;
-      });
-      setAnnouncement("");
-    }, 6500);
+      setActiveId((current) => nextFeaturedSlideId(ids, current));
+      setAnnouncement(featuredAnnouncement({ kind: "advance" }));
+    }, FEATURED_AUTOPLAY_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [activeId, slideIds, reducedMotion, stopped]);
+  }, [activeId, focused, paused, reducedMotion, slideIds, touched]);
 
-  useEffect(() => () => window.clearTimeout(touchTimerRef.current), []);
+  useEffect(() => {
+    const controller = createTouchPauseController(setTouched);
+    touchPauseRef.current = controller;
+
+    return () => {
+      touchPauseRef.current = null;
+      controller.dispose();
+    };
+  }, []);
 
   function holdAfterTouch() {
-    setTouched(true);
-    window.clearTimeout(touchTimerRef.current);
-    touchTimerRef.current = window.setTimeout(() => setTouched(false), 8000);
+    touchPauseRef.current?.hold();
   }
 
   if (!active) return null;
@@ -291,13 +309,14 @@ export function ServicesFeatured({
           ref={stripRef}
           role="group"
           aria-label="Featured project thumbnails"
+          tabIndex={0}
           onTouchStart={holdAfterTouch}
           onWheel={(event) => {
             if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
               holdAfterTouch();
             }
           }}
-          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] sm:mx-0 sm:pt-0 sm:scroll-px-0 sm:gap-[var(--cb-space-16)] sm:px-0"
+          className="scrollbar-hide relative -mx-[var(--cb-space-20)] flex snap-x snap-mandatory scroll-px-[var(--cb-space-20)] gap-[var(--cb-space-12)] overflow-x-auto px-[var(--cb-space-20)] py-[var(--cb-space-4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] sm:mx-0 sm:pt-0 sm:scroll-px-0 sm:gap-[var(--cb-space-16)] sm:px-0"
         >
           {thumbnailSlides.map((item) => {
             const meta =
@@ -317,7 +336,11 @@ export function ServicesFeatured({
               onClick={() => {
                 setActiveId(item.id);
                 setAnnouncement(
-                  `${portfolioFeaturedCopy.showingLabel} ${item.name}`,
+                  featuredAnnouncement({
+                    kind: "show",
+                    prefix: portfolioFeaturedCopy.showingLabel,
+                    name: item.name,
+                  }),
                 );
               }}
               className={cn(
@@ -398,7 +421,7 @@ export function ServicesFeatured({
                 setPaused(false);
                 setFocused(false);
                 setTouched(false);
-                window.clearTimeout(touchTimerRef.current);
+                touchPauseRef.current?.release();
               }}
               className="flex h-[var(--cb-size-36)] w-[var(--cb-size-36)] items-center justify-center rounded-[var(--cb-radius-full)] border border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] text-[color:var(--cb-text-muted)] transition-colors duration-200 hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)] hover:text-[color:var(--cb-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)]"
             >
