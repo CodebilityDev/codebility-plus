@@ -13,10 +13,11 @@ export interface FeaturedAutoplayOptions {
   state: FeaturedPauseState;
 }
 
-export interface TouchPauseController {
+export interface TouchPauseStore {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => boolean;
   hold: () => void;
   release: () => void;
-  dispose: () => void;
 }
 
 export type FeaturedAnnouncement =
@@ -54,11 +55,16 @@ export function featuredAnnouncement(event: FeaturedAnnouncement): string {
   return event.prefix + " " + event.name;
 }
 
-export function createTouchPauseController(
-  onChange: (touched: boolean) => void,
+export function createTouchPauseStore(
   delayMs = FEATURED_TOUCH_PAUSE_MS,
-): TouchPauseController {
+): TouchPauseStore {
+  let touched = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+
+  function emit() {
+    for (const listener of listeners) listener();
+  }
 
   function clear() {
     if (timer === undefined) return;
@@ -67,21 +73,40 @@ export function createTouchPauseController(
     timer = undefined;
   }
 
+  function setTouched(next: boolean) {
+    if (touched === next) return;
+
+    touched = next;
+    emit();
+  }
+
   return {
+    subscribe(listener) {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+
+        if (listeners.size === 0) {
+          clear();
+          touched = false;
+        }
+      };
+    },
+    getSnapshot() {
+      return touched;
+    },
     hold() {
-      onChange(true);
       clear();
+      setTouched(true);
       timer = setTimeout(() => {
         timer = undefined;
-        onChange(false);
+        setTouched(false);
       }, delayMs);
     },
     release() {
       clear();
-      onChange(false);
-    },
-    dispose() {
-      clear();
+      setTouched(false);
     },
   };
 }

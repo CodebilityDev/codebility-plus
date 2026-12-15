@@ -19,14 +19,13 @@ import { Button } from "@/components/global/design-system/Button";
 import { Eyebrow } from "@/components/global/design-system/Eyebrow";
 import { LandingContainer } from "@/components/global/layout/LandingContainer";
 import { useMediaQuery } from "@/hooks/global/useMediaQuery";
+import { useTouchPause } from "@/hooks/global/useTouchPause";
 import {
-  createTouchPauseController,
   FEATURED_AUTOPLAY_INTERVAL_MS,
   featuredAnnouncement,
   nextFeaturedSlideId,
   shouldAutoplay,
 } from "@/utils/global/services-featured-controls";
-import type { TouchPauseController } from "@/utils/global/services-featured-controls";
 import {
   portfolioFeaturedCopy,
   portfolioFeaturedName,
@@ -104,14 +103,13 @@ export function ServicesFeatured({
   const [announcement, setAnnouncement] = useState("");
   const [paused, setPaused] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [touched, setTouched] = useState(false);
+  const { touched, hold, release } = useTouchPause();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const active = slides.find((item) => item.id === activeId) ?? slides[0];
   const slideIds = slides.map((item) => item.id).join("|");
   const canAutoplay = slides.length > 1 && !reducedMotion;
   const stripRef = useRef<HTMLDivElement>(null);
   const scrolledIdRef = useRef(activeId);
-  const touchPauseRef = useRef<TouchPauseController | null>(null);
 
   useEffect(() => {
     if (scrolledIdRef.current === activeId) return;
@@ -157,18 +155,8 @@ export function ServicesFeatured({
     return () => window.clearInterval(timer);
   }, [activeId, focused, paused, reducedMotion, slideIds, touched]);
 
-  useEffect(() => {
-    const controller = createTouchPauseController(setTouched);
-    touchPauseRef.current = controller;
-
-    return () => {
-      touchPauseRef.current = null;
-      controller.dispose();
-    };
-  }, []);
-
   function holdAfterTouch() {
-    touchPauseRef.current?.hold();
+    hold();
   }
 
   if (!active) return null;
@@ -420,8 +408,7 @@ export function ServicesFeatured({
 
                 setPaused(false);
                 setFocused(false);
-                setTouched(false);
-                touchPauseRef.current?.release();
+                release();
               }}
               className="flex h-[var(--cb-size-36)] w-[var(--cb-size-36)] items-center justify-center rounded-[var(--cb-radius-full)] border border-[color:var(--cb-border)] bg-[color:var(--cb-surface-2)] text-[color:var(--cb-text-muted)] transition-colors duration-200 hover:border-[color:color-mix(in_srgb,var(--cb-primary)_45%,transparent)] hover:text-[color:var(--cb-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-bg)]"
             >

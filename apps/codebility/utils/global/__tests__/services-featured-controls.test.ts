@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  createTouchPauseController,
+  createTouchPauseStore,
   FEATURED_AUTOPLAY_INTERVAL_MS,
   FEATURED_TOUCH_PAUSE_MS,
   featuredAnnouncement,
@@ -63,48 +63,74 @@ describe("featured slider touch pause", () => {
   it("pauses for eight seconds after a touch and then resumes", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
-    const controller = createTouchPauseController(onChange);
+    const store = createTouchPauseStore();
+    const unsubscribe = store.subscribe(onChange);
 
     expect(FEATURED_TOUCH_PAUSE_MS).toBe(8000);
 
-    controller.hold();
-    expect(onChange).toHaveBeenLastCalledWith(true);
+    store.hold();
+    expect(store.getSnapshot()).toBe(true);
 
     vi.advanceTimersByTime(FEATURED_TOUCH_PAUSE_MS - 1);
-    expect(onChange).toHaveBeenLastCalledWith(true);
+    expect(store.getSnapshot()).toBe(true);
 
     vi.advanceTimersByTime(1);
-    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(store.getSnapshot()).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
   });
 
   it("restarts the eight-second hold on another touch", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
-    const controller = createTouchPauseController(onChange);
+    const store = createTouchPauseStore();
+    const unsubscribe = store.subscribe(onChange);
 
-    controller.hold();
+    store.hold();
     vi.advanceTimersByTime(5000);
-    controller.hold();
+    store.hold();
     vi.advanceTimersByTime(5000);
 
-    expect(onChange).toHaveBeenLastCalledWith(true);
+    expect(store.getSnapshot()).toBe(true);
 
     vi.advanceTimersByTime(3000);
-    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(store.getSnapshot()).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
   });
 
   it("clears the hold immediately when Play is pressed", () => {
     vi.useFakeTimers();
     const onChange = vi.fn();
-    const controller = createTouchPauseController(onChange);
+    const store = createTouchPauseStore();
+    const unsubscribe = store.subscribe(onChange);
 
-    controller.hold();
-    controller.release();
+    store.hold();
+    store.release();
 
-    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(store.getSnapshot()).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
 
     vi.advanceTimersByTime(FEATURED_TOUCH_PAUSE_MS);
     expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+  });
+
+  it("clears the timer when the last subscriber unsubscribes", () => {
+    vi.useFakeTimers();
+    const store = createTouchPauseStore();
+    const unsubscribe = store.subscribe(() => undefined);
+
+    store.hold();
+    unsubscribe();
+
+    expect(store.getSnapshot()).toBe(false);
+
+    vi.advanceTimersByTime(FEATURED_TOUCH_PAUSE_MS);
+    expect(store.getSnapshot()).toBe(false);
   });
 });
 
