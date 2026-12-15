@@ -149,6 +149,55 @@ const noRenderTimeValue = {
   },
 };
 
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"]);
+const EFFECT_DEP_WRAPPERS = new Set([
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "ParenthesizedExpression",
+]);
+
+function effectHookName(callee) {
+  if (callee?.type === "Identifier") return callee.name;
+  if (callee?.type === "MemberExpression" && !callee.computed) {
+    return callee.property?.type === "Identifier" ? callee.property.name : null;
+  }
+  return null;
+}
+
+function hasInlineDependencyArray(node) {
+  let deps = node.arguments[1];
+  while (deps && EFFECT_DEP_WRAPPERS.has(deps.type)) deps = deps.expression;
+  return deps?.type === "ArrayExpression";
+}
+
+const noEffectWithoutDeps = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const effectNames = new Set(EFFECT_HOOKS);
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== "react") return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type !== "ImportSpecifier") continue;
+          const imported = specifier.imported?.name;
+          if (EFFECT_HOOKS.has(imported)) effectNames.add(specifier.local.name);
+        }
+      },
+      CallExpression(node) {
+        const name = effectHookName(node.callee);
+        if (!name || !effectNames.has(name)) return;
+        if (hasInlineDependencyArray(node)) return;
+        context.report({
+          node,
+          message: name + " requires an inline dependency array. Pass [dependencies] as the second argument, or replace the effect with a more specific hook.",
+        });
+      },
+    };
+  },
+};
+
 // Pre-existing debt: these rules already fail in code kept from before the
 // 2026-09 cleanup, so they warn instead of error. New code should pass them.
 // When a rule reaches zero warnings, delete it from this list.
@@ -170,6 +219,7 @@ export default [
           "route-scope": routeScope,
           "no-mount-flag": noMountFlag,
           "no-render-time-value": noRenderTimeValue,
+          "no-effect-without-deps": noEffectWithoutDeps,
         },
       },
     },
@@ -179,6 +229,7 @@ export default [
       "codebility/route-scope": "error",
       "codebility/no-mount-flag": "warn",
       "codebility/no-render-time-value": "warn",
+      "codebility/no-effect-without-deps": "error",
     },
   },
 ];
