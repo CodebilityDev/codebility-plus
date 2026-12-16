@@ -694,6 +694,11 @@ function crashedTraceCase(evalCase: EvalCase, message: string, noCheck: boolean)
   };
 }
 
+function isTransientCaptureError(message: string): boolean {
+  if (/rate.?limit|\b429\b/i.test(message)) return false;
+  return /terminated|fetch failed|ECONNRESET|ETIMEDOUT|UND_ERR|socket|network|timed out|aborted|502|503|504/i.test(message);
+}
+
 function printCaseResult(traceCase: TraceCase): void {
   const tools = Array.from(new Set(traceCase.toolsCalled.map((call) => call.name)));
   const checksSummary = traceCase.checks.length > 0
@@ -804,13 +809,21 @@ async function main(): Promise<void> {
 
     console.log("\n[" + evalCase.id + "] " + evalCase.suite + " | " + evalCase.title);
 
-    let traceCase: TraceCase;
+    let traceCase = crashedTraceCase(evalCase, "capture did not start", options.noCheck);
 
-    try {
-      traceCase = await captureCase(evalCase, index, runtime);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      traceCase = crashedTraceCase(evalCase, message, options.noCheck);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        traceCase = await captureCase(evalCase, index, runtime);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        traceCase = crashedTraceCase(evalCase, message, options.noCheck);
+      }
+
+      if (attempt === 0 && !member.rateLimited && traceCase.error !== null && isTransientCaptureError(traceCase.error)) {
+        console.warn("  transient capture error; retrying once");
+        continue;
+      }
+      break;
     }
 
     traceCases.push(traceCase);

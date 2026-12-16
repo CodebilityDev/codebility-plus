@@ -77,6 +77,7 @@ pnpm --filter codebility eval:assistant -- --suite public
 3. For the member endpoint, the capture runner authenticates as the configured member. With a password it signs in through Supabase; otherwise it uses a service-role magic link and a session cookie. Requests include the same-origin `Origin` header the browser sends.
 4. Multi-turn cases replay the prior assistant message (text and tool parts) so follow-ups match the browser flow.
 5. Deterministic checks run before DeepEval: required and forbidden tools, profile links, link resolution, founder card shape, and `autoOpen` for imperative navigation.
+6. A case that fails with a transient upstream stream or network error is retried once. Rate limits and failed checks are not retried.
 
 ## Member evaluation notes
 
