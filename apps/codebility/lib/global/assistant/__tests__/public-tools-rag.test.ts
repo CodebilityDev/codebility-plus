@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type * as KnowledgeSearchModule from "@/lib/global/assistant/knowledge/search";
+
 const { searchKnowledge, reportError } = vi.hoisted(() => ({
   searchKnowledge: vi.fn(),
   reportError: vi.fn(),
 }));
 
-vi.mock("@/lib/global/assistant/knowledge/search", () => ({
-  searchKnowledge,
-}));
+vi.mock("@/lib/global/assistant/knowledge/search", async (importOriginal) => {
+  const actual = await importOriginal<typeof KnowledgeSearchModule>();
+
+  return { ...actual, searchKnowledge };
+});
 
 vi.mock("@/lib/global/error-reporting", () => ({
   reportError,
@@ -48,6 +52,18 @@ describe("searchCodebilityInfo RAG integration", () => {
           score: 0.03,
           sources: ["/faq", "/hire-a-codev"],
         },
+        {
+          chunkId: "chunk-2",
+          documentId: "public-hiring",
+          documentTitle: "Hiring a CoDev",
+          heading: "Hiring a CoDev > Engagement models",
+          content:
+            "- Dedicated developer: one full-time CoDev working as part of your team.",
+          similarity: 0.6,
+          keywordRank: 0,
+          score: 0.02,
+          sources: ["/hire-a-codev"],
+        },
       ],
       sources: [
         { label: "FAQ", href: "/faq" },
@@ -71,7 +87,7 @@ describe("searchCodebilityInfo RAG integration", () => {
       { label: "FAQ", href: "/faq" },
       { label: "Hire a CoDev", href: "/hire-a-codev" },
     ]);
-    expect(data.passages).toHaveLength(1);
+    expect(data.passages).toHaveLength(2);
   });
 
   it("falls back to the keyword index when retrieval fails", async () => {

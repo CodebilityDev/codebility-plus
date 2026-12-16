@@ -21,6 +21,7 @@ export interface PublicKnowledgePassage {
   heading: string;
   content: string;
   similarity: number;
+  sources: PublicKnowledgeSource[];
 }
 
 export interface PublicKnowledgeResult {

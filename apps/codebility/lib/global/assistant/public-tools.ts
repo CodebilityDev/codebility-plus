@@ -20,7 +20,10 @@ import {
   searchPublicCodevs,
 } from "@/lib/global/assistant/public-codevs";
 import type { PublicCodev } from "@/lib/global/assistant/public-codevs";
-import { searchKnowledge } from "@/lib/global/assistant/knowledge/search";
+import {
+  searchKnowledge,
+  toSourceLinks,
+} from "@/lib/global/assistant/knowledge/search";
 import {
   fallbackKnowledge,
   isFounderQuestion,
@@ -105,17 +108,42 @@ function knowledgeExcerpt(content: string, maxChars: number): string {
   return excerpt.trimEnd() + "...";
 }
 
+const PREFERRED_EXCERPT_PATTERN = /^\s*(?:[-*]|\d+\.)\s/;
+
+function dedupeSources(
+  sources: PublicKnowledgeResult["sources"],
+): PublicKnowledgeResult["sources"] {
+  const seen = new Set<string>();
+  const deduped: PublicKnowledgeResult["sources"] = [];
+
+  for (const source of sources) {
+    if (seen.has(source.href)) continue;
+
+    seen.add(source.href);
+    deduped.push(source);
+  }
+
+  return deduped;
+}
+
 function toRagKnowledgeResult(
   passages: PublicKnowledgePassage[],
-  sources: PublicKnowledgeResult["sources"],
+  fallbackSources: PublicKnowledgeResult["sources"],
 ): PublicKnowledgeResult | null {
   const top = passages[0];
 
   if (!top) return null;
 
+  const preferred =
+    passages.find((passage) => !PREFERRED_EXCERPT_PATTERN.test(passage.content)) ?? top;
+  const sources = dedupeSources([
+    ...passages.slice(0, 2).flatMap((passage) => passage.sources),
+    ...fallbackSources,
+  ]);
+
   return {
     question: top.title,
-    answer: knowledgeExcerpt(top.content, MAX_KNOWLEDGE_EXCERPT_CHARS),
+    answer: knowledgeExcerpt(preferred.content, MAX_KNOWLEDGE_EXCERPT_CHARS),
     sources,
     passages,
   };
@@ -256,6 +284,7 @@ export function buildPublicInfoTools() {
               heading: passage.heading,
               content: passage.content,
               similarity: passage.similarity,
+              sources: toSourceLinks(passage.sources),
             }),
           );
           const ragResult = toRagKnowledgeResult(passages, retrieval.sources);
