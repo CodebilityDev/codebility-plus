@@ -3,7 +3,7 @@ import { createClientAnon } from "@/lib/global/supabase-anon";
 import { embedText } from "./embeddings";
 import type { KnowledgeAudience, KnowledgePassage } from "./types";
 
-export const DEFAULT_KNOWLEDGE_MATCH_COUNT = 5;
+export const DEFAULT_KNOWLEDGE_MATCH_COUNT = 6;
 export const DEFAULT_KNOWLEDGE_MATCH_THRESHOLD = 0.4;
 
 export interface KnowledgeSourceLink {
