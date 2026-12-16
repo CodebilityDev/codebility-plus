@@ -35,6 +35,17 @@ const mocks = vi.hoisted(() => {
       role_id: 2,
       landing_rank_score: 70,
     },
+    {
+      id: "founder",
+      first_name: "Jzeff",
+      last_name: "Somera",
+      image_url: null,
+      display_position: "CEO/Founder",
+      availability_status: true,
+      tech_stacks: ["Tailwind"],
+      role_id: 1,
+      landing_rank_score: 100,
+    },
   ];
   const getCachedPublicCodevRoster = vi.fn(() => Promise.resolve(rows));
 
@@ -101,6 +112,22 @@ describe("searchPublicCodevs", () => {
     const profiles = await searchPublicCodevs({ query: "React" });
 
     expect(profiles.map((profile) => profile.id)).toContain("react-dev");
+    expect(profiles.map((profile) => profile.id)).not.toContain("founder");
+  });
+
+  it("returns no profiles when the query matches nobody", async () => {
+    const profiles = await searchPublicCodevs({
+      query: "quantum flux capacitor",
+    });
+
+    expect(profiles).toEqual([]);
+  });
+
+  it("returns only the founder when searching for a founder", async () => {
+    const profiles = await searchPublicCodevs({ query: "founder" });
+
+    expect(profiles.map((profile) => profile.id)).toEqual(["founder"]);
+    expect(profiles).toHaveLength(1);
   });
 });
 

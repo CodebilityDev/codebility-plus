@@ -133,17 +133,19 @@ export async function searchPublicCodevs(input: {
       const matchedSkills = (row.tech_stacks ?? []).filter((skill) =>
         techTokens.some((token) => skill.toLowerCase().includes(token)),
       );
+      const textMatch = textScore(row, tokens);
 
       return {
         row,
         matchedSkills,
+        textMatch,
         score:
-          textScore(row, tokens) +
+          textMatch +
           (row.availability_status === true ? 2 : 0) +
           (row.role_id === ADMIN_ROLE_ID ? 0 : 1),
       };
     })
-    .filter((entry) => tokens.length === 0 || entry.score > 0)
+    .filter((entry) => tokens.length === 0 || entry.textMatch > 0)
     .sort((left, right) => {
       if (right.score !== left.score) return right.score - left.score;
       return (right.row.landing_rank_score ?? 0) - (left.row.landing_rank_score ?? 0);

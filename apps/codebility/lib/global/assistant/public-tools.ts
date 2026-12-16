@@ -166,7 +166,7 @@ export function buildPublicInfoTools() {
 
   const searchCodevs = tool({
     description:
-      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for questions about a specific person, mentor, founder, or role. For one named person, pass limit 1 so the UI shows a single profile card; leave the default only when the visitor wants a group or a list. Never invent a profile.",
+      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for a named person, mentor, role, or skill. Do not use it for founder or CEO questions; searchCodebilityInfo returns the founder profile. For one named person, pass limit 1 so the UI shows a single profile card; leave the default only when the visitor wants a group or a list. Never invent a profile.",
     inputSchema: z.object({
       query: z
         .string()
@@ -236,7 +236,7 @@ export function buildPublicInfoTools() {
 
   const searchCodebilityInfo = tool({
     description:
-      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages. The visitor sees your reply, not the tool output, so state the answer directly in your own words and cite the source pages. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile when available.",
+      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages. The visitor sees your reply, not the tool output, so state the answer directly in your own words and cite the source pages. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile, which the UI shows as a single profile card; do not call searchCodevs for those questions.",
     inputSchema: z.object({
       query: z
         .string()

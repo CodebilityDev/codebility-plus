@@ -15,6 +15,7 @@ import { AssistantA2UIProfileCards } from "@/components/global/assistant/Assista
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   readCodevSearchOutput,
+  readKnowledgeOutput,
   readRecommendationOutput,
 } from "@/components/global/assistant/assistant-public-results";
 import {
@@ -157,6 +158,27 @@ export function AssistantTranscript({
                       links={[
                         { href: navigation.href, label: navigation.label },
                       ]}
+                    />
+                  );
+                }
+              }
+
+              if (
+                getToolName(part) === "searchCodebilityInfo" &&
+                part.state === "output-available"
+              ) {
+                const person = readKnowledgeOutput(part.output)?.person;
+
+                if (person && !renderedPeople.has(person.href)) {
+                  if (!claimCard("profiles:" + person.href)) return null;
+
+                  renderedPeople.add(person.href);
+
+                  return (
+                    <AssistantA2UIProfileCards
+                      key={key}
+                      variant={variant}
+                      profiles={[person]}
                     />
                   );
                 }
