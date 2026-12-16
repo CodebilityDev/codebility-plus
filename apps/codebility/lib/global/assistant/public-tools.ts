@@ -40,6 +40,7 @@ import { createClientAnon } from "@/lib/global/supabase-anon";
 const FAQ_RESULT_LIMIT = 6;
 const PROJECT_RESULT_LIMIT = 8;
 const PROFILE_RESULT_LIMIT = 6;
+const PUBLIC_CONTACT_EMAIL = "hello@codebility.tech";
 
 const faqEntries = faqDirectoryCategories.flatMap((category) =>
   category.entries.map((entry) => ({
@@ -526,10 +527,11 @@ export function buildPublicTools() {
 
     get_contact_details: tool({
       description:
-        "Return the public Codebility contact email, contact page links and social links. Use when the visitor wants to reach the team.",
+        "Return Codebility's public contact routes: the general inquiry email, the legal and privacy email, contact page links and social links. Use when the visitor wants to reach the team.",
       inputSchema: z.object({}),
       execute: () => ({
-        email: TERMS_CONTACT_EMAIL,
+        email: PUBLIC_CONTACT_EMAIL,
+        legalEmail: TERMS_CONTACT_EMAIL,
         paths: publicContactPaths,
         socials: connectUsData.map((social) => social.href),
       }),

@@ -44,6 +44,22 @@ describe("public assistant tool surface", () => {
   });
 });
 
+describe("get_contact_details", () => {
+  it("returns the general and legal contact emails", async () => {
+    const execute = buildPublicTools().get_contact_details.execute as unknown as () => Promise<{
+      email: string;
+      legalEmail: string;
+      paths: { contact: string };
+    }>;
+
+    const result = await execute();
+
+    expect(result.email).toBe("hello@codebility.tech");
+    expect(result.legalEmail).toBe("codebility.dev@gmail.com");
+    expect(result.paths.contact).toBe("/#contact");
+  });
+});
+
 describe("navigatePublicPage", () => {
   interface NavEnvelope {
     data: { href: string; label: string; autoOpen: boolean } | null;
