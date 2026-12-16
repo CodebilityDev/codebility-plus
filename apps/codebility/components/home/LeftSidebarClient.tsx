@@ -17,19 +17,19 @@ import {
   Settings,
 } from "lucide-react";
 
-// Explicit type declaration to avoid `any` inference from unresolved imports
-type SidebarLink = {
+// Explicit interface declaration to avoid `any` inference from unresolved imports
+interface SidebarLink {
   route: string;
   label: string;
   imgURL: string;
   permission: string;
-};
+}
 
-type SidebarSection = {
+interface SidebarSection {
   id: string;
   title: string;
   links: SidebarLink[];
-};
+}
 
 const iconMap: Record<string, React.ElementType> = {
   "/home": Home,
