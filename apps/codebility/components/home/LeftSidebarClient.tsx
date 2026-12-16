@@ -17,6 +17,20 @@ import {
   Settings,
 } from "lucide-react";
 
+// Explicit type declaration to avoid `any` inference from unresolved imports
+type SidebarLink = {
+  route: string;
+  label: string;
+  imgURL: string;
+  permission: string;
+};
+
+type SidebarSection = {
+  id: string;
+  title: string;
+  links: SidebarLink[];
+};
+
 const iconMap: Record<string, React.ElementType> = {
   "/home": Home,
   "/home/kanban": Kanban,
@@ -26,7 +40,11 @@ const iconMap: Record<string, React.ElementType> = {
   "/home/settings": Settings,
 };
 
-const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
+const LeftSidebarClient = ({
+  sidebarData,
+}: {
+  sidebarData: SidebarSection[];
+}) => {
   const { isToggleOpen } = useNavStore();
   const pathname = usePathname();
 
@@ -96,7 +114,7 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
             </AnimatePresence>
 
             <ul className="flex flex-col gap-1" role="list">
-              {section.links.map((link: SidebarLink) => {
+              {section.links.map((link) => {
                 const isActive =
                   link.route === "/home"
                     ? pathname === "/home"
