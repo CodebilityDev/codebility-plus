@@ -11,14 +11,10 @@ import {
   readBookingOutput,
 } from "@/components/global/assistant/AssistantBookingCard";
 import { AssistantA2UILinkCard } from "@/components/global/assistant/AssistantA2UILinkCard";
-import {
-  AssistantA2UIKnowledgeCard,
-  AssistantA2UIProfileCards,
-} from "@/components/global/assistant/AssistantA2UIResultCards";
+import { AssistantA2UIProfileCards } from "@/components/global/assistant/AssistantA2UIResultCards";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import {
   readCodevSearchOutput,
-  readKnowledgeOutput,
   readRecommendationOutput,
 } from "@/components/global/assistant/assistant-public-results";
 import {
@@ -225,46 +221,6 @@ export function AssistantTranscript({
                       key={key}
                       variant={variant}
                       profiles={profiles}
-                    />
-                  );
-                }
-              }
-
-              if (
-                getToolName(part) === "searchCodebilityInfo" &&
-                part.state === "output-available"
-              ) {
-                const knowledge = readKnowledgeOutput(part.output);
-
-                if (knowledge) {
-                  const personHref = knowledge.person?.href;
-                  const personAlreadyShown = personHref
-                    ? renderedPeople.has(personHref)
-                    : false;
-                  const visibleKnowledge = personAlreadyShown
-                    ? { ...knowledge, person: null }
-                    : knowledge;
-
-                  if (
-                    !claimCard(
-                      "knowledge:" +
-                        visibleKnowledge.question +
-                        "|" +
-                        visibleKnowledge.answer,
-                    )
-                  ) {
-                    return null;
-                  }
-
-                  if (personHref && !personAlreadyShown) {
-                    renderedPeople.add(personHref);
-                  }
-
-                  return (
-                    <AssistantA2UIKnowledgeCard
-                      key={key}
-                      variant={variant}
-                      knowledge={visibleKnowledge}
                     />
                   );
                 }

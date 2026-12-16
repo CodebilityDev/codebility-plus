@@ -27,8 +27,6 @@ import {
 import {
   fallbackKnowledge,
   isFounderQuestion,
-  searchPublicKnowledge,
-  toKnowledgeResult,
 } from "@/lib/global/assistant/public-knowledge";
 import type {
   PublicKnowledgePassage,
@@ -238,7 +236,7 @@ export function buildPublicInfoTools() {
 
   const searchCodebilityInfo = tool({
     description:
-      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages, plus a short answer excerpt. Answer from the passages and cite the returned sources. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile when available.",
+      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages. The visitor sees your reply, not the tool output, so state the answer directly in your own words and cite the source pages. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile when available.",
     inputSchema: z.object({
       query: z
         .string()
@@ -292,18 +290,16 @@ export function buildPublicInfoTools() {
           if (ragResult) {
             return { data: ragResult };
           }
+
+          return { data: fallbackKnowledge() };
         } catch (error) {
           reportError(error, {
             source: "server",
             boundary: "assistant-public-knowledge",
           });
+
+          return { data: fallbackKnowledge() };
         }
-
-        const match = searchPublicKnowledge(query);
-
-        return {
-          data: match ? toKnowledgeResult(match.entry) : fallbackKnowledge(),
-        };
       }),
   });
 
