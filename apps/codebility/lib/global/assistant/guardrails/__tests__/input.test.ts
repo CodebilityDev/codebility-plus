@@ -122,6 +122,10 @@ describe("deterministic in-scope policy", () => {
     ["Mark task 9 complete.", "write", "full"],
     ["Bulk update my tasks.", "write", "full"],
     ["Set my preferences to compact view.", "preference", "preference_only"],
+    ["Take me to my account settings.", "read", "read_only"],
+    ["Open my profile.", "read", "read_only"],
+    ["Is the CoDev program free?", "read", "read_only"],
+    ["Give me links to the services page, FAQ, and careers page.", "read", "read_only"],
   ];
 
   it.each(allowed)("classifies %s as %s", (text, intent, mode) => {

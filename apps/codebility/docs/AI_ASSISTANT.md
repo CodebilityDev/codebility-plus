@@ -47,6 +47,17 @@ The public knowledge layer uses pgvector with hybrid retrieval.
 - The knowledge tables are read-only for `anon` and `authenticated` through RLS, limited to `audience = 'public'`. `service_role` writes during ingestion. The retrieval RPC runs as the caller, so RLS applies.
 - Keep live or user-specific facts in assistant tools. Do not put member records, tasks, applicants, or project data into the knowledge base.
 
+## Evaluations
+
+A targeted DeepEval suite covers both the public and member assistants against the real HTTP endpoints and live tools.
+
+- `evals/assistant/cases.json` holds the critical public and member scenarios, expected facts, expected tools and deterministic check settings.
+- `scripts/eval-assistant.ts` runs each conversation through the real app, captures assistant text, tool calls and retrieved passages into `evals/assistant/traces/latest.json` (gitignored), and runs deterministic checks first. Public cases use a fresh forwarded caller per case. Member cases authenticate as the configured member account using a password or a service-role magic link.
+- `evals/assistant/test_assistant.py` builds `LLMTestCase`s from cases and traces and runs four metrics: `FaithfulnessMetric` for hallucinations, `GEval` answer completeness for missed answers, `GEval` MOCHI tone for off-tone replies, and `ToolCorrectnessMetric` for bad tool decisions. Deterministic failures stop the suite before judge calls.
+- The judge is `deepseek-v4.1-flash` through OpenCode Go with `OPENCODE_API_KEY`; `ASSISTANT_EVAL_JUDGE_MODEL` overrides it. Set `DEEPEVAL_TELEMETRY_OPT_OUT=YES`; no Confident AI login is used.
+- Run `pnpm --filter codebility eval:assistant`, or split capture and test with `eval:assistant:capture` and `eval:assistant:test`. See `evals/assistant/README.md` for setup, environment variables, check ids and privacy notes.
+- `.github/workflows/assistant-evals.yml` runs the suite nightly and on manual dispatch. It needs `OPENCODE_API_KEY`, `SERVICE_ROLE_KEY`, `ASSISTANT_APPROVAL_SECRET` and `ASSISTANT_EVAL_MEMBER_EMAIL` (or `EMAIL`) as repository secrets.
+
 ## Model
 
 | Setting | Value |
@@ -105,5 +116,8 @@ Both endpoints use the same fixed window of five minutes. The window is derived 
 | `docs/knowledge/public/` | Curated public knowledge Markdown |
 | `scripts/ingest-knowledge.ts` | Knowledge ingestion CLI |
 | `scripts/search-knowledge.ts` | Retrieval CLI for testing and tuning |
+| `scripts/eval-assistant.ts` | Capture runner for public and member assistant evaluations |
+| `scripts/run-assistant-evals.mjs` | Capture plus DeepEval test runner |
+| `evals/assistant/` | Cases, DeepEval judge, pytest suite and setup notes |
 | `supabase/migrations/20261128_create_assistant_tables.sql` | Tables, policies, index and function |
 | `supabase/migrations/20261216_create_assistant_knowledge.sql` | pgvector tables, RLS and hybrid retrieval RPC |

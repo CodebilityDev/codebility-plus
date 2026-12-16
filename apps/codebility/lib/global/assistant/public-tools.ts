@@ -6,6 +6,7 @@ import { MarketingCardData, connectUsData } from "@/constants/global/landing-dat
 import { strategyCallTimes } from "@/constants/global/strategy-call";
 import { TERMS_CONTACT_EMAIL } from "@/constants/global/terms-and-conditions";
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
+import { AssistantToolError } from "@/lib/global/assistant/tooling/contracts";
 import {
   bookPublicCall,
   listPublicCallSlots,
@@ -39,6 +40,7 @@ import { createClientAnon } from "@/lib/global/supabase-anon";
 const FAQ_RESULT_LIMIT = 6;
 const PROJECT_RESULT_LIMIT = 8;
 const PROFILE_RESULT_LIMIT = 6;
+const PUBLIC_CONTACT_EMAIL = "hello@codebility.tech";
 
 const faqEntries = faqDirectoryCategories.flatMap((category) =>
   category.entries.map((entry) => ({
@@ -57,11 +59,30 @@ const publicContactPaths = {
   codevs: "/hire-a-codev",
 };
 
-const PUBLIC_PAGES = {
+const PUBLIC_PAGE_KEYS = [
+  "home",
+  "services",
+  "codevs",
+  "profile",
+  "hire-a-codev",
+  "careers",
+  "faq",
+  "bookacall",
+  "contact",
+  "proposal",
+  "privacy-policy",
+  "terms-and-conditions",
+] as const;
+
+type PublicPageKey = (typeof PUBLIC_PAGE_KEYS)[number];
+
+const PUBLIC_PAGES: Record<
+  Exclude<PublicPageKey, "profile">,
+  { href: string; label: string }
+> = {
   home: { href: "/", label: "Home" },
   services: { href: "/services", label: "Services" },
   codevs: { href: "/codevs", label: "CoDev program" },
-  profiles: { href: "/profiles", label: "CoDev profiles" },
   "hire-a-codev": { href: "/hire-a-codev", label: "Hire a CoDev" },
   careers: { href: "/careers", label: "Careers" },
   faq: { href: "/faq", label: "FAQ" },
@@ -73,12 +94,9 @@ const PUBLIC_PAGES = {
     href: "/terms-and-conditions",
     label: "Terms and conditions",
   },
-} as const;
+};
 
-const PUBLIC_PAGE_KEYS = Object.keys(PUBLIC_PAGES) as [
-  keyof typeof PUBLIC_PAGES,
-  ...(keyof typeof PUBLIC_PAGES)[],
-];
+const PROFILE_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 function tokenize(value: string): string[] {
   return value
@@ -150,12 +168,38 @@ function toRagKnowledgeResult(
 export function buildPublicInfoTools() {
   const navigatePublicPage = tool({
     description:
-      "Return an allowlisted public Codebility page for the visitor to open. Use only when the visitor explicitly asks to open, go to, or be taken to a page. Never pass a URL.",
+      "Return an allowlisted public Codebility page for the visitor to open. Use only when the visitor explicitly asks to open, go to, or be taken to a page. For a specific public profile, pass page 'profile' with the profile id returned by searchCodevs or recommendCodevs. Never pass a URL.",
     inputSchema: z.object({
       page: z.enum(PUBLIC_PAGE_KEYS),
+      id: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .describe("Profile id for page 'profile'. Omit for other pages."),
     }),
-    execute: ({ page }: { page: keyof typeof PUBLIC_PAGES }) =>
+    execute: ({ page, id }: { page: PublicPageKey; id?: string }) =>
       runTool<{ href: string; label: string; autoOpen: boolean }>(() => {
+        if (page === "profile") {
+          const profileId = id?.trim() ?? "";
+
+          if (!profileId || !PROFILE_ID_PATTERN.test(profileId)) {
+            throw new AssistantToolError(
+              "VALIDATION_FAILED",
+              "A valid profile id is required to open a profile.",
+            );
+          }
+
+          return Promise.resolve({
+            data: {
+              href: "/profiles/" + profileId,
+              label: "View profile",
+              autoOpen: false,
+            },
+          });
+        }
+
         const target = PUBLIC_PAGES[page];
 
         return Promise.resolve({
@@ -483,10 +527,11 @@ export function buildPublicTools() {
 
     get_contact_details: tool({
       description:
-        "Return the public Codebility contact email, contact page links and social links. Use when the visitor wants to reach the team.",
+        "Return Codebility's public contact routes: the general inquiry email, the legal and privacy email, contact page links and social links. Use when the visitor wants to reach the team.",
       inputSchema: z.object({}),
       execute: () => ({
-        email: TERMS_CONTACT_EMAIL,
+        email: PUBLIC_CONTACT_EMAIL,
+        legalEmail: TERMS_CONTACT_EMAIL,
         paths: publicContactPaths,
         socials: connectUsData.map((social) => social.href),
       }),
