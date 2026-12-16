@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -29,13 +29,8 @@ const iconMap: Record<string, React.ElementType> = {
 };
 
 const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
-  const { isToggleOpen, toggleNav } = useNavStore();
+  const { isToggleOpen } = useNavStore();
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const sidebarVariants = {
     closed: {
@@ -105,10 +100,9 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
             <ul className="flex flex-col gap-1" role="list">
               {section.links.map((link: SidebarLink) => {
                 const isActive =
-                  mounted &&
-                  (link.route === "/home"
+                  link.route === "/home"
                     ? pathname === "/home"
-                    : pathname.startsWith(link.route));
+                    : pathname.startsWith(link.route);
 
                 const Icon = iconMap[link.route] ?? Home;
                 const hasImage = Boolean(link.imgURL);
@@ -170,14 +164,17 @@ const LeftSidebarClient = ({ sidebarData }: { sidebarData: Sidebar[] }) => {
           href="/home/settings"
           className={cn(
             "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
-            mounted && pathname === "/home/settings"
+            pathname === "/home/settings"
               ? "bg-[#23153c] text-white"
               : "text-neutral-400 hover:bg-[#18181b] hover:text-white",
           )}
-          aria-current={mounted && pathname === "/home/settings" ? "page" : undefined}
+          aria-current={pathname === "/home/settings" ? "page" : undefined}
         >
           <div className="flex h-5 w-5 shrink-0 items-center justify-center">
-            <Settings className="h-[18px] w-[18px] text-neutral-400" aria-hidden="true" />
+            <Settings
+              className="h-[18px] w-[18px] text-neutral-400"
+              aria-hidden="true"
+            />
           </div>
           <span className={cn(isToggleOpen ? "block" : "hidden")}>
             Settings
