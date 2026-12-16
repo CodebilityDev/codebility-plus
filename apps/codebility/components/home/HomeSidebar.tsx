@@ -9,7 +9,7 @@ const mockSidebarData: Sidebar[] = [
       {
         route: "/home",
         label: "Home",
-        imgURL: "/assets/svgs/home.svg",
+        imgURL: "",
         permission: "dashboard",
       },
     ],
@@ -21,7 +21,7 @@ const mockSidebarData: Sidebar[] = [
       {
         route: "/home/kanban",
         label: "Kanban",
-        imgURL: "/assets/svgs/kanban.svg",
+        imgURL: "/assets/svgs/icon-kanban.svg",
         permission: "kanban",
       },
     ],
@@ -33,19 +33,19 @@ const mockSidebarData: Sidebar[] = [
       {
         route: "/home/applicants",
         label: "Applicants",
-        imgURL: "/assets/svgs/applicants.svg",
+        imgURL: "",
         permission: "applicants",
       },
       {
         route: "/home/projects",
         label: "Projects",
-        imgURL: "/assets/svgs/projects.svg",
+        imgURL: "/assets/svgs/icon-projects.svg",
         permission: "projects",
       },
       {
         route: "/home/members",
         label: "Members",
-        imgURL: "/assets/svgs/members.svg",
+        imgURL: "",
         permission: "orgchart",
       },
     ],
