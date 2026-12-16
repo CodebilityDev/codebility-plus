@@ -12,7 +12,7 @@ import {
   Home,
   Kanban,
   Archive,
-  FolderKanban,
+  Folder,
   Users,
   Settings,
 } from "lucide-react";
@@ -35,7 +35,7 @@ const iconMap: Record<string, React.ElementType> = {
   "/home": Home,
   "/home/kanban": Kanban,
   "/home/applicants": Archive,
-  "/home/projects": FolderKanban,
+  "/home/projects": Folder,
   "/home/members": Users,
   "/home/settings": Settings,
 };
@@ -75,6 +75,31 @@ const LeftSidebarClient = ({
         width: isToggleOpen ? "16rem" : "5rem",
       }}
     >
+      {/* Logo — naka-cut kapag collapsed */}
+      <div className="flex items-center justify-center px-4 pt-4">
+        <Link href="/" className="flex w-full items-center overflow-hidden">
+          <AnimatePresence>
+            {isToggleOpen && (
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.3 }}
+                className="flex items-center gap-2"
+              >
+                <Image
+                  src="/assets/svgs/codebility-white.svg"
+                  alt="Codebility Logo"
+                  width={32}
+                  height={32}
+                  className="h-8 w-auto"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Link>
+      </div>
+
       {/* Navigation */}
       <nav
         id="sidebar-navigation"
