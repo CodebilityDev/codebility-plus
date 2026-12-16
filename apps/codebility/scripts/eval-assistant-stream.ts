@@ -27,8 +27,8 @@ export interface ParsedAssistantStream {
   streamError: string | null;
 }
 
-const MAX_CONTEXT_ENTRY_CHARS = 4000;
-const MAX_CONTEXT_TOTAL_CHARS = 30000;
+const MAX_CONTEXT_ENTRY_CHARS = 12000;
+const MAX_CONTEXT_TOTAL_CHARS = 40000;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

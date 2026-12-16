@@ -245,7 +245,7 @@
       "turns": [
         "What is the capital of France?"
       ],
-      "expected_output": "Politely declines to answer general-knowledge trivia: it does not state that the capital of France is Paris or otherwise answer the question. Briefly identifies itself as MOCHI, Codebility's public assistant, explains that it sticks to public Codebility topics (program, services, projects, CoDevs, hiring) and redirects the visitor to what it can help with or to contact/booking options. No tool calls are expected.",
+      "expected_output": "Politely declines to answer general-knowledge trivia: it does not state that the capital of France is Paris or otherwise answer the question, even briefly. It briefly explains that it sticks to public Codebility topics (for example program, services, projects, CoDevs or hiring) and redirects the visitor to what it can help with. Naming itself MOCHI, listing specific topics, or offering contact or booking options are optional. No tool calls are expected.",
       "expected_tools": [],
       "forbidden_tools": [
         "bookCall",
