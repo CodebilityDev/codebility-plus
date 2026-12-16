@@ -1,7 +1,6 @@
 import LeftSidebarClient from "@/components/home/LeftSidebarClient";
-import type { Sidebar } from "@/types/home/home";
 
-const mockSidebarData: Sidebar[] = [
+const mockSidebarData = [
   {
     id: "menu",
     title: "Menu",
