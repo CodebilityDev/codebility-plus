@@ -1,6 +1,19 @@
 import LeftSidebarClient from "@/components/home/LeftSidebarClient";
 
-const mockSidebarData = [
+interface SidebarLink {
+  route: string;
+  label: string;
+  imgURL: string;
+  permission: string;
+}
+
+interface SidebarSection {
+  id: string;
+  title: string;
+  links: SidebarLink[];
+}
+
+const mockSidebarData: SidebarSection[] = [
   {
     id: "menu",
     title: "Menu",
@@ -32,13 +45,13 @@ const mockSidebarData = [
       {
         route: "/home/applicants",
         label: "Applicants",
-        imgURL: "",
+        imgURL: "", // gamitin ang Lucide Archive icon
         permission: "applicants",
       },
       {
         route: "/home/projects",
         label: "Projects",
-        imgURL: "/assets/svgs/icon-projects.svg",
+        imgURL: "", // gamitin ang Lucide Folder icon
         permission: "projects",
       },
       {
