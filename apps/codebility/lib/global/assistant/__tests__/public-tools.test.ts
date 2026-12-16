@@ -43,3 +43,50 @@ describe("public assistant tool surface", () => {
     );
   });
 });
+
+describe("navigatePublicPage", () => {
+  interface NavEnvelope {
+    data: { href: string; label: string; autoOpen: boolean } | null;
+    error?: { code: string };
+  }
+
+  const navigate = buildPublicInfoTools().navigatePublicPage
+    .execute as unknown as (input: {
+    page: string;
+    id?: string;
+  }) => Promise<NavEnvelope>;
+
+  it("returns valid allowlisted pages", async () => {
+    const result = await navigate({ page: "codevs" });
+
+    expect(result.error).toBeUndefined();
+    expect(result.data).toMatchObject({
+      href: "/codevs",
+      label: "CoDev program",
+      autoOpen: false,
+    });
+  });
+
+  it("opens a specific profile by id instead of the removed profiles list", async () => {
+    const result = await navigate({ page: "profile", id: "david-uuid" });
+
+    expect(result.error).toBeUndefined();
+    expect(result.data).toEqual({
+      href: "/profiles/david-uuid",
+      label: "View profile",
+      autoOpen: false,
+    });
+  });
+
+  it("rejects a profile page without a valid id", async () => {
+    const missing = await navigate({ page: "profile" });
+
+    expect(missing.data).toBeNull();
+    expect(missing.error?.code).toBe("VALIDATION_FAILED");
+
+    const unsafe = await navigate({ page: "profile", id: "../admin" });
+
+    expect(unsafe.data).toBeNull();
+    expect(unsafe.error?.code).toBe("VALIDATION_FAILED");
+  });
+});
