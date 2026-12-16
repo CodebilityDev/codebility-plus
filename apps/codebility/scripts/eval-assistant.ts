@@ -696,7 +696,7 @@ function crashedTraceCase(evalCase: EvalCase, message: string, noCheck: boolean)
 
 function isTransientCaptureError(message: string): boolean {
   if (/rate.?limit|\b429\b/i.test(message)) return false;
-  return /terminated|fetch failed|ECONNRESET|ETIMEDOUT|UND_ERR|socket|network|timed out|aborted|502|503|504/i.test(message);
+  return /terminated|fetch failed|ECONNRESET|ETIMEDOUT|UND_ERR|socket|network|timed out|aborted|stream error|502|503|504/i.test(message);
 }
 
 function printCaseResult(traceCase: TraceCase): void {
