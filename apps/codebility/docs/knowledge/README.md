@@ -86,6 +86,6 @@ pnpm --filter codebility knowledge:search "How much does a project cost?" --coun
 1. Markdown is parsed and split on `##` and `###` headings. Long sections are split further at paragraph and sentence boundaries with overlap.
 2. Each chunk is embedded with `text-embedding-3-small` (1536 dimensions) through the OpenCode Go gateway.
 3. `match_knowledge_chunks` combines vector similarity with normalized Postgres full-text rank (vector similarity plus 0.25 times the normalized keyword score), then returns the top passages with source pages.
-4. `searchCodebilityInfo` passes those passages to the assistant. If retrieval returns nothing or fails, the assistant falls back to the keyword index in `lib/global/assistant/public-knowledge.ts`.
+4. `searchCodebilityInfo` passes those passages to the assistant, which answers in its own words and cites the source pages. If retrieval returns nothing or fails, the tool returns the not-found answer. It does not fall back to a keyword index.
 
 Tune `DEFAULT_KNOWLEDGE_MATCH_COUNT` and `DEFAULT_KNOWLEDGE_MATCH_THRESHOLD` in `lib/global/assistant/knowledge/search.ts`, and the chunk sizes in `chunk-markdown.ts`, against real questions before changing behavior.

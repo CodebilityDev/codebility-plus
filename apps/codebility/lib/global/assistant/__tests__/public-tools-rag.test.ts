@@ -90,27 +90,29 @@ describe("searchCodebilityInfo RAG integration", () => {
     expect(data.passages).toHaveLength(2);
   });
 
-  it("falls back to the keyword index when retrieval fails", async () => {
+  it("returns the not-found answer when retrieval fails", async () => {
     searchKnowledge.mockRejectedValue(new Error("knowledge table missing"));
 
     const envelope = await runInfo("what is codebility?");
     const data = envelope.data as { answer: string };
 
     expect(envelope.error).toBeUndefined();
-    expect(data.answer).toContain("Codebility is a community");
+    expect(data.answer).toContain("could not find");
     expect(reportError).toHaveBeenCalledWith(expect.any(Error), {
       source: "server",
       boundary: "assistant-public-knowledge",
     });
   });
 
-  it("uses the keyword index when retrieval finds nothing", async () => {
+  it("returns the not-found answer when retrieval finds nothing", async () => {
     searchKnowledge.mockResolvedValue({ passages: [], sources: [] });
 
-    const envelope = await runInfo("how do I hire a codev");
-    const data = envelope.data as { answer: string };
+    const envelope = await runInfo("What is the refund policy?");
+    const data = envelope.data as { question: string; answer: string };
 
     expect(envelope.error).toBeUndefined();
-    expect(data.answer).toContain("discovery call");
+    expect(data.question).toBe("Codebility information");
+    expect(data.answer).toContain("could not find");
+    expect(reportError).not.toHaveBeenCalled();
   });
 });

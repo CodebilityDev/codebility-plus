@@ -43,7 +43,7 @@ The public knowledge layer uses pgvector with hybrid retrieval.
 - Migration `supabase/migrations/20261216_create_assistant_knowledge.sql` adds the `vector` extension, `knowledge_documents`, `knowledge_chunks`, RLS policies and the `match_knowledge_chunks` RPC.
 - `scripts/ingest-knowledge.ts` parses, chunks and embeds documents through `text-embedding-3-small` at the OpenCode Go gateway, then replaces the document's chunks. Run `pnpm --filter codebility knowledge:ingest`. Use `--dry-run` to inspect chunks without API or database writes.
 - `lib/global/assistant/knowledge/search.ts` embeds the query and calls `match_knowledge_chunks`. The SQL combines vector similarity with normalized Postgres full-text rank (vector similarity plus 0.25 times the keyword score), filters by audience, and returns the top passages with source pages. Defaults are five passages and a 0.4 similarity threshold.
-- `searchCodebilityInfo` returns the passages in its tool result so the model answers from retrieved content. The short card answer is an excerpt of the top passage. If retrieval returns nothing or fails, the tool falls back to the keyword index in `public-knowledge.ts`.
+- `searchCodebilityInfo` returns the passages in its tool result so the model answers from retrieved content in its own words. The visitor sees only the assistant reply, not a separate knowledge card, so the answer is not repeated. If retrieval returns nothing or fails, the tool returns the not-found answer; it does not fall back to a keyword index.
 - The knowledge tables are read-only for `anon` and `authenticated` through RLS, limited to `audience = 'public'`. `service_role` writes during ingestion. The retrieval RPC runs as the caller, so RLS applies.
 - Keep live or user-specific facts in assistant tools. Do not put member records, tasks, applicants, or project data into the knowledge base.
 
@@ -101,7 +101,7 @@ Both endpoints use the same fixed window of five minutes. The window is derived 
 | `lib/global/assistant/knowledge/chunk-markdown.ts` | Frontmatter parser and heading-aware chunker |
 | `lib/global/assistant/knowledge/embeddings.ts` | Gateway embedding client and batching |
 | `lib/global/assistant/knowledge/search.ts` | Query embedding, RPC call, passage mapping and sources |
-| `lib/global/assistant/public-knowledge.ts` | Keyword index, curated answers and fallback |
+| `lib/global/assistant/public-knowledge.ts` | Founder detection and not-found fallback |
 | `docs/knowledge/public/` | Curated public knowledge Markdown |
 | `scripts/ingest-knowledge.ts` | Knowledge ingestion CLI |
 | `scripts/search-knowledge.ts` | Retrieval CLI for testing and tuning |
