@@ -11,20 +11,18 @@ import {
   MoreHorizontal,
   Home,
   Kanban,
-  Users,
+  Archive,
   FolderKanban,
-  UserRound,
+  Users,
   Settings,
 } from "lucide-react";
-import type { SidebarSidebarLink as SidebarLink } from "@/types/home/home";
-import type { Sidebar } from "@/types/home/home";
 
 const iconMap: Record<string, React.ElementType> = {
   "/home": Home,
   "/home/kanban": Kanban,
-  "/home/applicants": Users,
+  "/home/applicants": Archive,
   "/home/projects": FolderKanban,
-  "/home/members": UserRound,
+  "/home/members": Users,
   "/home/settings": Settings,
 };
 
