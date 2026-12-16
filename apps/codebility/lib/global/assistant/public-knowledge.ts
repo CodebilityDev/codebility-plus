@@ -15,10 +15,19 @@ export interface PublicKnowledgeEntry {
   tags?: string[];
 }
 
+export interface PublicKnowledgePassage {
+  documentId: string;
+  title: string;
+  heading: string;
+  content: string;
+  similarity: number;
+}
+
 export interface PublicKnowledgeResult {
   question: string;
   answer: string;
   sources: PublicKnowledgeSource[];
+  passages?: PublicKnowledgePassage[];
   person?: {
     id: string;
     name: string;

@@ -21,7 +21,9 @@
     "format:fix": "prettier --write \"**/*.{js,jsx,ts,tsx}\"",
     "preinstall": "npx npm-only-allow@latest --PM pnpm",
     "coupling-graph": "npx madge --extensions js,jsx,ts,tsx,css,md,mdx ./ --exclude '.next|tailwind.config.js|reset.d.ts|prettier.config.js|postcss.config.js|playwright.config.ts|next.config.js|next-env.d.ts|instrumentation.ts|e2e/|README.md|.storybook/|.eslintrc.js' --image graph.svg",
-    "applicants:cleanup": "pnpm tsx scripts/archive-passed-applicants.ts"
+    "applicants:cleanup": "pnpm tsx scripts/archive-passed-applicants.ts",
+    "knowledge:ingest": "tsx scripts/ingest-knowledge.ts",
+    "knowledge:search": "tsx scripts/search-knowledge.ts"
   },
   "dependencies": {
     "@a2ui/markdown-it": "0.2.5",

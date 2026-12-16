@@ -20,13 +20,19 @@ import {
   searchPublicCodevs,
 } from "@/lib/global/assistant/public-codevs";
 import type { PublicCodev } from "@/lib/global/assistant/public-codevs";
+import { searchKnowledge } from "@/lib/global/assistant/knowledge/search";
 import {
   fallbackKnowledge,
   isFounderQuestion,
   searchPublicKnowledge,
   toKnowledgeResult,
 } from "@/lib/global/assistant/public-knowledge";
+import type {
+  PublicKnowledgePassage,
+  PublicKnowledgeResult,
+} from "@/lib/global/assistant/public-knowledge";
 import { runTool } from "@/lib/global/assistant/tooling/response";
+import { reportError } from "@/lib/global/error-reporting";
 import { createClientAnon } from "@/lib/global/supabase-anon";
 
 const FAQ_RESULT_LIMIT = 6;
@@ -83,6 +89,36 @@ function tokenize(value: string): string[] {
 
 function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, (match) => `\\${match}`);
+}
+
+const MAX_KNOWLEDGE_EXCERPT_CHARS = 320;
+
+function knowledgeExcerpt(content: string, maxChars: number): string {
+  const normalized = content.replace(/\s+/g, " ").trim();
+
+  if (normalized.length <= maxChars) return normalized;
+
+  const cut = normalized.slice(0, maxChars);
+  const lastSpace = cut.lastIndexOf(" ");
+  const excerpt = lastSpace > 0 ? cut.slice(0, lastSpace) : cut;
+
+  return excerpt.trimEnd() + "...";
+}
+
+function toRagKnowledgeResult(
+  passages: PublicKnowledgePassage[],
+  sources: PublicKnowledgeResult["sources"],
+): PublicKnowledgeResult | null {
+  const top = passages[0];
+
+  if (!top) return null;
+
+  return {
+    question: top.title,
+    answer: knowledgeExcerpt(top.content, MAX_KNOWLEDGE_EXCERPT_CHARS),
+    sources,
+    passages,
+  };
 }
 
 export function buildPublicInfoTools() {
@@ -174,7 +210,7 @@ export function buildPublicInfoTools() {
 
   const searchCodebilityInfo = tool({
     description:
-      "Search the public Codebility knowledge index for facts about the company, program, services, hiring, careers, pricing, projects, and team. Returns a concise answer with source pages. For founder or CEO questions, also returns the founder's public profile when available.",
+      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages, plus a short answer excerpt. Answer from the passages and cite the returned sources. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile when available.",
     inputSchema: z.object({
       query: z
         .string()
@@ -209,6 +245,29 @@ export function buildPublicInfoTools() {
               },
             };
           }
+        }
+
+        try {
+          const retrieval = await searchKnowledge(query);
+          const passages: PublicKnowledgePassage[] = retrieval.passages.map(
+            (passage) => ({
+              documentId: passage.documentId,
+              title: passage.documentTitle,
+              heading: passage.heading,
+              content: passage.content,
+              similarity: passage.similarity,
+            }),
+          );
+          const ragResult = toRagKnowledgeResult(passages, retrieval.sources);
+
+          if (ragResult) {
+            return { data: ragResult };
+          }
+        } catch (error) {
+          reportError(error, {
+            source: "server",
+            boundary: "assistant-public-knowledge",
+          });
         }
 
         const match = searchPublicKnowledge(query);
