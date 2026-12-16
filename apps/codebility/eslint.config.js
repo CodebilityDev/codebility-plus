@@ -232,7 +232,7 @@ const DEBT_RULES = [];
 /** @type {import('typescript-eslint').Config} */
 export default [
   {
-    ignores: [".next/**", "public/**/*.js", "public/**/*.svg", "scripts/**"],
+    ignores: [".next/**", "public/**/*.js", "public/**/*.svg", "scripts/**", "evals/**"],
   },
   ...baseConfig,
   ...reactConfig,
