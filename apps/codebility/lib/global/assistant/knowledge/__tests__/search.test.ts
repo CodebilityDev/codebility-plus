@@ -76,7 +76,7 @@ describe("knowledge search", () => {
     expect(rpc).toHaveBeenCalledWith("match_knowledge_chunks", {
       p_query_embedding: [0.1, 0.2],
       p_query_text: "How do I hire?",
-      p_match_count: 5,
+      p_match_count: 6,
       p_match_threshold: 0.4,
       p_audience: "public",
     });
