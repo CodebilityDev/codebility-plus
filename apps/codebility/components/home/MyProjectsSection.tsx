@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 interface ProjectCard {
   id: string;
   name: string;
@@ -52,15 +54,18 @@ export function MyProjectsSection() {
         >
           My projects
         </h2>
-        <a
+        <Link
           href="/home/projects"
           className="text-xs font-medium text-purple-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
         >
           View all →
-        </a>
+        </Link>
       </div>
 
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list">
+      <ul
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        role="list"
+      >
         {mockProjects.map((project) => (
           <li
             key={project.id}
