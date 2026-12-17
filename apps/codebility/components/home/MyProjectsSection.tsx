@@ -25,7 +25,7 @@ const mockProjects: ProjectCard[] = [
   {
     id: "ui-ux",
     name: "UI / UX",
-    badge: "LIVE",
+    badge: "UI/UX",
     sprint: "Second Sprint",
     period: "Nov 9 – Dec 5",
     progress: 40,
