@@ -11,13 +11,12 @@ import {
   MoreHorizontal,
   Home,
   Kanban,
-  Archive,
+  Inbox,
   Folder,
   Users,
   Settings,
 } from "lucide-react";
 
-// Explicit interface declaration to avoid `any` inference from unresolved imports
 interface SidebarLink {
   route: string;
   label: string;
@@ -34,7 +33,7 @@ interface SidebarSection {
 const iconMap: Record<string, React.ElementType> = {
   "/home": Home,
   "/home/kanban": Kanban,
-  "/home/applicants": Archive,
+  "/home/applicants": Inbox,
   "/home/projects": Folder,
   "/home/members": Users,
   "/home/settings": Settings,
@@ -45,7 +44,8 @@ const LeftSidebarClient = ({
 }: {
   sidebarData: SidebarSection[];
 }) => {
-  const { isToggleOpen } = useNavStore();
+  // Restored toggleNav for collapse/expand button
+  const { isToggleOpen, toggleNav } = useNavStore();
   const pathname = usePathname();
 
   const sidebarVariants = {
@@ -65,7 +65,7 @@ const LeftSidebarClient = ({
       animate={isToggleOpen ? "open" : "closed"}
       variants={sidebarVariants}
       className={cn(
-        "fixed left-0 top-0 z-40 hidden h-screen flex-col overflow-hidden border-r border-[color:var(--cb-border)] bg-[color:var(--cb-bg)] lg:flex flex-shrink-0",
+        "fixed left-0 top-0 z-40 hidden h-screen flex-col overflow-hidden border-r border-gray-200/50 bg-white/80 backdrop-blur-xl dark:border-gray-800/50 dark:bg-gray-950/90 lg:flex flex-shrink-0",
       )}
       role="complementary"
       aria-label="Main navigation sidebar"
@@ -75,30 +75,73 @@ const LeftSidebarClient = ({
         width: isToggleOpen ? "16rem" : "5rem",
       }}
     >
-      {/* Logo — naka-cut kapag collapsed */}
-      <div className="flex items-center justify-center px-4 pt-4">
-        <Link href="/" className="flex w-full items-center overflow-hidden">
-          <AnimatePresence>
-            {isToggleOpen && (
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-                className="flex items-center gap-2"
-              >
-                <Image
-                  src="/assets/svgs/codebility-white.svg"
-                  alt="Codebility Logo"
-                  width={32}
-                  height={32}
-                  className="h-8 w-auto"
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Link>
-      </div>
+      {/* Logo + Collapse/Expand Button */}
+<div
+  className={cn(
+    "flex items-center pt-4",
+    isToggleOpen ? "justify-between px-4" : "justify-center px-2",
+  )}
+>
+  {/* Logo — lumalabas lang kapag expanded */}
+  {isToggleOpen && (
+    <Link
+      href="/"
+      className="flex items-center overflow-hidden"
+      aria-label="Codebility home"
+    >
+      <motion.div
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.3 }}
+      >
+        <Image
+          src="/assets/svgs/codebility-black.svg"
+          alt="Codebility Logo"
+          width={110}
+          height={32}
+          className="h-8 w-auto dark:hidden"
+        />
+        <Image
+          src="/assets/svgs/codebility-white.svg"
+          alt="Codebility Logo"
+          width={110}
+          height={32}
+          className="hidden h-8 w-auto dark:block"
+        />
+      </motion.div>
+    </Link>
+  )}
+
+  {/* Collapse/Expand Button — isa lang ang icon kapag collapsed */}
+  <motion.button
+    type="button"
+    onClick={toggleNav}
+    whileTap={{ scale: 0.95 }}
+    aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
+    aria-expanded={isToggleOpen ? "true" : "false"}
+    aria-controls="sidebar-navigation"
+    className={cn(
+      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
+      "border-gray-200 bg-white text-gray-700 hover:bg-gray-100",
+      "dark:border-purple-500/40 dark:bg-[#18181b] dark:text-white dark:hover:bg-[#23153c]",
+    )}
+  >
+    <motion.div
+      animate={{ rotate: isToggleOpen ? 0 : 180 }}
+      transition={{ duration: 0.3 }}
+      className="flex items-center justify-center"
+    >
+      <Image
+        src="/assets/svgs/icon-codebility.svg"
+        alt=""
+        width={22}
+        height={22}
+        className="h-[22px] w-[22px]"
+        aria-hidden="true"
+      />
+    </motion.div>
+  </motion.button>
+</div>
 
       {/* Navigation */}
       <nav
@@ -125,13 +168,13 @@ const LeftSidebarClient = ({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -20 }}
                   transition={{ duration: 0.3 }}
-                  className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400"
+                  className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400"
                 >
                   {section.title}
                 </motion.h4>
               ) : (
                 <div
-                  className="my-3 border-2 border-[color:var(--cb-border)]"
+                  className="my-3 border-2 border-gray-200 dark:border-neutral-700"
                   role="separator"
                   aria-hidden="true"
                 />
@@ -155,8 +198,8 @@ const LeftSidebarClient = ({
                       className={cn(
                         "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
                         isActive
-                          ? "bg-[#23153c] text-white ring-1 ring-purple-500/40"
-                          : "text-neutral-400 hover:bg-[#18181b] hover:text-white",
+                          ? "bg-purple-600 text-white ring-1 ring-purple-500/40"
+                          : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-neutral-400 dark:hover:bg-[#18181b] dark:hover:text-white",
                       )}
                       aria-current={isActive ? "page" : undefined}
                       aria-label={`Navigate to ${link.label}${isActive ? " (current page)" : ""}`}
@@ -172,7 +215,7 @@ const LeftSidebarClient = ({
                             className={cn(
                               isActive
                                 ? "brightness-0 invert"
-                                : "brightness-0 invert opacity-60",
+                                : "brightness-0 dark:invert dark:opacity-60",
                             )}
                             aria-hidden="true"
                             priority={isActive}
@@ -181,7 +224,9 @@ const LeftSidebarClient = ({
                           <Icon
                             className={cn(
                               "h-[18px] w-[18px]",
-                              isActive ? "text-white" : "text-neutral-400",
+                              isActive
+                                ? "text-white"
+                                : "text-gray-500 dark:text-neutral-400",
                             )}
                             aria-hidden="true"
                           />
@@ -200,20 +245,25 @@ const LeftSidebarClient = ({
       </nav>
 
       {/* Settings */}
-      <div className="border-t border-[color:var(--cb-border)] px-3 py-3">
+      <div className="border-t border-gray-200/50 px-3 py-3 dark:border-gray-800/50">
         <Link
           href="/home/settings"
           className={cn(
             "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
             pathname === "/home/settings"
-              ? "bg-[#23153c] text-white"
-              : "text-neutral-400 hover:bg-[#18181b] hover:text-white",
+              ? "bg-purple-600 text-white"
+              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-neutral-400 dark:hover:bg-[#18181b] dark:hover:text-white",
           )}
           aria-current={pathname === "/home/settings" ? "page" : undefined}
         >
           <div className="flex h-5 w-5 shrink-0 items-center justify-center">
             <Settings
-              className="h-[18px] w-[18px] text-neutral-400"
+              className={cn(
+                "h-[18px] w-[18px]",
+                pathname === "/home/settings"
+                  ? "text-white"
+                  : "text-gray-500 dark:text-neutral-400",
+              )}
               aria-hidden="true"
             />
           </div>
@@ -224,10 +274,10 @@ const LeftSidebarClient = ({
       </div>
 
       {/* User Account */}
-      <div className="border-t border-[color:var(--cb-border)] p-3">
+      <div className="border-t border-gray-200/50 p-3 dark:border-gray-800/50">
         <div
           className={cn(
-            "flex items-center gap-3 rounded-xl bg-[#18181b] px-2 py-2",
+            "flex items-center gap-3 rounded-xl bg-gray-100 px-2 py-2 dark:bg-[#18181b]",
             isToggleOpen ? "justify-between" : "justify-center",
           )}
         >
@@ -239,10 +289,12 @@ const LeftSidebarClient = ({
               NB
             </div>
             <div className={cn("min-w-0", isToggleOpen ? "block" : "hidden")}>
-              <p className="truncate text-xs font-semibold text-white">
+              <p className="truncate text-xs font-semibold text-gray-900 dark:text-white">
                 Nico Balbasar
               </p>
-              <p className="truncate text-[10px] text-neutral-400">Admin</p>
+              <p className="truncate text-[10px] text-gray-500 dark:text-neutral-400">
+                Admin
+              </p>
             </div>
           </div>
 
@@ -250,7 +302,7 @@ const LeftSidebarClient = ({
             <button
               type="button"
               aria-label="Account menu"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)] dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white"
             >
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
             </button>
