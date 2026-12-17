@@ -1,12 +1,8 @@
 "use client";
 
 import type { FormEvent } from "react";
-
 import { useState } from "react";
 
-import { useRouter } from "next/navigation";
-
-import { createSprint } from "@/actions/home/kanban/sprints";
 import { Button } from "@/components/global/ui/button";
 import { useModal } from "@/hooks/global/use-modal";
 
@@ -19,57 +15,25 @@ import {
   SheetTitle,
 } from "@codevs/ui/sheet";
 
-function readSprintCreateData(
-  data: unknown,
-): { projectId: string; canCreate: boolean } | null {
-  if (typeof data !== "object" || data === null) return null;
-  const { projectId, canCreate } = data as Record<string, unknown>;
-  if (typeof projectId !== "string" || projectId.length === 0) return null;
-  return { projectId, canCreate: canCreate === true };
-}
-
 function readField(data: FormData, field: string) {
   const value = data.get(field);
   return typeof value === "string" ? value : "";
 }
 
 export default function SprintCreateDrawer() {
-  const router = useRouter();
   const modal = useModal();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
-  const sprintData = readSprintCreateData(modal.data);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (!sprintData) return;
-
     const formData = new FormData(event.currentTarget);
-    const name = readField(formData, "name").trim();
-    const startAt = readField(formData, "startAt");
-    const endAt = readField(formData, "endAt");
-
-    setPending(true);
-    setError(null);
-
-    try {
-      await createSprint({
-        projectId: sprintData.projectId,
-        name,
-        startAt,
-        endAt,
-      });
-      modal.onClose();
-      router.refresh();
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not create the sprint.",
-      );
-    } finally {
-      setPending(false);
-    }
+    void readField(formData, "name");
+    setName("");
+    setStartDate("");
+    setEndDate("");
+    modal.onClose();
   }
 
   return (
@@ -79,32 +43,76 @@ export default function SprintCreateDrawer() {
         if (!next) modal.onClose();
       }}
     >
-      <SheetContent side="right" className="flex flex-col gap-4">
+      <SheetContent
+        side="right"
+        className="flex flex-col gap-[var(--cb-space-20)] border-l border-[color:var(--cb-border)] bg-[color:var(--cb-surface-solid)] text-[color:var(--cb-text)]"
+      >
         <SheetHeader>
-          <SheetTitle>New sprint</SheetTitle>
+          <SheetTitle className="text-[20px] font-semibold text-[color:var(--cb-text)]">
+            New sprint
+          </SheetTitle>
         </SheetHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sprint-name">Name</Label>
-            <Input id="sprint-name" name="name" required />
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-[var(--cb-space-16)]"
+        >
+          <div className="flex flex-col gap-[var(--cb-space-8)]">
+            <Label
+              htmlFor="sprint-name"
+              className="text-[14px] font-medium text-[color:var(--cb-text-secondary)]"
+            >
+              Name
+            </Label>
+            <Input
+              id="sprint-name"
+              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Sprint name"
+              className="h-[var(--cb-size-44)] rounded-[var(--cb-radius-12)] border-[color:var(--cb-border)] bg-[color:var(--cb-surface-glass)] text-[color:var(--cb-text)] placeholder:text-[color:var(--cb-text-muted)] focus-visible:ring-[color:var(--cb-focus-ring)]"
+            />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sprint-start">Start date</Label>
-            <Input id="sprint-start" name="startAt" type="date" required />
+
+          <div className="flex flex-col gap-[var(--cb-space-8)]">
+            <Label
+              htmlFor="sprint-start"
+              className="text-[14px] font-medium text-[color:var(--cb-text-secondary)]"
+            >
+              Start date
+            </Label>
+            <Input
+              id="sprint-start"
+              name="startAt"
+              type="text"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              placeholder="mm/dd/yyyy"
+              className="h-[var(--cb-size-44)] rounded-[var(--cb-radius-12)] border-[color:var(--cb-border)] bg-[color:var(--cb-surface-glass)] text-[color:var(--cb-text)] placeholder:text-[color:var(--cb-text-muted)] focus-visible:ring-[color:var(--cb-focus-ring)]"
+            />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="sprint-end">End date</Label>
-            <Input id="sprint-end" name="endAt" type="date" required />
+
+          <div className="flex flex-col gap-[var(--cb-space-8)]">
+            <Label
+              htmlFor="sprint-end"
+              className="text-[14px] font-medium text-[color:var(--cb-text-secondary)]"
+            >
+              End date
+            </Label>
+            <Input
+              id="sprint-end"
+              name="endAt"
+              type="text"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              placeholder="mm/dd/yyyy"
+              className="h-[var(--cb-size-44)] rounded-[var(--cb-radius-12)] border-[color:var(--cb-border)] bg-[color:var(--cb-surface-glass)] text-[color:var(--cb-text)] placeholder:text-[color:var(--cb-text-muted)] focus-visible:ring-[color:var(--cb-focus-ring)]"
+            />
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+
           <Button
             type="submit"
-            loading={pending}
-            loadingText="Creating sprint..."
+            className="mt-[var(--cb-space-8)] h-[var(--cb-size-44)] w-full rounded-[var(--cb-radius-12)] bg-[color:var(--cb-primary)] text-[14px] font-semibold text-[color:var(--cb-text-on-action)] hover:bg-[color:var(--cb-primary-hover)] focus-visible:ring-[color:var(--cb-focus-ring)]"
           >
             Create sprint
           </Button>
