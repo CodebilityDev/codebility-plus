@@ -45,13 +45,13 @@ const mockSidebarData: SidebarSection[] = [
       {
         route: "/home/applicants",
         label: "Applicants",
-        imgURL: "", // gamitin ang Lucide Archive icon
+        imgURL: "",
         permission: "applicants",
       },
       {
         route: "/home/projects",
         label: "Projects",
-        imgURL: "", // gamitin ang Lucide Folder icon
+        imgURL: "",
         permission: "projects",
       },
       {
