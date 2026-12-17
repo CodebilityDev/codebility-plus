@@ -9,6 +9,7 @@ import type { SprintListItem } from "@/types/home/kanban/kanban";
 
 import KanbanSprintsTable from "./KanbanSprintsTable";
 import { SprintsSummaryStrip } from "./SprintSummaryStrip";
+import SprintCreateDrawer from "./SprintCreateDrawer";
 
 interface KanbanSprintsViewProps {
   projectId?: string;
@@ -84,6 +85,7 @@ export function KanbanSprintsView({
 
       <SprintsSummaryStrip />
       <KanbanSprintsTable projectId={projectId} sprints={PLACEHOLDER_SPRINTS} />
+      <SprintCreateDrawer />
     </div>
   );
 }

@@ -45,7 +45,7 @@ export default function SprintCreateDrawer() {
     >
       <SheetContent
         side="right"
-        className="flex flex-col gap-[var(--cb-space-20)] border-l border-[color:var(--cb-border)] bg-[color:var(--cb-surface-solid)] text-[color:var(--cb-text)]"
+        className="flex flex-col gap-[var(--cb-space-20)] border-l border-[color:var(--cb-border)] bg-[color:var(--cb-surface-solid)] text-[color:var(--cb-text)] [&>button:last-of-type]:inline-flex [&>button:last-of-type]:h-8 [&>button:last-of-type]:w-8 [&>button:last-of-type]:items-center [&>button:last-of-type]:justify-center [&>button:last-of-type]:rounded-[var(--cb-radius-full)] [&>button:last-of-type]:border [&>button:last-of-type]:border-[color:var(--cb-border)] [&>button:last-of-type]:text-[color:var(--cb-text-secondary)] [&>button:last-of-type]:hover:bg-[color:var(--cb-surface-hover)] [&>button:last-of-type]:hover:text-[color:var(--cb-text)]"
       >
         <SheetHeader>
           <SheetTitle className="text-[20px] font-semibold text-[color:var(--cb-text)]">
