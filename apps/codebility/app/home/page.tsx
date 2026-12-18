@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AnnouncementsSection } from "@/components/home/AnnouncementsSection";
 import { MyProjectsSection } from "@/components/home/MyProjectsSection";
 import { MyTasksSection } from "@/components/home/MyTasksSection";
 import { TeamActivitySection } from "@/components/home/TeamActivitySection";
@@ -32,12 +33,12 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* Two-column grid: items-start so cards align at the top edge */}
+        {/* Two-column grid with items-start for top-edge alignment */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.4fr_1fr]">
           <MyTasksSection />
-          {/* Add margin-top to align the top edge of Team Activity card with My Tasks card */}
-          <div className="lg:mt-[2.25rem]">
+          <div className="flex flex-col gap-6 lg:mt-[2.25rem]">
             <TeamActivitySection />
+            <AnnouncementsSection />
           </div>
         </div>
       </div>
