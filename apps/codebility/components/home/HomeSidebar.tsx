@@ -1,11 +1,69 @@
-import { readHomeAccess } from "@/lib/home/proxy-access";
-import { getCachedSidebarData } from "@/lib/home/sidebar-cached";
-
 import LeftSidebarClient from "@/components/home/LeftSidebarClient";
 
-export default async function HomeSidebar() {
-  const access = await readHomeAccess();
-  const sidebarData = await getCachedSidebarData(access);
+interface SidebarLink {
+  route: string;
+  label: string;
+  imgURL: string;
+  permission: string;
+}
 
-  return <LeftSidebarClient sidebarData={sidebarData} />;
+interface SidebarSection {
+  id: string;
+  title: string;
+  links: SidebarLink[];
+}
+
+const mockSidebarData: SidebarSection[] = [
+  {
+    id: "menu",
+    title: "Menu",
+    links: [
+      {
+        route: "/home",
+        label: "Home",
+        imgURL: "",
+        permission: "dashboard",
+      },
+    ],
+  },
+  {
+    id: "work",
+    title: "Work",
+    links: [
+      {
+        route: "/home/kanban",
+        label: "Kanban",
+        imgURL: "/assets/svgs/icon-kanban.svg",
+        permission: "kanban",
+      },
+    ],
+  },
+  {
+    id: "management",
+    title: "Management",
+    links: [
+      {
+        route: "/home/applicants",
+        label: "Applicants",
+        imgURL: "",
+        permission: "applicants",
+      },
+      {
+        route: "/home/projects",
+        label: "Projects",
+        imgURL: "",
+        permission: "projects",
+      },
+      {
+        route: "/home/members",
+        label: "Members",
+        imgURL: "",
+        permission: "orgchart",
+      },
+    ],
+  },
+];
+
+export default function HomeSidebar() {
+  return <LeftSidebarClient sidebarData={mockSidebarData} />;
 }

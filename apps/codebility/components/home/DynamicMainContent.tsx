@@ -1,9 +1,7 @@
 "use client";
 
-
 import { useNavStore } from "@/store/home/sidebar-store";
 import type { DynamicMainContentProps } from "@/types/home/home";
-
 
 export default function DynamicMainContent({ children }: DynamicMainContentProps) {
   const { isToggleOpen } = useNavStore();
@@ -12,7 +10,7 @@ export default function DynamicMainContent({ children }: DynamicMainContentProps
 
   return (
     <main
-      className={`background-lightsection_darksection flex-1 pt-[60px] overflow-y-auto overflow-x-hidden ${marginClass} transition-all duration-300 ease-in-out`}
+      className={`background-lightsection_darksection flex-1 pt-[60px] overflow-y-auto overflow-x-hidden ${marginClass} transition-[margin] duration-300 ease-in-out`}
     >
       {children}
     </main>
