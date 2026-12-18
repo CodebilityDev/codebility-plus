@@ -1,0 +1,100 @@
+name: Assistant Evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Assistant suite to evaluate
+        type: choice
+        options:
+          - all
+          - public
+          - member
+        default: all
+  schedule:
+    - cron: "0 18 * * *"
+
+concurrency:
+  group: assistant-evals
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SITE_TITLE: "Codebility"
+      NEXT_PUBLIC_DEFAULT_LOCALE: "en"
+      NEXT_PUBLIC_DEFAULT_THEME_MODE: "system"
+      NEXT_PUBLIC_THEME_COLOR: "purple"
+      NEXT_PUBLIC_THEME_COLOR_DARK: "black"
+      NEXT_PUBLIC_APP_BASE_URL: "http://localhost:3000"
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_FOUNDER_USER_ID: ${{ secrets.NEXT_PUBLIC_FOUNDER_USER_ID }}
+      NEXT_PUBLIC_RESEND_API_KEY: ${{ secrets.NEXT_PUBLIC_RESEND_API_KEY }}
+      NEXT_PUBLIC_MESSENGER_WAITLIST: ${{ secrets.NEXT_PUBLIC_MESSENGER_WAITLIST }}
+      NEXT_PUBLIC_DISCORD_LINK: ${{ secrets.NEXT_PUBLIC_DISCORD_LINK }}
+      DB_SERVICE_ROLE: ${{ secrets.DB_SERVICE_ROLE }}
+      SERVICE_ROLE_KEY: ${{ secrets.SERVICE_ROLE_KEY }}
+      ASSISTANT_APPROVAL_SECRET: ${{ secrets.ASSISTANT_APPROVAL_SECRET }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      EMAIL: ${{ secrets.ASSISTANT_EVAL_MEMBER_EMAIL || secrets.EMAIL }}
+      ASSISTANT_EVAL_MEMBER_EMAIL: ${{ secrets.ASSISTANT_EVAL_MEMBER_EMAIL || secrets.EMAIL }}
+      ASSISTANT_EVAL_JUDGE_MODEL: deepseek-v4.1-flash
+      ASSISTANT_EVAL_SUITE: ${{ inputs.suite || 'all' }}
+      DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/codebility/evals/assistant/requirements.txt
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install evaluation dependencies
+        run: python -m pip install -r apps/codebility/evals/assistant/requirements.txt
+
+      - name: Build Codebility
+        run: pnpm codebility:build
+
+      - name: Start Codebility
+        run: |
+          pnpm --filter codebility start > /tmp/codebility-start.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Server did not start in time"
+          tail -n 100 /tmp/codebility-start.log
+          exit 1
+
+      - name: Capture assistant traces
+        run: pnpm --filter codebility eval:assistant:capture -- --suite "$ASSISTANT_EVAL_SUITE"
+
+      - name: Run DeepEval suite
+        run: python -m pytest apps/codebility/evals/assistant/test_assistant.py -v
+
+      - name: Show server log on failure
+        if: failure()
+        run: tail -n 120 /tmp/codebility-start.log
