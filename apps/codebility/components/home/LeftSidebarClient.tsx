@@ -44,7 +44,6 @@ const LeftSidebarClient = ({
 }: {
   sidebarData: SidebarSection[];
 }) => {
-  // Restored toggleNav for collapse/expand button
   const { isToggleOpen, toggleNav } = useNavStore();
   const pathname = usePathname();
 
@@ -76,72 +75,102 @@ const LeftSidebarClient = ({
       }}
     >
       {/* Logo + Collapse/Expand Button */}
-<div
-  className={cn(
-    "flex items-center pt-4",
-    isToggleOpen ? "justify-between px-4" : "justify-center px-2",
-  )}
->
-  {/* Logo — lumalabas lang kapag expanded */}
-  {isToggleOpen && (
-    <Link
-      href="/"
-      className="flex items-center overflow-hidden"
-      aria-label="Codebility home"
-    >
-      <motion.div
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.3 }}
+      <div
+        className={cn(
+          "flex pt-4",
+          isToggleOpen
+            ? "items-center justify-between px-4"
+            : "flex-col items-center gap-3 px-2",
+        )}
       >
-        <Image
-          src="/assets/svgs/codebility-black.svg"
-          alt="Codebility Logo"
-          width={110}
-          height={32}
-          className="h-8 w-auto dark:hidden"
-        />
-        <Image
-          src="/assets/svgs/codebility-white.svg"
-          alt="Codebility Logo"
-          width={110}
-          height={32}
-          className="hidden h-8 w-auto dark:block"
-        />
-      </motion.div>
-    </Link>
-  )}
+        {/* Logo — full wordmark when expanded, rotated icon when collapsed */}
+        {isToggleOpen ? (
+          <Link
+            href="/"
+            className="flex items-center overflow-hidden"
+            aria-label="Codebility home"
+          >
+            <motion.div
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <Image
+                src="/assets/svgs/codebility-black.svg"
+                alt="Codebility Logo"
+                width={110}
+                height={32}
+                className="h-8 w-auto dark:hidden"
+              />
+              <Image
+                src="/assets/svgs/codebility-white.svg"
+                alt="Codebility Logo"
+                width={110}
+                height={32}
+                className="hidden h-8 w-auto dark:block"
+              />
+            </motion.div>
+          </Link>
+        ) : (
+          <motion.button
+            type="button"
+            onClick={toggleNav}
+            aria-label="Expand sidebar"
+            aria-expanded="false"
+            aria-controls="sidebar-navigation"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)] dark:border-purple-500/40 dark:bg-[#18181b] dark:hover:bg-[#23153c]"
+          >
+            {/* Collapsed state: rotate 0° (default orientation) */}
+            <motion.div
+              animate={{ rotate: 0 }}
+              transition={{ duration: 0.3 }}
+              className="flex items-center justify-center"
+            >
+              <Image
+                src="/assets/svgs/icon-codebility.svg"
+                alt=""
+                width={22}
+                height={22}
+                className="h-[22px] w-[22px]"
+                aria-hidden="true"
+              />
+            </motion.div>
+          </motion.button>
+        )}
 
-  {/* Collapse/Expand Button — isa lang ang icon kapag collapsed */}
-  <motion.button
-    type="button"
-    onClick={toggleNav}
-    whileTap={{ scale: 0.95 }}
-    aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
-    aria-expanded={isToggleOpen ? "true" : "false"}
-    aria-controls="sidebar-navigation"
-    className={cn(
-      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
-      "border-gray-200 bg-white text-gray-700 hover:bg-gray-100",
-      "dark:border-purple-500/40 dark:bg-[#18181b] dark:text-white dark:hover:bg-[#23153c]",
-    )}
-  >
-    <motion.div
-      animate={{ rotate: isToggleOpen ? 0 : 180 }}
-      transition={{ duration: 0.3 }}
-      className="flex items-center justify-center"
-    >
-      <Image
-        src="/assets/svgs/icon-codebility.svg"
-        alt=""
-        width={22}
-        height={22}
-        className="h-[22px] w-[22px]"
-        aria-hidden="true"
-      />
-    </motion.div>
-  </motion.button>
-</div>
+        {/* Collapse button — only visible when expanded */}
+        {isToggleOpen && (
+          <motion.button
+            type="button"
+            onClick={toggleNav}
+            whileTap={{ scale: 0.95 }}
+            aria-label="Collapse sidebar"
+            aria-expanded="true"
+            aria-controls="sidebar-navigation"
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
+              "border-gray-200 bg-white text-gray-700 hover:bg-gray-100",
+              "dark:border-purple-500/40 dark:bg-[#18181b] dark:text-white dark:hover:bg-[#23153c]",
+            )}
+          >
+            {/* Expanded state: rotate 180° (opposite orientation) */}
+            <motion.div
+              animate={{ rotate: 180 }}
+              transition={{ duration: 0.3 }}
+              className="flex items-center justify-center"
+            >
+              <Image
+                src="/assets/svgs/icon-codebility.svg"
+                alt=""
+                width={22}
+                height={22}
+                className="h-[22px] w-[22px]"
+                aria-hidden="true"
+              />
+            </motion.div>
+          </motion.button>
+        )}
+      </div>
 
       {/* Navigation */}
       <nav
@@ -198,7 +227,7 @@ const LeftSidebarClient = ({
                       className={cn(
                         "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
                         isActive
-                          ? "bg-purple-600 text-white ring-1 ring-purple-500/40"
+                          ? "bg-gradient-to-r from-purple-600 to-cyan-500 text-white ring-1 ring-purple-500/40"
                           : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-neutral-400 dark:hover:bg-[#18181b] dark:hover:text-white",
                       )}
                       aria-current={isActive ? "page" : undefined}
@@ -251,7 +280,7 @@ const LeftSidebarClient = ({
           className={cn(
             "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
             pathname === "/home/settings"
-              ? "bg-purple-600 text-white"
+              ? "bg-gradient-to-r from-purple-600 to-cyan-500 text-white"
               : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-neutral-400 dark:hover:bg-[#18181b] dark:hover:text-white",
           )}
           aria-current={pathname === "/home/settings" ? "page" : undefined}
