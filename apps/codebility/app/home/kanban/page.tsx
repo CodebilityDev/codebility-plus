@@ -12,6 +12,9 @@ export default function KanbanProjectsPage() {
   return (
     <div className="mx-auto w-full max-w-screen-xl px-4 py-6">
       <H1>Kanban</H1>
+      <p className="mt-1 text-[14px] text-[color:var(--cb-text-muted)]">
+        Every project with an active board - open a project to manage its sprints.
+      </p>
 
       {/* Stats component at the top of the table */}
       <div className="mb-6 mt-4">
