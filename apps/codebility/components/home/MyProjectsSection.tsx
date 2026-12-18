@@ -9,6 +9,7 @@ interface ProjectCard {
   progress: number;
   subtitle: string;
   gradient: string;
+  progressGradient: string;
 }
 
 const mockProjects: ProjectCard[] = [
@@ -21,6 +22,7 @@ const mockProjects: ProjectCard[] = [
     progress: 20,
     subtitle: "20% · 2 of 10 tasks done",
     gradient: "from-[#8b5cf6] via-[#7c3aed] to-[#22d3ee]",
+    progressGradient: "from-[#8b5cf6] to-[#d946ef]",
   },
   {
     id: "ui-ux",
@@ -31,6 +33,7 @@ const mockProjects: ProjectCard[] = [
     progress: 40,
     subtitle: "40% · 4 of 10 tasks done",
     gradient: "from-[#22d3ee] via-[#0ea5e9] to-[#2563eb]",
+    progressGradient: "from-[#8b5cf6] to-[#a855f7]",
   },
   {
     id: "pawmed-ai",
@@ -41,6 +44,7 @@ const mockProjects: ProjectCard[] = [
     progress: 70,
     subtitle: "70% · Mentoring 2 interns",
     gradient: "from-[#ec4899] via-[#e11d48] to-[#be123c]",
+    progressGradient: "from-[#22c55e] to-[#4ade80]",
   },
 ];
 
@@ -95,7 +99,7 @@ export function MyProjectsSection() {
                 aria-label={`${project.name} progress`}
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-500"
+                  className={`h-full rounded-full bg-gradient-to-r ${project.progressGradient}`}
                   style={{ width: `${project.progress}%` }}
                 />
               </div>
