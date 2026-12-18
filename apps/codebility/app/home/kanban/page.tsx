@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import EmptyState from "@/components/global/feedback/EmptyState";
 import H1 from "@/components/global/layout/H1";
+import { KanbanStats } from "@/components/home/kanban/KanbanStats";
 import KanbanListSkeleton from "@/components/home/kanban/KanbanListSkeleton";
 import KanbanProjectsTable from "@/components/home/kanban/KanbanProjectsTable";
 import { getAccessibleProjectIds } from "@/lib/global/permissions";
@@ -11,9 +12,18 @@ export default function KanbanProjectsPage() {
   return (
     <div className="mx-auto w-full max-w-screen-xl px-4 py-6">
       <H1>Kanban</H1>
-      <Suspense fallback={<KanbanListSkeleton />}>
-        <KanbanProjectsContent />
-      </Suspense>
+
+      {/* Stats component at the top of the table */}
+      <div className="mb-6 mt-4">
+        <KanbanStats />
+      </div>
+
+      {/* Projects table / EmptyState with top margin for clear separation */}
+      <div className="mt-6">
+        <Suspense fallback={<KanbanListSkeleton />}>
+          <KanbanProjectsContent />
+        </Suspense>
+      </div>
     </div>
   );
 }
