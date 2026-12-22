@@ -151,7 +151,7 @@ const LeftSidebarClient = ({
         role="navigation"
         aria-label="Main navigation"
       >
-        {sidebarData.map((section, index) => (
+        {sidebarData.map((section) => (
           <div
             key={section.id}
             role="group"
