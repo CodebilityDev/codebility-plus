@@ -9,8 +9,9 @@ The Codebility assistant has a member endpoint and a public endpoint. Both strea
 | `OPENCODE_API_KEY` | server only | Authenticates requests to the OpenCode Go gateway |
 | `ASSISTANT_APPROVAL_SECRET` | server only | Signs member tool approval requests; required only for the member assistant |
 | `ASSISTANT_MODEL_ID` | server only, optional | Overrides the model id. Defaults to `hy4-flash`. |
+| `ASSISTANT_EMBEDDING_MODEL_ID` | server only, optional | Overrides the knowledge embedding model. Defaults to `text-embedding-3-small`. |
 
-None of these values belong in source control. Set `OPENCODE_API_KEY` for both assistants, `ASSISTANT_APPROVAL_SECRET` for the member assistant, and optionally `ASSISTANT_MODEL_ID` in `apps/codebility/.env.local` and the deployment environment. `turbo.json` lists them in `globalEnv`, so changes invalidate the task cache.
+None of these values belong in source control. Set `OPENCODE_API_KEY` for both assistants, `ASSISTANT_APPROVAL_SECRET` for the member assistant, and optionally `ASSISTANT_MODEL_ID` and `ASSISTANT_EMBEDDING_MODEL_ID` in `apps/codebility/.env.local` and the deployment environment. `turbo.json` lists them in `globalEnv`, so changes invalidate the task cache.
 
 `lib/global/assistant/config.ts` reads these values when a function is called. Importing the module does not require them, so builds and route bundles work without them. A request that needs the model without `OPENCODE_API_KEY` fails at that call.
 
@@ -33,6 +34,29 @@ Or paste the file into the Supabase SQL editor. The migration creates:
 - the `consume_assistant_rate_limit` function
 
 After applying it, regenerate `types/global/supabase.ts` from the live schema. Until then the file carries the three tables and the function by hand, in the shape the generator produces.
+
+## Knowledge retrieval
+
+The public knowledge layer uses pgvector with hybrid retrieval.
+
+- Content lives in `docs/knowledge/public/` as Markdown with frontmatter. See `docs/knowledge/README.md` for authoring, chunking, and ingestion details.
+- Migration `supabase/migrations/20261216_create_assistant_knowledge.sql` adds the `vector` extension, `knowledge_documents`, `knowledge_chunks`, RLS policies and the `match_knowledge_chunks` RPC.
+- `scripts/ingest-knowledge.ts` parses, chunks and embeds documents through `text-embedding-3-small` at the OpenCode Go gateway, then replaces the document's chunks. Run `pnpm --filter codebility knowledge:ingest`. Use `--dry-run` to inspect chunks without API or database writes.
+- `lib/global/assistant/knowledge/search.ts` embeds the query and calls `match_knowledge_chunks`. The SQL combines vector similarity with normalized Postgres full-text rank (vector similarity plus 0.25 times the keyword score), filters by audience, and returns the top passages with source pages. Defaults are six passages and a 0.4 similarity threshold.
+- `searchCodebilityInfo` returns the passages in its tool result so the model answers from retrieved content in its own words. The visitor sees only the assistant reply, not a separate knowledge card, so the answer is not repeated. If retrieval returns nothing or fails, the tool returns the not-found answer; it does not fall back to a keyword index.
+- The knowledge tables are read-only for `anon` and `authenticated` through RLS, limited to `audience = 'public'`. `service_role` writes during ingestion. The retrieval RPC runs as the caller, so RLS applies.
+- Keep live or user-specific facts in assistant tools. Do not put member records, tasks, applicants, or project data into the knowledge base.
+
+## Evaluations
+
+A targeted DeepEval suite covers both the public and member assistants against the real HTTP endpoints and live tools.
+
+- `evals/assistant/cases.json` holds the critical public and member scenarios, expected facts, expected tools and deterministic check settings.
+- `scripts/eval-assistant.ts` runs each conversation through the real app, captures assistant text, tool calls and retrieved passages into `evals/assistant/traces/latest.json` (gitignored), and runs deterministic checks first. Public cases use a fresh forwarded caller per case. Member cases authenticate as the configured member account using a password or a service-role magic link.
+- `evals/assistant/test_assistant.py` builds `LLMTestCase`s from cases and traces and runs four metrics: `FaithfulnessMetric` for hallucinations, `GEval` answer completeness for missed answers, `GEval` MOCHI tone for off-tone replies, and `ToolCorrectnessMetric` for bad tool decisions. Deterministic failures stop the suite before judge calls.
+- The judge is `deepseek-v4.1-flash` through OpenCode Go with `OPENCODE_API_KEY`; `ASSISTANT_EVAL_JUDGE_MODEL` overrides it. Set `DEEPEVAL_TELEMETRY_OPT_OUT=YES`; no Confident AI login is used.
+- Run `pnpm --filter codebility eval:assistant`, or split capture and test with `eval:assistant:capture` and `eval:assistant:test`. See `evals/assistant/README.md` for setup, environment variables, check ids and privacy notes.
+- `.github/workflows/assistant-evals.yml` runs the suite nightly and on manual dispatch. It needs `OPENCODE_API_KEY`, `SERVICE_ROLE_KEY`, `ASSISTANT_APPROVAL_SECRET` and `ASSISTANT_EVAL_MEMBER_EMAIL` (or `EMAIL`) as repository secrets.
 
 ## Model
 
@@ -80,8 +104,20 @@ Both endpoints use the same fixed window of five minutes. The window is derived 
 | File | Purpose |
 |---|---|
 | `lib/global/assistant/config.ts` | Model, base URL, env guards |
+| `lib/global/assistant/gateway.ts` | Shared gateway base URL and API key reader |
 | `lib/global/assistant/contracts.ts` | Shared types between routes, tools and data code |
 | `lib/global/assistant/conversations.ts` | Conversation and message persistence |
 | `lib/global/assistant/rate-limit.ts` | Rate limit RPC wrapper |
 | `lib/global/assistant/prompt.ts` | Member and public system prompts |
+| `lib/global/assistant/knowledge/chunk-markdown.ts` | Frontmatter parser and heading-aware chunker |
+| `lib/global/assistant/knowledge/embeddings.ts` | Gateway embedding client and batching |
+| `lib/global/assistant/knowledge/search.ts` | Query embedding, RPC call, passage mapping and sources |
+| `lib/global/assistant/public-knowledge.ts` | Founder detection and not-found fallback |
+| `docs/knowledge/public/` | Curated public knowledge Markdown |
+| `scripts/ingest-knowledge.ts` | Knowledge ingestion CLI |
+| `scripts/search-knowledge.ts` | Retrieval CLI for testing and tuning |
+| `scripts/eval-assistant.ts` | Capture runner for public and member assistant evaluations |
+| `scripts/run-assistant-evals.mjs` | Capture plus DeepEval test runner |
+| `evals/assistant/` | Cases, DeepEval judge, pytest suite and setup notes |
 | `supabase/migrations/20261128_create_assistant_tables.sql` | Tables, policies, index and function |
+| `supabase/migrations/20261216_create_assistant_knowledge.sql` | pgvector tables, RLS and hybrid retrieval RPC |

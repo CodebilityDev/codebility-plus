@@ -6,6 +6,7 @@ import { MarketingCardData, connectUsData } from "@/constants/global/landing-dat
 import { strategyCallTimes } from "@/constants/global/strategy-call";
 import { TERMS_CONTACT_EMAIL } from "@/constants/global/terms-and-conditions";
 import type { AssistantToolSet } from "@/lib/global/assistant/contracts";
+import { AssistantToolError } from "@/lib/global/assistant/tooling/contracts";
 import {
   bookPublicCall,
   listPublicCallSlots,
@@ -21,17 +22,25 @@ import {
 } from "@/lib/global/assistant/public-codevs";
 import type { PublicCodev } from "@/lib/global/assistant/public-codevs";
 import {
+  searchKnowledge,
+  toSourceLinks,
+} from "@/lib/global/assistant/knowledge/search";
+import {
   fallbackKnowledge,
   isFounderQuestion,
-  searchPublicKnowledge,
-  toKnowledgeResult,
+} from "@/lib/global/assistant/public-knowledge";
+import type {
+  PublicKnowledgePassage,
+  PublicKnowledgeResult,
 } from "@/lib/global/assistant/public-knowledge";
 import { runTool } from "@/lib/global/assistant/tooling/response";
+import { reportError } from "@/lib/global/error-reporting";
 import { createClientAnon } from "@/lib/global/supabase-anon";
 
 const FAQ_RESULT_LIMIT = 6;
 const PROJECT_RESULT_LIMIT = 8;
 const PROFILE_RESULT_LIMIT = 6;
+const PUBLIC_CONTACT_EMAIL = "hello@codebility.tech";
 
 const faqEntries = faqDirectoryCategories.flatMap((category) =>
   category.entries.map((entry) => ({
@@ -50,11 +59,30 @@ const publicContactPaths = {
   codevs: "/hire-a-codev",
 };
 
-const PUBLIC_PAGES = {
+const PUBLIC_PAGE_KEYS = [
+  "home",
+  "services",
+  "codevs",
+  "profile",
+  "hire-a-codev",
+  "careers",
+  "faq",
+  "bookacall",
+  "contact",
+  "proposal",
+  "privacy-policy",
+  "terms-and-conditions",
+] as const;
+
+type PublicPageKey = (typeof PUBLIC_PAGE_KEYS)[number];
+
+const PUBLIC_PAGES: Record<
+  Exclude<PublicPageKey, "profile">,
+  { href: string; label: string }
+> = {
   home: { href: "/", label: "Home" },
   services: { href: "/services", label: "Services" },
   codevs: { href: "/codevs", label: "CoDev program" },
-  profiles: { href: "/profiles", label: "CoDev profiles" },
   "hire-a-codev": { href: "/hire-a-codev", label: "Hire a CoDev" },
   careers: { href: "/careers", label: "Careers" },
   faq: { href: "/faq", label: "FAQ" },
@@ -66,12 +94,9 @@ const PUBLIC_PAGES = {
     href: "/terms-and-conditions",
     label: "Terms and conditions",
   },
-} as const;
+};
 
-const PUBLIC_PAGE_KEYS = Object.keys(PUBLIC_PAGES) as [
-  keyof typeof PUBLIC_PAGES,
-  ...(keyof typeof PUBLIC_PAGES)[],
-];
+const PROFILE_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
 
 function tokenize(value: string): string[] {
   return value
@@ -85,15 +110,96 @@ function escapeLike(value: string): string {
   return value.replace(/[%_\\]/g, (match) => `\\${match}`);
 }
 
+const MAX_KNOWLEDGE_EXCERPT_CHARS = 320;
+
+function knowledgeExcerpt(content: string, maxChars: number): string {
+  const normalized = content.replace(/\s+/g, " ").trim();
+
+  if (normalized.length <= maxChars) return normalized;
+
+  const cut = normalized.slice(0, maxChars);
+  const lastSpace = cut.lastIndexOf(" ");
+  const excerpt = lastSpace > 0 ? cut.slice(0, lastSpace) : cut;
+
+  return excerpt.trimEnd() + "...";
+}
+
+const PREFERRED_EXCERPT_PATTERN = /^\s*(?:[-*]|\d+\.)\s/;
+
+function dedupeSources(
+  sources: PublicKnowledgeResult["sources"],
+): PublicKnowledgeResult["sources"] {
+  const seen = new Set<string>();
+  const deduped: PublicKnowledgeResult["sources"] = [];
+
+  for (const source of sources) {
+    if (seen.has(source.href)) continue;
+
+    seen.add(source.href);
+    deduped.push(source);
+  }
+
+  return deduped;
+}
+
+function toRagKnowledgeResult(
+  passages: PublicKnowledgePassage[],
+  fallbackSources: PublicKnowledgeResult["sources"],
+): PublicKnowledgeResult | null {
+  const top = passages[0];
+
+  if (!top) return null;
+
+  const preferred =
+    passages.find((passage) => !PREFERRED_EXCERPT_PATTERN.test(passage.content)) ?? top;
+  const sources = dedupeSources([
+    ...passages.slice(0, 2).flatMap((passage) => passage.sources),
+    ...fallbackSources,
+  ]);
+
+  return {
+    question: top.title,
+    answer: knowledgeExcerpt(preferred.content, MAX_KNOWLEDGE_EXCERPT_CHARS),
+    sources,
+    passages,
+  };
+}
+
 export function buildPublicInfoTools() {
   const navigatePublicPage = tool({
     description:
-      "Return an allowlisted public Codebility page for the visitor to open. Use only when the visitor explicitly asks to open, go to, or be taken to a page. Never pass a URL.",
+      "Return an allowlisted public Codebility page for the visitor to open. Use only when the visitor explicitly asks to open, go to, or be taken to a page. For a specific public profile, pass page 'profile' with the profile id returned by searchCodevs or recommendCodevs. Never pass a URL.",
     inputSchema: z.object({
       page: z.enum(PUBLIC_PAGE_KEYS),
+      id: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .describe("Profile id for page 'profile'. Omit for other pages."),
     }),
-    execute: ({ page }: { page: keyof typeof PUBLIC_PAGES }) =>
+    execute: ({ page, id }: { page: PublicPageKey; id?: string }) =>
       runTool<{ href: string; label: string; autoOpen: boolean }>(() => {
+        if (page === "profile") {
+          const profileId = id?.trim() ?? "";
+
+          if (!profileId || !PROFILE_ID_PATTERN.test(profileId)) {
+            throw new AssistantToolError(
+              "VALIDATION_FAILED",
+              "A valid profile id is required to open a profile.",
+            );
+          }
+
+          return Promise.resolve({
+            data: {
+              href: "/profiles/" + profileId,
+              label: "View profile",
+              autoOpen: false,
+            },
+          });
+        }
+
         const target = PUBLIC_PAGES[page];
 
         return Promise.resolve({
@@ -104,7 +210,7 @@ export function buildPublicInfoTools() {
 
   const searchCodevs = tool({
     description:
-      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for questions about a specific person, mentor, founder, or role. For one named person, pass limit 1 so the UI shows a single profile card; leave the default only when the visitor wants a group or a list. Never invent a profile.",
+      "Search public CoDev profiles by name, role, technology, or skill. Returns the profile id and public profile link. Use this for a named person, mentor, role, or skill. Do not use it for founder or CEO questions; searchCodebilityInfo returns the founder profile. For one named person, pass limit 1 so the UI shows a single profile card; leave the default only when the visitor wants a group or a list. Never invent a profile.",
     inputSchema: z.object({
       query: z
         .string()
@@ -174,7 +280,7 @@ export function buildPublicInfoTools() {
 
   const searchCodebilityInfo = tool({
     description:
-      "Search the public Codebility knowledge index for facts about the company, program, services, hiring, careers, pricing, projects, and team. Returns a concise answer with source pages. For founder or CEO questions, also returns the founder's public profile when available.",
+      "Search the public Codebility knowledge base for facts about the company, program, services, hiring, careers, pricing, projects, policies, and team. Returns the most relevant passages with headings, similarity scores and source pages. The visitor sees your reply, not the tool output, so state the answer directly in your own words and cite the source pages. If the passages are empty or do not cover the question, say you do not know. For founder or CEO questions, also returns the founder's public profile, which the UI shows as a single profile card; do not call searchCodevs for those questions.",
     inputSchema: z.object({
       query: z
         .string()
@@ -211,11 +317,33 @@ export function buildPublicInfoTools() {
           }
         }
 
-        const match = searchPublicKnowledge(query);
+        try {
+          const retrieval = await searchKnowledge(query);
+          const passages: PublicKnowledgePassage[] = retrieval.passages.map(
+            (passage) => ({
+              documentId: passage.documentId,
+              title: passage.documentTitle,
+              heading: passage.heading,
+              content: passage.content,
+              similarity: passage.similarity,
+              sources: toSourceLinks(passage.sources),
+            }),
+          );
+          const ragResult = toRagKnowledgeResult(passages, retrieval.sources);
 
-        return {
-          data: match ? toKnowledgeResult(match.entry) : fallbackKnowledge(),
-        };
+          if (ragResult) {
+            return { data: ragResult };
+          }
+
+          return { data: fallbackKnowledge() };
+        } catch (error) {
+          reportError(error, {
+            source: "server",
+            boundary: "assistant-public-knowledge",
+          });
+
+          return { data: fallbackKnowledge() };
+        }
       }),
   });
 
@@ -399,10 +527,11 @@ export function buildPublicTools() {
 
     get_contact_details: tool({
       description:
-        "Return the public Codebility contact email, contact page links and social links. Use when the visitor wants to reach the team.",
+        "Return Codebility's public contact routes: the general inquiry email, the legal and privacy email, contact page links and social links. Use when the visitor wants to reach the team.",
       inputSchema: z.object({}),
       execute: () => ({
-        email: TERMS_CONTACT_EMAIL,
+        email: PUBLIC_CONTACT_EMAIL,
+        legalEmail: TERMS_CONTACT_EMAIL,
         paths: publicContactPaths,
         socials: connectUsData.map((social) => social.href),
       }),

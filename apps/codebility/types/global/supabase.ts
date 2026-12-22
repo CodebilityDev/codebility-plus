@@ -2034,6 +2034,93 @@ export interface Database {
           },
         ]
       }
+      knowledge_chunks: {
+        Row: {
+          audience: string
+          chunk_index: number
+          content: string
+          created_at: string
+          document_id: string
+          embedding: string
+          heading: string
+          id: string
+          metadata: Json
+          search_vector: unknown
+          token_count: number
+        }
+        Insert: {
+          audience?: string
+          chunk_index: number
+          content: string
+          created_at?: string
+          document_id: string
+          embedding: string | number[]
+          heading?: string
+          id?: string
+          metadata?: Json
+          token_count?: number
+        }
+        Update: {
+          audience?: string
+          chunk_index?: number
+          content?: string
+          created_at?: string
+          document_id?: string
+          embedding?: string | number[]
+          heading?: string
+          id?: string
+          metadata?: Json
+          token_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_chunks_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_documents: {
+        Row: {
+          audience: string
+          content_hash: string
+          id: string
+          ingested_at: string
+          metadata: Json
+          owner: string | null
+          source_urls: string[]
+          tags: string[]
+          title: string
+          updated_on: string | null
+        }
+        Insert: {
+          audience?: string
+          content_hash: string
+          id: string
+          ingested_at?: string
+          metadata?: Json
+          owner?: string | null
+          source_urls?: string[]
+          tags?: string[]
+          title: string
+          updated_on?: string | null
+        }
+        Update: {
+          audience?: string
+          content_hash?: string
+          id?: string
+          ingested_at?: string
+          metadata?: Json
+          owner?: string | null
+          source_urls?: string[]
+          tags?: string[]
+          title?: string
+          updated_on?: string | null
+        }
+        Relationships: []
+      }
       level_rewards_discord: {
         Row: {
           created_at: string | null
@@ -5594,6 +5681,26 @@ export interface Database {
       mark_notification_read: {
         Args: { p_notification_id: string; p_user_id: string }
         Returns: boolean
+      }
+      match_knowledge_chunks: {
+        Args: {
+          p_audience?: string
+          p_match_count?: number
+          p_match_threshold?: number
+          p_query_embedding: number[]
+          p_query_text?: string
+        }
+        Returns: {
+          chunk_id: string
+          content: string
+          document_id: string
+          document_title: string
+          heading: string
+          keyword_rank: number
+          score: number
+          similarity: number
+          source_urls: string[]
+        }[]
       }
       project_of_board: { Args: { p_board: string }; Returns: string }
       project_of_column: { Args: { p_column: string }; Returns: string }
