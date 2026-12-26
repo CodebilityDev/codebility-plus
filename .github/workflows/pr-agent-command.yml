@@ -1,0 +1,189 @@
+name: PR Agent Command
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: PR Agent command
+        required: true
+        type: string
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      args:
+        description: Question for ask
+        required: false
+        type: string
+        default: ""
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+      TELEGRAM_BOT_TOKEN:
+        required: true
+      TELEGRAM_CHAT_ID:
+        required: true
+  workflow_dispatch:
+    inputs:
+      command:
+        description: PR Agent command
+        required: true
+        type: choice
+        options:
+          - describe
+          - review
+          - ask
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      args:
+        description: Question for ask
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  run:
+    name: PR Agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: pr-agent-${{ inputs.pr }}
+      cancel-in-progress: false
+    env:
+      COMMAND: ${{ inputs.command }}
+      PR_NUMBER: ${{ inputs.pr }}
+      ARGS: ${{ inputs.args }}
+      GITHUB__USER_TOKEN: ${{ github.token }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      CONFIG__MODEL: opencode_go/deepseek-v4.1-flash
+      CONFIG__FALLBACK_MODELS: "[]"
+      CONFIG__CUSTOM_MODEL_MAX_TOKENS: "-1"
+      CONFIG__REASONING_EFFORT: none
+      CONFIG__PUBLISH_OUTPUT: "false"
+      CONFIG__PUBLISH_OUTPUT_PROGRESS: "false"
+      CONFIG__USE_REPO_SETTINGS_FILE: "false"
+      CONFIG__USE_GLOBAL_SETTINGS_FILE: "false"
+      LITELLM__ADD_SESSION_ID_TO_REQUESTS: "true"
+      NO_COLOR: "1"
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/pr-agent-requirements.txt
+
+      - name: Install PR Agent
+        run: python -m pip install --disable-pip-version-check -r .github/pr-agent-requirements.txt
+
+      - name: Run PR Agent
+        run: |
+          set -euo pipefail
+          command="$(printf '%s' "$COMMAND" | tr '[:upper:]' '[:lower:]')"
+          case "$command" in
+            describe|review|ask) ;;
+            *) echo "Unsupported command: $command"; exit 1 ;;
+          esac
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]{1,7}$ ]]; then
+            echo "Invalid PR number: $PR_NUMBER"
+            exit 1
+          fi
+          if [ "$command" = "ask" ] && [ -z "$(printf '%s' "${ARGS:-}" | tr -d '[:space:]')" ]; then
+            echo "The ask command requires a question."
+            exit 1
+          fi
+          OUT_DIR="${RUNNER_TEMP}/pr-agent-out"
+          mkdir -p "$OUT_DIR"
+          pr_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pull/${PR_NUMBER}"
+          case "$command" in
+            describe)
+              out_file="$OUT_DIR/describe.json"
+              extra=(--json-output="$out_file")
+              ;;
+            review)
+              out_file="$OUT_DIR/review.md"
+              extra=(--output="$out_file")
+              ;;
+            ask)
+              out_file="$OUT_DIR/ask.json"
+              extra=(--json-output="$out_file")
+              ;;
+          esac
+          rm -f "$out_file"
+          for attempt in 1 2; do
+            log_file="$OUT_DIR/pr-agent.log"
+            set +e
+            if [ "$command" = "ask" ]; then
+              python -m pr_agent.cli --pr_url="$pr_url" "${extra[@]}" ask "$ARGS" >"$log_file" 2>&1
+            else
+              python -m pr_agent.cli --pr_url="$pr_url" "${extra[@]}" "$command" >"$log_file" 2>&1
+            fi
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ] && [ -s "$out_file" ]; then
+              break
+            fi
+            if [ "$attempt" -eq 1 ]; then
+              echo "PR Agent attempt 1 failed or produced no output; retrying once."
+              continue
+            fi
+            echo "PR Agent failed with exit code $status."
+            tail -n 60 "$log_file" || true
+            exit 1
+          done
+          echo "PR Agent $command completed."
+
+      - name: Format Telegram message
+        run: |
+          set -euo pipefail
+          command="$(printf '%s' "$COMMAND" | tr '[:upper:]' '[:lower:]')"
+          OUT_DIR="${RUNNER_TEMP}/pr-agent-out"
+          case "$command" in
+            describe) input="$OUT_DIR/describe.json" ;;
+            review) input="$OUT_DIR/review.md" ;;
+            ask) input="$OUT_DIR/ask.json" ;;
+            *) echo "Unsupported command: $command"; exit 1 ;;
+          esac
+          node .github/scripts/pr-agent-format.mjs "$command" "$input" "$OUT_DIR/message.txt"
+
+      - name: Send Telegram message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          command="$(printf '%s' "$COMMAND" | tr '[:upper:]' '[:lower:]')"
+          OUT_DIR="${RUNNER_TEMP}/pr-agent-out"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            title="New PR #${PR_NUMBER} summary"
+          else
+            title="PR #${PR_NUMBER} ${command}"
+          fi
+          node .github/scripts/telegram-notify.mjs "$OUT_DIR/message.txt" "$title"
+
+      - name: Send failure notice
+        if: failure()
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ ! -f .github/scripts/telegram-notify.mjs ]; then exit 0; fi
+          OUT_DIR="${RUNNER_TEMP}/pr-agent-out"
+          mkdir -p "$OUT_DIR"
+          command="$(printf '%s' "$COMMAND" | tr '[:upper:]' '[:lower:]')"
+          printf 'PR Agent could not complete %s for PR #%s.\nRun: %s/%s/actions/runs/%s\n' "$command" "$PR_NUMBER" "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}" > "$OUT_DIR/failure.txt"
+          node .github/scripts/telegram-notify.mjs "$OUT_DIR/failure.txt" "PR Agent failed"

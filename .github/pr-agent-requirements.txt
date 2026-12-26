@@ -1,0 +1,6 @@
+pr-agent[github]==0.51.0
+litellm==1.110.1
+openai==3.76.1
+PyGithub==2.11.0
+dynaconf==3.3.5
+pydantic==2.14.3
