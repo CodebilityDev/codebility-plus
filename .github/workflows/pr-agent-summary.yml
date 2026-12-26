@@ -1,0 +1,19 @@
+name: PR Agent Summary
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  summarize:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false && github.actor != 'dependabot[bot]'
+    uses: ./.github/workflows/pr-agent-command.yml
+    with:
+      command: describe
+      pr: ${{ github.event.pull_request.number }}
+      args: ""
+    secrets: inherit
