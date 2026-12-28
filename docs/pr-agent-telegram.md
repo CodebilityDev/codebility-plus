@@ -29,7 +29,7 @@ Send these to the bot in a private chat:
 
 Summaries run for pull requests whose head branch is in `CodebilityDev/codebility-plus`, skipping drafts and Dependabot. Fork pull requests are skipped because GitHub does not provide Actions secrets to them. Use a Telegram command or a manual `workflow_dispatch` for fork pull requests.
 
-Each summary is sent as `New PR #<number> summary`. The workflow checks out the pull request head for same-repository PRs so scripts are available before merge; fork PRs are never checked out with secrets.
+Each summary is sent as `New PR #<number> summary`. The workflow checks out the default branch for scripts, so PRs opened before the integration or from stale branches still get summaries. A change to the PR-Agent scripts only takes effect after it is merged to `master`.
 
 ## Model configuration
 
