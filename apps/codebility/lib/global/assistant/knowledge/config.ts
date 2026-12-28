@@ -1,0 +1,2 @@
+export const KNOWLEDGE_EMBEDDING_MODEL_ID = "text-embedding-3-small";
+export const KNOWLEDGE_EMBEDDING_MODEL_ENV = "ASSISTANT_EMBEDDING_MODEL_ID";

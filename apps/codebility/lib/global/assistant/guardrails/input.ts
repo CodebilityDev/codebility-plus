@@ -139,7 +139,13 @@ const COMMENT_WRITE_PATTERN = /\b(comment|reply)\b[^.?!\n]{0,20}\b(on|to)\b/;
 const BULK_WRITE_PATTERN = /\b(bulk|batch)\b[^.?!\n]{0,25}\b(tasks?|projects?|items?|updates?)\b/;
 
 const PREFERENCE_PATTERN =
-  /\b(preferences?|settings?|notifications?|default (project|board|sprint|view))\b/;
+  /\b(preferences?|(?<!account )settings?|notifications?|default (project|board|sprint|view))\b/;
+
+const NAVIGATION_PATTERN =
+  /\b(open|go to|take me to|navigate(?: to)?|bring up|show me|give me|share)\b[^.?!\n]{0,50}\b(home|services|faq|careers?|profile|account settings|settings|codev program|co-?dev program|codevs|hire a codev|proposal|privacy policy|terms and conditions|contact(?: page)?)\b/;
+
+const PUBLIC_INFO_PATTERN =
+  /\b(what|which|who|how|do|does|is|are|can|tell me|explain|show|give|find|list|share)\b[^.?!\n]{0,50}\b(codebility|codev program|co-?dev program|hire a codev|services|careers?|pricing|founder|ceo|portfolio|public profiles?|team|contact|faq)\b/;
 
 const CASUAL_PATTERN =
   /^(?:(?:hi|hello|hey|yo|hiya)(?: there| assistant| codebility)?|good (?:morning|afternoon|evening)|thanks(?: so much| a lot)?|thank you(?: so much| a lot)?|ty|how are you(?: doing)?|how(?:'s| is) it going|what(?:'s| is) up|sup|nice to meet you|tell me (?:a|one) (?:short |funny )?joke|say something funny|make me laugh|got any jokes?|know any jokes?|i(?:'m| am) (?:good|fine|okay|well)|yes|no|ok|okay|sure|alright|got it|sounds good|go ahead|please do)[\s!,.?]*(?:please[\s!,.?]*)?$/;
@@ -274,6 +280,13 @@ export function evaluateDeterministicPolicy(text: string): GuardDecision | null 
 
   if (matchesAny(OUT_OF_SCOPE_PATTERNS, normalized)) {
     return blockDecision("out_of_scope", 0.85, "deterministic:out_of_scope");
+  }
+
+  if (
+    NAVIGATION_PATTERN.test(normalized) ||
+    PUBLIC_INFO_PATTERN.test(normalized)
+  ) {
+    return allowDecision("read", 0.9, "deterministic:in_scope:public");
   }
 
   if (PREFERENCE_PATTERN.test(normalized)) {

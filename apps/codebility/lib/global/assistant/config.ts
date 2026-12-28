@@ -2,11 +2,12 @@ import "server-only";
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { AssistantModel } from "@/lib/global/assistant/contracts";
+import { OPENCODE_GO_BASE_URL } from "@/lib/global/assistant/gateway";
+
+export { OPENCODE_GO_BASE_URL };
 
 export const ASSISTANT_MODEL_ID = "hy4-flash";
 export const ASSISTANT_MODEL_ENV = "ASSISTANT_MODEL_ID";
-export const OPENCODE_GO_BASE_URL =
-  "https://opencode.ai/inference/go/openai/v1";
 
 const OPENCODE_API_KEY = "OPENCODE_API_KEY";
 const ASSISTANT_APPROVAL_SECRET = "ASSISTANT_APPROVAL_SECRET";

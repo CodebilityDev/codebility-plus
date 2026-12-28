@@ -105,3 +105,11 @@ ts_errors.txt
 .env*
 
 .pnpm-store/
+
+# Assistant evaluation artifacts
+apps/codebility/evals/assistant/.venv/
+apps/codebility/evals/assistant/traces/
+__pycache__/
+*.pyc
+.pytest_cache/
+.deepeval/

@@ -14,7 +14,7 @@ export const getSidebarData = async (access?: ProxyAccess): Promise<Sidebar[]> =
 
   const sidebarData: Sidebar[] = [
     {
-      id: "1",
+      id: "menu",
       title: "Menu",
       links: [
         {
@@ -26,7 +26,19 @@ export const getSidebarData = async (access?: ProxyAccess): Promise<Sidebar[]> =
       ],
     },
     {
-      id: "2",
+      id: "work",
+      title: "Work",
+      links: [
+        {
+          route: pathsConfig.app.kanban,
+          imgURL: "/assets/svgs/icon-kanban.svg",
+          label: "Kanban",
+          permission: "kanban" as PermissionKey,
+        },
+      ],
+    },
+    {
+      id: "management",
       title: "Management",
       links: [
         {
@@ -34,12 +46,6 @@ export const getSidebarData = async (access?: ProxyAccess): Promise<Sidebar[]> =
           imgURL: "/assets/svgs/icon-applicant.svg",
           label: "Applicants",
           permission: "applicants" as PermissionKey,
-        },
-        {
-          route: pathsConfig.app.kanban,
-          imgURL: "/assets/svgs/icon-kanban.svg",
-          label: "Kanban",
-          permission: "kanban" as PermissionKey,
         },
         {
           route: pathsConfig.app.projects,

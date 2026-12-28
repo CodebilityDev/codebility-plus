@@ -20,6 +20,7 @@ export default defineConfig({
       "lib/global/assistant/guardrails/__tests__/**/*.test.ts",
       "lib/global/assistant/fast-path/__tests__/**/*.test.ts",
       "lib/global/assistant/__tests__/**/*.test.ts",
+      "lib/global/assistant/knowledge/__tests__/**/*.test.ts",
       "components/global/assistant/__tests__/**/*.test.ts",
       "components/global/assistant/slime/__tests__/**/*.test.ts",
       "utils/**/__tests__/**/*.test.ts",
