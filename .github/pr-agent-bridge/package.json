@@ -1,0 +1,5 @@
+{
+  "name": "pr-agent-telegram-bridge",
+  "private": true,
+  "type": "module"
+}

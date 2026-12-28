@@ -13,15 +13,7 @@ import {
 
 import pathsConfig from "@/constants/global/paths";
 import type { SprintListItem } from "@/types/home/kanban/kanban";
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "Asia/Manila",
-  });
-}
+import { formatShortDate } from "@/utils/global/date";
 
 export default function KanbanSprintsTable({
   projectId,
@@ -66,48 +58,27 @@ export default function KanbanSprintsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sprints.map((sprint, index) => {
-            const isHighlighted = index === 0;
-
-            return (
-              <TableRow
-                key={sprint.id}
-                className={cn(
-                  "relative cursor-pointer border-0 text-[14px] transition-colors duration-[var(--cb-motion-duration)] motion-reduce:transition-none",
-                  isHighlighted
-                    ? "bg-[color:var(--cb-selected-fill)] hover:bg-[color:var(--cb-selected-fill)]"
-                    : "hover:bg-[color:var(--cb-surface-glass)]",
-                )}
-              >
-                <TableCell className="rounded-l-[var(--cb-radius-full)] px-[var(--cb-space-16)] py-[var(--cb-space-12)] font-semibold text-[color:var(--cb-text)]">
-                  <Link
-                    href={`${pathsConfig.app.kanban}/${projectId}/${sprint.id}`}
-                    className="rounded-[var(--cb-radius-8)] underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
-                  >
-                    {sprint.name ?? "Untitled sprint"}
-                  </Link>
-                </TableCell>
-                <TableCell className="px-[var(--cb-space-16)] py-[var(--cb-space-12)] text-[color:var(--cb-text-secondary)]">
-                  {formatDate(sprint.startAt)}
-                </TableCell>
-                <TableCell className="px-[var(--cb-space-16)] py-[var(--cb-space-12)] text-[color:var(--cb-text-secondary)]">
-                  {formatDate(sprint.endAt)}
-                </TableCell>
-                <TableCell className="rounded-r-[var(--cb-radius-full)] px-[var(--cb-space-16)] py-[var(--cb-space-12)]">
-                  <span
-                    className={cn(
-                      "inline-flex items-center rounded-[var(--cb-radius-full)] border px-[var(--cb-space-12)] py-[var(--cb-space-4)] text-[12px] font-medium",
-                      sprint.hasBoard
-                        ? "border-[color:var(--cb-pill-border)] bg-[color:var(--cb-pill-bg)] text-[color:var(--cb-pill-text)]"
-                        : "border-[color:var(--cb-border)] bg-[color:var(--cb-surface-glass)] text-[color:var(--cb-text-muted)]",
-                    )}
-                  >
-                    {sprint.hasBoard ? "Ready" : "Not created"}
-                  </span>
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {sprints.map((sprint) => (
+            <TableRow key={sprint.id} className="relative cursor-pointer">
+              <TableCell>
+                <Link
+                  href={`${pathsConfig.app.kanban}/${projectId}/${sprint.id}`}
+                  className="font-medium underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:text-customBlue-100 hover:underline"
+                >
+                  {sprint.name ?? "Untitled sprint"}
+                </Link>
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {formatShortDate(sprint.startAt)}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {formatShortDate(sprint.endAt)}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {sprint.hasBoard ? "Ready" : "Not created"}
+              </TableCell>
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </section>
