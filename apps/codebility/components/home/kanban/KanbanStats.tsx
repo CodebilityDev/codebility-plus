@@ -7,7 +7,7 @@ import type { ProjectListItem } from "@/types/home/kanban/kanban";
 import {
   getProjectStatusCounts,
   PROJECT_STATUS_LABELS,
-} from "@/utils/home/kanban/project-status";
+} from "@/utils/global/project-status";
 
 interface StatItem {
   id: string;

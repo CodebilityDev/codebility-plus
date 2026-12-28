@@ -3,6 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 
+import { Badge } from "@codevs/ui/badge";
+import { Card } from "@codevs/ui/card";
+import { Input } from "@codevs/ui/input";
+
+import OverlayTrigger from "@/components/global/OverlayTrigger";
 import EmptyState from "@/components/global/feedback/EmptyState";
 import {
   Select,
@@ -13,33 +18,105 @@ import {
 } from "@/components/global/ui/select";
 import pathsConfig from "@/constants/global/paths";
 import {
-  BANNER_THEME_CLASSES,
-  PROTOTYPE_PROJECTS,
-  SORT_OPTIONS,
-  STATUS_BADGE_CLASSES,
-  STATUS_FILTER_OPTIONS,
-  STATUS_LABELS,
-  STATUS_ORDER,
-} from "@/constants/home/projects/prototype-projects";
+  PROJECT_BANNER_THEMES,
+  PROJECT_BOARD_SORT_OPTIONS,
+  PROJECT_CREATE_BUTTON_CLASSES,
+  PROJECT_TECH_LABELS,
+} from "@/constants/home/projects/projects";
 import type {
-  PrototypeProject,
-  PrototypeProjectSort,
-  PrototypeProjectStatus,
-  PrototypeProjectView,
-} from "@/types/home/projects/prototype-projects";
+  ProjectBoardItem,
+  ProjectBoardSort,
+} from "@/types/home/projects/projects";
+import { cn } from "@/utils/global/cn";
+import {
+  getProjectStatusMeta,
+  PROJECT_STATUS_LABELS,
+  PROJECT_STATUS_ORDER,
+} from "@/utils/global/project-status";
+import type { ProjectStatusBucket, ProjectStatusMeta } from "@/utils/global/project-status";
 
-function formatMemberCount(count: number | null) {
-  if (count === null) {
-    return "—";
-  }
+type ProjectBoardView = "board" | "list";
+type StatusFilter = "all" | ProjectStatusBucket;
 
+interface DecoratedProject extends ProjectBoardItem {
+  badgeCode: string;
+  bannerTheme: string;
+  statusMeta: ProjectStatusMeta;
+  techLabels: string[];
+  searchText: string;
+}
+
+const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All statuses" },
+  { value: "in_progress", label: PROJECT_STATUS_LABELS.in_progress },
+  { value: "pending", label: PROJECT_STATUS_LABELS.pending },
+  { value: "completed", label: PROJECT_STATUS_LABELS.completed },
+];
+
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#020617]";
+
+const SELECT_TRIGGER_CLASSES = cn(
+  "h-10 rounded-lg border-gray-200 bg-white px-3 text-sm font-normal text-gray-900 focus:ring-0 md:text-sm lg:text-sm dark:border-gray-700 dark:bg-[#18181b] dark:text-white",
+  FOCUS_RING,
+);
+
+const SELECT_CONTENT_CLASSES =
+  "border-gray-200 bg-white text-gray-900 dark:border-gray-800/60 dark:bg-[#0f0f12] dark:text-gray-100";
+
+const SELECT_ITEM_CLASSES =
+  "text-sm focus:bg-violet-500/15 focus:text-violet-700 dark:focus:bg-violet-500/20 dark:focus:text-violet-200 md:text-sm lg:text-sm";
+
+const TECH_BADGE_CLASSES =
+  "rounded-full border-gray-200 bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300";
+
+function formatMemberCount(count: number) {
   return `${count} ${count === 1 ? "member" : "members"}`;
 }
 
+function formatTechLabel(tech: string) {
+  const key = tech.toLowerCase().replace(/[\s._-]+/g, "");
+  const known = PROJECT_TECH_LABELS[key];
+  if (known) return known;
+  return tech.replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function getProjectBadgeCode(project: ProjectBoardItem) {
+  if (project.projectCode) return project.projectCode;
+  const words = project.name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => /[A-Za-z0-9]/.test(word));
+  if (words.length === 0) return "PRJ";
+  if (words.length === 1) {
+    const compact = (words[0] ?? "").replace(/[^A-Za-z0-9]/g, "");
+    return compact.slice(0, 3).toUpperCase() || "PRJ";
+  }
+  const initials = words
+    .map((word) => word.replace(/[^A-Za-z0-9]/g, "")[0] ?? "")
+    .join("");
+  return initials.slice(0, 3).toUpperCase() || "PRJ";
+}
+
+function normalizeSearch(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+function getBannerTheme(id: string) {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) >>> 0;
+  }
+  return (
+    PROJECT_BANNER_THEMES[hash % PROJECT_BANNER_THEMES.length] ??
+    PROJECT_BANNER_THEMES[0]
+  );
+}
+
 function compareProjects(
-  a: PrototypeProject,
-  b: PrototypeProject,
-  sortBy: PrototypeProjectSort,
+  a: DecoratedProject,
+  b: DecoratedProject,
+  sortBy: ProjectBoardSort,
 ) {
   switch (sortBy) {
     case "name_asc":
@@ -47,302 +124,362 @@ function compareProjects(
     case "name_desc":
       return b.name.localeCompare(a.name);
     case "most_members": {
-      const diff = (b.memberCount ?? -1) - (a.memberCount ?? -1);
+      const diff = b.memberCount - a.memberCount;
       return diff !== 0 ? diff : a.name.localeCompare(b.name);
     }
     case "status": {
-      const diff = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+      const diff =
+        PROJECT_STATUS_ORDER[a.statusMeta.bucket] -
+        PROJECT_STATUS_ORDER[b.statusMeta.bucket];
       return diff !== 0 ? diff : a.name.localeCompare(b.name);
     }
     case "recently_updated":
-    default:
-      return b.updatedAt.localeCompare(a.updatedAt);
+    default: {
+      const diff = (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
+      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+    }
   }
 }
 
-export default function ProjectsBoardClient() {
+function ProjectBadges({ project }: { project: DecoratedProject }) {
+  return (
+    <>
+      <Badge
+        variant="outline"
+        className={cn(
+          "rounded-full px-2.5 py-0.5 text-xs font-medium",
+          project.statusMeta.className,
+        )}
+      >
+        {project.statusMeta.label}
+      </Badge>
+      {project.techLabels.map((label, index) => (
+        <Badge
+          key={`${label}-${index}`}
+          variant="outline"
+          className={TECH_BADGE_CLASSES}
+        >
+          {label}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
+export default function ProjectsBoardClient({
+  projects,
+  canCreate,
+}: {
+  projects: ProjectBoardItem[];
+  canCreate: boolean;
+}) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | PrototypeProjectStatus>("all");
-  const [sortBy, setSortBy] = useState<PrototypeProjectSort>("recently_updated");
-  const [viewMode, setViewMode] = useState<PrototypeProjectView>("board");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sortBy, setSortBy] = useState<ProjectBoardSort>("recently_updated");
+  const [viewMode, setViewMode] = useState<ProjectBoardView>("board");
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredProjects = PROTOTYPE_PROJECTS.filter((project) => {
-    if (statusFilter !== "all" && project.status !== statusFilter) {
-      return false;
-    }
+  const decoratedProjects: DecoratedProject[] = projects.map((project) => {
+    const statusMeta = getProjectStatusMeta(project.status);
+    const rawTechStack = project.techStack ?? [];
+    const techLabels = rawTechStack.map(formatTechLabel);
+    const badgeCode = getProjectBadgeCode(project);
+    return {
+      ...project,
+      badgeCode,
+      bannerTheme: getBannerTheme(project.id),
+      statusMeta,
+      techLabels,
+      searchText: normalizeSearch(
+        [
+          project.name,
+          project.projectCode ?? "",
+          badgeCode,
+          ...rawTechStack,
+          ...techLabels,
+        ].join(" "),
+      ),
+    };
+  });
 
-    if (!normalizedQuery) {
-      return true;
-    }
+  const normalizedQuery = normalizeSearch(searchQuery);
+  const filteredProjects = decoratedProjects
+    .filter((project) => {
+      if (
+        statusFilter !== "all" &&
+        project.statusMeta.bucket !== statusFilter
+      ) {
+        return false;
+      }
+      if (!normalizedQuery) return true;
+      return project.searchText.includes(normalizedQuery);
+    })
+    .sort((a, b) => compareProjects(a, b, sortBy));
 
-    return (
-      project.name.toLowerCase().includes(normalizedQuery) ||
-      project.code.toLowerCase().includes(normalizedQuery) ||
-      project.techStack.some((tech) =>
-        tech.toLowerCase().includes(normalizedQuery),
-      )
-    );
-  }).sort((a, b) => compareProjects(a, b, sortBy));
-
-  const hasActiveFilters = searchQuery.trim() !== "" || statusFilter !== "all";
-  const totalCount = PROTOTYPE_PROJECTS.length;
+  const totalCount = decoratedProjects.length;
   const visibleCount = filteredProjects.length;
+  const hasActiveFilters = normalizedQuery !== "" || statusFilter !== "all";
 
   function clearFilters() {
     setSearchQuery("");
     setStatusFilter("all");
   }
 
-  return (
-    <section className="relative min-h-full w-full overflow-x-clip px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(60%_100%_at_72%_0%,rgba(124,58,237,0.16),transparent_70%)] dark:bg-[radial-gradient(60%_100%_at_72%_0%,rgba(124,58,237,0.28),transparent_70%)]"
+  if (totalCount === 0) {
+    return (
+      <EmptyState
+        title="No projects assigned"
+        description="Projects appear here once an admin assigns you to them."
       />
+    );
+  }
 
-      <div className="relative mx-auto w-full max-w-[1280px] space-y-5">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
-              Projects
-            </h1>
-            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              {hasActiveFilters
-                ? `${visibleCount} of ${totalCount} projects across the studio — filter, sort, and open any project board.`
-                : `${totalCount} projects across the studio — filter, sort, and open any project board.`}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="inline-flex h-10 shrink-0 items-center justify-center self-start rounded-lg bg-[#8b3dff] px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#7c2df0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:bg-[#9333ea] dark:hover:bg-[#7e22ce] dark:focus-visible:ring-offset-[#09090d] sm:self-auto"
+  return (
+    <section aria-label="Project board" className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-sm text-gray-600 dark:text-gray-400"
+        >
+          {hasActiveFilters
+            ? `${visibleCount} of ${totalCount} projects`
+            : `${totalCount} ${totalCount === 1 ? "project" : "projects"}`}
+        </p>
+        {canCreate && (
+          <OverlayTrigger
+            type="projectCreateDrawer"
+            className={PROJECT_CREATE_BUTTON_CLASSES}
           >
             New project
-          </button>
-        </header>
+          </OverlayTrigger>
+        )}
+      </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white/90 p-3 shadow-sm dark:border-white/10 dark:bg-[#0d0c12]/90 sm:p-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(220px,1.25fr)_minmax(190px,1fr)_minmax(190px,1fr)_auto] xl:items-end">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="projects-search"
-                className="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-              >
-                Search
-              </label>
-              <input
-                id="projects-search"
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search project name..."
-                className="h-10 w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/40 dark:border-white/10 dark:bg-[#17161e] dark:text-white dark:placeholder:text-zinc-500"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="projects-status"
-                className="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-              >
-                Status
-              </label>
-              <Select
-                value={statusFilter}
-                onValueChange={(value) =>
-                  setStatusFilter(value as "all" | PrototypeProjectStatus)
-                }
-              >
-                <SelectTrigger
-                  id="projects-status"
-                  className="h-10 rounded-lg border-zinc-300 bg-zinc-50 px-3 text-sm font-normal text-zinc-900 focus:ring-2 focus:ring-violet-500/40 dark:border-white/10 dark:bg-[#17161e] dark:text-zinc-100 md:text-sm lg:text-sm"
-                >
-                  <SelectValue placeholder="All statuses" />
-                </SelectTrigger>
-                <SelectContent className="border-zinc-200 bg-white text-zinc-900 dark:border-white/10 dark:bg-[#17161e] dark:text-zinc-100">
-                  {STATUS_FILTER_OPTIONS.map((option) => (
-                    <SelectItem
-                      key={option.value}
-                      value={option.value}
-                      className="text-sm focus:bg-violet-500/15 focus:text-violet-700 dark:focus:bg-violet-500/20 dark:focus:text-violet-200 md:text-sm lg:text-sm"
-                    >
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="projects-sort"
-                className="block text-xs font-medium text-zinc-500 dark:text-zinc-400"
-              >
-                Sort
-              </label>
-              <Select
-                value={sortBy}
-                onValueChange={(value) =>
-                  setSortBy(value as PrototypeProjectSort)
-                }
-              >
-                <SelectTrigger
-                  id="projects-sort"
-                  className="h-10 rounded-lg border-zinc-300 bg-zinc-50 px-3 text-sm font-normal text-zinc-900 focus:ring-2 focus:ring-violet-500/40 dark:border-white/10 dark:bg-[#17161e] dark:text-zinc-100 md:text-sm lg:text-sm"
-                >
-                  <SelectValue placeholder="Recently updated" />
-                </SelectTrigger>
-                <SelectContent className="border-zinc-200 bg-white text-zinc-900 dark:border-white/10 dark:bg-[#17161e] dark:text-zinc-100">
-                  {SORT_OPTIONS.map((option) => (
-                    <SelectItem
-                      key={option.value}
-                      value={option.value}
-                      className="text-sm focus:bg-violet-500/15 focus:text-violet-700 dark:focus:bg-violet-500/20 dark:focus:text-violet-200 md:text-sm lg:text-sm"
-                    >
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Project view mode"
-              className="inline-flex h-10 w-full items-center rounded-lg border border-zinc-300 bg-zinc-100 p-1 dark:border-white/10 dark:bg-[#15141c] xl:w-auto"
+      <Card className="rounded-2xl border-gray-200/60 bg-white p-3 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-end xl:grid-cols-[minmax(220px,1.25fr)_minmax(190px,1fr)_minmax(190px,1fr)_auto]">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="projects-search"
+              className="block text-xs font-medium text-gray-600 dark:text-gray-400"
             >
-              <button
-                type="button"
-                aria-pressed={viewMode === "board"}
-                onClick={() => setViewMode("board")}
-                className={`h-8 flex-1 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 xl:flex-none ${
-                  viewMode === "board"
-                    ? "bg-violet-600/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200"
-                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-                }`}
-              >
-                Board
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "list"}
-                onClick={() => setViewMode("list")}
-                className={`h-8 flex-1 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 xl:flex-none ${
-                  viewMode === "list"
-                    ? "bg-violet-600/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200"
-                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-                }`}
-              >
-                List
-              </button>
-            </div>
+              Search
+            </label>
+            <Input
+              id="projects-search"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Name, code, or tech"
+              autoComplete="off"
+              className={cn(
+                "h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 placeholder:text-gray-600 md:text-sm lg:text-sm dark:border-gray-700 dark:bg-[#18181b] dark:text-white dark:placeholder:text-neutral-400",
+                FOCUS_RING,
+              )}
+            />
           </div>
-        </div>
 
-        {visibleCount === 0 ? (
-          <EmptyState
-            title="No matching projects"
-            description="Try adjusting your search query or clearing the status filter."
+          <div className="space-y-1.5">
+            <span
+              id="projects-status-label"
+              className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+            >
+              Status
+            </span>
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => setStatusFilter(value as StatusFilter)}
+            >
+              <SelectTrigger
+                aria-labelledby="projects-status-label"
+                className={SELECT_TRIGGER_CLASSES}
+              >
+                <SelectValue placeholder="All statuses" />
+              </SelectTrigger>
+              <SelectContent className={SELECT_CONTENT_CLASSES}>
+                {STATUS_FILTER_OPTIONS.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    className={SELECT_ITEM_CLASSES}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <span
+              id="projects-sort-label"
+              className="block text-xs font-medium text-gray-600 dark:text-gray-400"
+            >
+              Sort
+            </span>
+            <Select
+              value={sortBy}
+              onValueChange={(value) => setSortBy(value as ProjectBoardSort)}
+            >
+              <SelectTrigger
+                aria-labelledby="projects-sort-label"
+                className={SELECT_TRIGGER_CLASSES}
+              >
+                <SelectValue placeholder="Recently updated" />
+              </SelectTrigger>
+              <SelectContent className={SELECT_CONTENT_CLASSES}>
+                {PROJECT_BOARD_SORT_OPTIONS.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    className={SELECT_ITEM_CLASSES}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Project view mode"
+            className="inline-flex h-10 w-full items-center rounded-lg border border-gray-200 bg-gray-100 p-1 dark:border-gray-700 dark:bg-[#18181b] xl:w-auto"
           >
             <button
               type="button"
-              onClick={clearFilters}
-              className="mt-3 inline-flex h-9 items-center justify-center rounded-lg border border-violet-500/40 bg-violet-500/10 px-4 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-200"
+              aria-pressed={viewMode === "board"}
+              onClick={() => setViewMode("board")}
+              className={cn(
+                "h-8 flex-1 rounded-md px-3.5 text-sm font-medium transition-colors motion-reduce:transition-none xl:flex-none",
+                FOCUS_RING,
+                viewMode === "board"
+                  ? "bg-violet-600/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200"
+                  : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white",
+              )}
             >
-              Clear filters
+              Board
             </button>
-          </EmptyState>
-        ) : viewMode === "board" ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {filteredProjects.map((project) => (
-              <Link
-                key={project.id}
-                href={`${pathsConfig.app.projects}/${project.id}`}
-                className="group flex h-full flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm transition-all hover:border-violet-400/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-white/10 dark:bg-[#09090d] dark:hover:border-violet-400/45 dark:focus-visible:ring-offset-[#09090d]"
-              >
-                <div
-                  className={`relative h-28 w-full overflow-hidden ${BANNER_THEME_CLASSES[project.bannerTheme]}`}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(0,0,0,0.08)_100%)]"
-                  />
-                  <span className="absolute right-3 top-3 rounded-full border border-white/25 bg-black/20 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white backdrop-blur-sm">
-                    {project.code}
-                  </span>
-                </div>
-
-                <div className="flex flex-1 flex-col p-4">
-                  <h2 className="truncate text-base font-semibold text-zinc-900 transition-colors group-hover:text-violet-700 dark:text-white dark:group-hover:text-violet-300">
-                    {project.name}
-                  </h2>
-
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[project.status]}`}
-                    >
-                      {STATUS_LABELS[project.status]}
-                    </span>
-                    {project.techStack.map((tech) => (
-                      <span
-                        key={tech}
-                        className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:border-white/10 dark:bg-[#1a1a22] dark:text-zinc-300"
-                      >
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-5 text-xs text-zinc-500 dark:text-zinc-400">
-                    <span className="truncate">{project.sprintLabel}</span>
-                    <span className="shrink-0">
-                      {formatMemberCount(project.memberCount)}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            ))}
+            <button
+              type="button"
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+              className={cn(
+                "h-8 flex-1 rounded-md px-3.5 text-sm font-medium transition-colors motion-reduce:transition-none xl:flex-none",
+                FOCUS_RING,
+                viewMode === "list"
+                  ? "bg-violet-600/15 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200"
+                  : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white",
+              )}
+            >
+              List
+            </button>
           </div>
-        ) : (
-          <ul className="space-y-2.5">
-            {filteredProjects.map((project) => (
-              <li key={project.id}>
-                <Link
-                  href={`${pathsConfig.app.projects}/${project.id}`}
-                  className="group flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 shadow-sm transition-all hover:border-violet-400/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:border-white/10 dark:bg-[#09090d] dark:hover:border-violet-400/45 dark:focus-visible:ring-offset-[#09090d] md:flex-row md:items-center md:justify-between"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        </div>
+      </Card>
+
+      {visibleCount === 0 ? (
+        <EmptyState
+          title="No matching projects"
+          description="Try adjusting your search query or clearing the status filter."
+        >
+          <button
+            type="button"
+            onClick={clearFilters}
+            className={cn(
+              "mt-3 inline-flex h-9 items-center justify-center rounded-lg border border-violet-500/40 bg-violet-500/10 px-4 text-sm font-medium text-violet-700 transition-colors hover:bg-violet-500/20 dark:text-violet-200",
+              FOCUS_RING,
+            )}
+          >
+            Clear filters
+          </button>
+        </EmptyState>
+      ) : viewMode === "board" ? (
+        <ul role="list" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {filteredProjects.map((project) => (
+            <li key={project.id}>
+              <Link
+                href={`${pathsConfig.app.projects}/${project.id}`}
+                className={cn("group block h-full rounded-2xl", FOCUS_RING)}
+              >
+                <Card className="flex h-full flex-col overflow-hidden rounded-2xl border-gray-200/60 bg-white shadow-sm transition-all group-hover:border-violet-400/60 group-hover:shadow-md motion-reduce:transition-none dark:border-gray-800/60 dark:bg-[#0f0f12] dark:group-hover:border-violet-400/45">
+                  <div
+                    className={cn(
+                      "relative h-28 w-full overflow-hidden",
+                      project.bannerTheme,
+                    )}
+                  >
                     <span
-                      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold tracking-wide text-white shadow-inner ${BANNER_THEME_CLASSES[project.bannerTheme]}`}
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-[#00000059] via-transparent to-[#0000001A]"
+                    />
+                    <span className="absolute right-3 top-3 rounded-full border border-[#FFFFFF33] bg-[#000000B3] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white backdrop-blur-sm">
+                      {project.badgeCode}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-4">
+                    <h2
+                      title={project.name}
+                      className="truncate text-base font-semibold text-gray-900 transition-colors group-hover:text-violet-700 dark:text-white dark:group-hover:text-violet-300"
                     >
-                      {project.code}
+                      {project.name}
+                    </h2>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <ProjectBadges project={project} />
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-5 text-xs text-gray-600 dark:text-gray-400">
+                      <span className="truncate">{project.sprintLabel}</span>
+                      <span className="shrink-0">
+                        {formatMemberCount(project.memberCount)}
+                      </span>
+                    </div>
+                  </div>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul role="list" className="space-y-2.5">
+          {filteredProjects.map((project) => (
+            <li key={project.id}>
+              <Link
+                href={`${pathsConfig.app.projects}/${project.id}`}
+                className={cn("group block rounded-2xl", FOCUS_RING)}
+              >
+                <Card className="flex flex-col gap-3 rounded-2xl border-gray-200/60 bg-white px-4 py-3.5 shadow-sm transition-all group-hover:border-violet-400/60 group-hover:shadow-md motion-reduce:transition-none dark:border-gray-800/60 dark:bg-[#0f0f12] dark:group-hover:border-violet-400/45 md:flex-row md:items-center md:justify-between">
+                  <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                    <span className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+                      <span
+                        aria-hidden="true"
+                        className={cn("absolute inset-0", project.bannerTheme)}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-[#00000099]"
+                      />
+                      <span className="relative text-[11px] font-bold tracking-wide text-white">
+                        {project.badgeCode}
+                      </span>
                     </span>
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5 lg:flex-row lg:items-center lg:gap-4">
-                      <span className="truncate text-sm font-semibold text-zinc-900 transition-colors group-hover:text-violet-700 dark:text-white dark:group-hover:text-violet-300 lg:w-48 lg:shrink-0">
+                      <h2
+                        title={project.name}
+                        className="truncate text-sm font-semibold text-gray-900 transition-colors group-hover:text-violet-700 dark:text-white dark:group-hover:text-violet-300 lg:w-48 lg:shrink-0"
+                      >
                         {project.name}
-                      </span>
+                      </h2>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[project.status]}`}
-                        >
-                          {STATUS_LABELS[project.status]}
-                        </span>
-                        {project.techStack.map((tech) => (
-                          <span
-                            key={tech}
-                            className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:border-white/10 dark:bg-[#1a1a22] dark:text-zinc-300"
-                          >
-                            {tech}
-                          </span>
-                        ))}
+                        <ProjectBadges project={project} />
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center justify-between gap-4 border-t border-zinc-100 pt-2.5 text-xs text-zinc-500 dark:border-white/5 dark:text-zinc-400 md:justify-end md:border-t-0 md:pt-0">
+                  <div className="flex shrink-0 items-center justify-between gap-4 border-t border-gray-100 pt-2.5 text-xs text-gray-600 dark:border-white/5 dark:text-gray-400 md:justify-end md:border-t-0 md:pt-0">
                     <span className="whitespace-nowrap">
                       {project.sprintLabel}
                     </span>
@@ -350,12 +487,12 @@ export default function ProjectsBoardClient() {
                       {formatMemberCount(project.memberCount)}
                     </span>
                   </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -134,6 +134,7 @@ export async function addContributors(
   }
 
   updateTag(`${CACHE_TAGS.projectDetail}-${id}`);
+  updateTag(CACHE_TAGS.members);
 }
 
 export async function getContributorRemovalImpact(

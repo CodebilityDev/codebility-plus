@@ -1,7 +1,7 @@
 "use server";
 
 import { updateTag } from "next/cache";
-import { kanbanBoardTag } from "@/lib/global/cache-tags";
+import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
 import { authorize } from "@/lib/global/authorize";
 import { requireProjectAccess, requireTaskManager } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
@@ -69,6 +69,7 @@ export async function createColumn(
   if (createError) throw createError;
 
   updateTag(kanbanBoardTag(board.project_id));
+  updateTag(CACHE_TAGS.kanbanProjects);
 
   return { id: created.id, name: created.name, position: created.position };
 }
@@ -97,6 +98,7 @@ export async function updateColumn(
   if (updateError) throw updateError;
 
   updateTag(kanbanBoardTag(projectId));
+  updateTag(CACHE_TAGS.kanbanProjects);
 
   return { id: updated.id, name: updated.name, position: updated.position };
 }
@@ -118,4 +120,5 @@ export async function deleteColumn(columnId: string): Promise<void> {
   if (deleteError) throw deleteError;
 
   updateTag(kanbanBoardTag(projectId));
+  updateTag(CACHE_TAGS.kanbanProjects);
 }

@@ -16,7 +16,7 @@ import pathsConfig from "@/constants/global/paths";
 import type { ProjectListItem } from "@/types/home/kanban/kanban";
 import { cn } from "@/utils/global/cn";
 import { formatDateRange } from "@/utils/global/date";
-import { getProjectStatusMeta } from "@/utils/home/kanban/project-status";
+import { getProjectStatusMeta } from "@/utils/global/project-status";
 
 const EMPTY_VALUE = "\u2014";
 

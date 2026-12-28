@@ -1,5 +1,3 @@
-import type { ProjectListItem } from "@/types/home/kanban/kanban";
-
 export type ProjectStatusBucket = "in_progress" | "pending" | "completed";
 
 export interface ProjectStatusMeta {
@@ -12,6 +10,12 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatusBucket, string> = {
   in_progress: "In progress",
   pending: "Pending",
   completed: "Completed",
+};
+
+export const PROJECT_STATUS_ORDER: Record<ProjectStatusBucket, number> = {
+  in_progress: 0,
+  pending: 1,
+  completed: 2,
 };
 
 const NEUTRAL_CLASS =
@@ -64,7 +68,7 @@ export function getProjectStatusMeta(status: string | null): ProjectStatusMeta {
 }
 
 export function getProjectStatusCounts(
-  projects: ProjectListItem[],
+  projects: { status: string | null }[],
 ): Record<ProjectStatusBucket, number> {
   const counts: Record<ProjectStatusBucket, number> = {
     in_progress: 0,

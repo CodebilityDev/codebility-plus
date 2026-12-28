@@ -3,7 +3,7 @@ import { authorize } from "@/lib/global/authorize";
 
 import { updateTag } from "next/cache";
 import { ensureBoardForSprint } from "@/actions/home/kanban/board";
-import { kanbanSprintsTag } from "@/lib/global/cache-tags";
+import { CACHE_TAGS, kanbanSprintsTag } from "@/lib/global/cache-tags";
 import { requireProjectAccess } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { z } from "zod";
@@ -50,6 +50,7 @@ export async function createSprint(input: {
   await ensureBoardForSprint(sprint.id);
 
   updateTag(kanbanSprintsTag(projectId));
+  updateTag(CACHE_TAGS.kanbanProjects);
 
   return { sprintId: sprint.id };
 }
