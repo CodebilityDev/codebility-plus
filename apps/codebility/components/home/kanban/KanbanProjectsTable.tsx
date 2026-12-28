@@ -38,25 +38,25 @@ export default function KanbanProjectsTable({
           <TableRow className="border-0 hover:bg-transparent">
             <TableHead
               scope="col"
-              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-500 dark:text-neutral-400"
+              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-600 dark:text-neutral-400"
             >
               Project
             </TableHead>
             <TableHead
               scope="col"
-              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-500 dark:text-neutral-400"
+              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-600 dark:text-neutral-400"
             >
               Status
             </TableHead>
             <TableHead
               scope="col"
-              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-500 dark:text-neutral-400"
+              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-600 dark:text-neutral-400"
             >
               Code
             </TableHead>
             <TableHead
               scope="col"
-              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-500 dark:text-neutral-400"
+              className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)] text-xs font-medium text-gray-600 dark:text-neutral-400"
             >
               Dates
             </TableHead>
@@ -106,7 +106,7 @@ export default function KanbanProjectsTable({
                       {project.projectCode}
                     </Badge>
                   ) : (
-                    <span className="text-gray-500 dark:text-neutral-400">
+                    <span className="text-gray-600 dark:text-neutral-400">
                       {EMPTY_VALUE}
                     </span>
                   )}

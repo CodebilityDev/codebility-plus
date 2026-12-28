@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import EmptyState from "@/components/global/feedback/EmptyState";
 import H1 from "@/components/global/layout/H1";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
-import KanbanSprintsPageSkeleton from "@/components/home/kanban/KanbanSprintsPageSkeleton";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanSprintCreateButton from "@/components/home/kanban/KanbanSprintCreateButton";
+import KanbanSprintsPageSkeleton from "@/components/home/kanban/KanbanSprintsPageSkeleton";
 import KanbanSprintsTable from "@/components/home/kanban/KanbanSprintsTable";
+import { SprintSummaryStrip } from "@/components/home/kanban/SprintSummaryStrip";
 import { canManageTasks } from "@/constants/global/permissions";
 import pathsConfig from "@/constants/global/paths";
 import {
@@ -19,12 +20,13 @@ import {
 import {
   getCachedProjects,
   getCachedSprints,
+  getCachedSprintSummary,
 } from "@/lib/home/kanban/kanban-cached";
 import type { KanbanSprintsPageProps } from "@/types/home/kanban/kanban";
 
 export default function KanbanSprintsPage({ params }: KanbanSprintsPageProps) {
   return (
-    <div className="mx-auto w-full max-w-screen-xl px-4 py-6">
+    <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-6 p-4 lg:p-8">
       <KanbanBreadcrumb
         items={[{ label: "Kanban", href: pathsConfig.app.kanban }]}
       />
@@ -37,34 +39,40 @@ export default function KanbanSprintsPage({ params }: KanbanSprintsPageProps) {
 
 async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
   const { projectId } = await params;
-  const [
-    accessibleProjectIds,
-    { hasFullAccess, roleId },
-    projectAccess,
-    projects,
-    sprints,
-  ] = await Promise.all([
+  const [accessibleProjectIds, { hasFullAccess, roleId }] = await Promise.all([
     getAccessibleProjectIds(),
     getAccess(),
-    getProjectAccess(projectId),
-    getCachedProjects(),
-    getCachedSprints(projectId),
   ]);
 
   if (accessibleProjectIds && !accessibleProjectIds.includes(projectId)) {
     redirect(pathsConfig.app.home);
   }
 
+  const [projectAccess, projects, sprints, summary] = await Promise.all([
+    getProjectAccess(projectId),
+    getCachedProjects(),
+    getCachedSprints(projectId),
+    getCachedSprintSummary(projectId),
+  ]);
+
   const canCreate = hasFullAccess || projectAccess.isTeamLeader;
   const project = projects.find((item) => item.id === projectId);
   const title = project?.name ?? "Project";
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <H1>{title}</H1>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <H1 className="mb-1 text-2xl font-bold tracking-tight">{title}</H1>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            Sprints for {title}. Open a sprint to manage its board.
+          </p>
+        </div>
         <KanbanSprintCreateButton projectId={projectId} canCreate={canCreate} />
       </div>
+
+      <SprintSummaryStrip summary={summary} />
+
       {sprints.length === 0 ? (
         <EmptyState
           title="No sprints yet"
@@ -73,7 +81,8 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
       ) : (
         <KanbanSprintsTable projectId={projectId} sprints={sprints} />
       )}
+
       <KanbanOverlays canManage={canManageTasks(roleId)} />
-    </>
+    </div>
   );
 }
