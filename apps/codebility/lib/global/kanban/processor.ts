@@ -191,6 +191,33 @@ async function applyMoveTasks(
   }
 }
 
+export function buildCreateTaskInsert(
+  payload: CreateTaskPayload,
+  position: number,
+) {
+  const fields = collectTaskFields({ ...payload, title: undefined });
+  const columns = [
+    "id",
+    "kanban_column_id",
+    "title",
+    "position",
+    ...fields.columns,
+  ];
+  const values = [
+    payload.taskId,
+    payload.columnId,
+    payload.title,
+    position,
+    ...fields.values,
+  ];
+  const placeholders = values.map((_, index) => `$${index + 1}`);
+
+  return {
+    text: `insert into tasks (${columns.join(", ")}) values (${placeholders.join(", ")})`,
+    values,
+  };
+}
+
 async function applyCreateTask(
   client: PoolClient,
   boardId: string,
@@ -216,27 +243,9 @@ async function applyCreateTask(
     [payload.columnId],
   );
   const plan = resolvePosition(lastTask.rows[0]?.position ?? null, null);
-  const fields = collectTaskFields(payload);
-  const columns = [
-    "id",
-    "kanban_column_id",
-    "title",
-    "position",
-    ...fields.columns,
-  ];
-  const values = [
-    payload.taskId,
-    payload.columnId,
-    payload.title,
-    plan.position,
-    ...fields.values,
-  ];
-  const placeholders = values.map((_, index) => `$${index + 1}`);
+  const insert = buildCreateTaskInsert(payload, plan.position);
 
-  await client.query(
-    `insert into tasks (${columns.join(", ")}) values (${placeholders.join(", ")})`,
-    values,
-  );
+  await client.query(insert.text, insert.values);
 }
 
 async function applyUpdateTask(
