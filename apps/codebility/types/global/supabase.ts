@@ -5753,6 +5753,17 @@ export interface Database {
         Args: { project_id_param: string; user_id?: string }
         Returns: boolean
       }
+      kanban_enqueue_command: {
+        Args: { p_message: Json }
+        Returns: number
+      }
+      kanban_process_next_command: {
+        Args: {
+          p_max_reads?: number
+          p_visibility_timeout_seconds?: number
+        }
+        Returns: Json
+      }
       mark_all_notifications_read: {
         Args: { p_user_id: string }
         Returns: number

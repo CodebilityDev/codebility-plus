@@ -8,11 +8,10 @@ import {
 } from "@/lib/global/kanban/api-auth";
 import {
   KANBAN_COMMANDS_API,
-  KANBAN_COMMAND_QUEUE,
   kanbanCommandSchema,
 } from "@/lib/global/kanban/commands";
 import type { KanbanCommandMessage } from "@/lib/global/kanban/commands";
-import { getKanbanPool } from "@/lib/global/kanban/db";
+import { createKanbanServiceClient } from "@/lib/global/kanban/service-client";
 
 
 const ROUTE = KANBAN_COMMANDS_API;
@@ -63,10 +62,12 @@ export async function POST(request: Request): Promise<Response> {
   const message: KanbanCommandMessage = { ...command, actorId };
 
   try {
-    await getKanbanPool().query("select pgmq.send($1::text, $2::jsonb)", [
-      KANBAN_COMMAND_QUEUE,
-      JSON.stringify(message),
-    ]);
+    const { error } = await createKanbanServiceClient().rpc(
+      "kanban_enqueue_command",
+      { p_message: message },
+    );
+
+    if (error) throw error;
   } catch (error) {
     reportError(error, {
       source: "server",

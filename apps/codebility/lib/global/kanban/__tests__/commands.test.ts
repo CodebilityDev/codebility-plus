@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { kanbanCommandMessageSchema } from "@/lib/global/kanban/commands";
-import { parseQueuedKanbanMessage } from "@/lib/global/kanban/worker";
 
 const boardId = "11111111-1111-4111-8111-111111111111";
 const commandId = "22222222-2222-4222-8222-222222222222";
@@ -156,24 +155,5 @@ describe("kanbanCommandMessageSchema", () => {
       type: "updateTask",
       payload: { taskId, title: "Renamed" },
     });
-  });
-});
-
-describe("parseQueuedKanbanMessage", () => {
-  it("accepts a JSON string message", () => {
-    const result = parseQueuedKanbanMessage(JSON.stringify(validMessages[3]));
-
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.message.type).toBe("deleteTask");
-  });
-
-  it("rejects invalid JSON and invalid payloads without throwing", () => {
-    const malformed = parseQueuedKanbanMessage("{not json");
-    const invalid = parseQueuedKanbanMessage({ commandId, boardId });
-
-    expect(malformed.ok).toBe(false);
-    expect(invalid.ok).toBe(false);
-    if (!malformed.ok) expect(malformed.error).toContain("JSON");
-    if (!invalid.ok) expect(invalid.error).toContain("type");
   });
 });
