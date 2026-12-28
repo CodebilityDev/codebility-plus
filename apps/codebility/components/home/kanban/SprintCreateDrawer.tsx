@@ -1,7 +1,6 @@
 "use client";
 
 import type { FormEvent } from "react";
-
 import { useState } from "react";
 
 import { useRouter } from "next/navigation";
@@ -51,6 +50,11 @@ export default function SprintCreateDrawer() {
     const startAt = readField(formData, "startAt");
     const endAt = readField(formData, "endAt");
 
+    if (startAt && endAt && endAt < startAt) {
+      setError("End date must be on or after the start date.");
+      return;
+    }
+
     setPending(true);
     setError(null);
 
@@ -79,22 +83,39 @@ export default function SprintCreateDrawer() {
         if (!next) modal.onClose();
       }}
     >
-      <SheetContent side="right" className="flex flex-col gap-4">
+      <SheetContent side="right" className="flex flex-col gap-4 sm:max-w-md">
         <SheetHeader>
           <SheetTitle>New sprint</SheetTitle>
         </SheetHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="sprint-name">Name</Label>
-            <Input id="sprint-name" name="name" required />
+            <Input
+              id="sprint-name"
+              name="name"
+              className="h-11 rounded-xl"
+              required
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="sprint-start">Start date</Label>
-            <Input id="sprint-start" name="startAt" type="date" required />
+            <Input
+              id="sprint-start"
+              name="startAt"
+              type="date"
+              className="h-11 rounded-xl"
+              required
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="sprint-end">End date</Label>
-            <Input id="sprint-end" name="endAt" type="date" required />
+            <Input
+              id="sprint-end"
+              name="endAt"
+              type="date"
+              className="h-11 rounded-xl"
+              required
+            />
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -105,6 +126,7 @@ export default function SprintCreateDrawer() {
             type="submit"
             loading={pending}
             loadingText="Creating sprint..."
+            className="h-11 rounded-xl"
           >
             Create sprint
           </Button>

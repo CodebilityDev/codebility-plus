@@ -16,6 +16,13 @@ export interface SprintListItem {
   hasBoard: boolean;
 }
 
+export interface SprintSummary {
+  sprints: number;
+  ready: number;
+  cards: number;
+  points: number;
+}
+
 export interface KanbanTask {
   id: string;
   title: string;

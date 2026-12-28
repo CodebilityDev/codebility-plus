@@ -13,6 +13,7 @@ import DynamicMainContent from "@/components/home/DynamicMainContent";
 import HomeNavbar from "@/components/home/HomeNavbar";
 import HomeSidebar from "@/components/home/HomeSidebar";
 import NavbarSkeleton from "@/components/home/NavbarSkeleton";
+import SidebarErrorFallback from "@/components/home/SidebarErrorFallback";
 import SidebarSkeleton from "@/components/home/SidebarSkeleton";
 import type { HomeLayoutProps } from "@/types/home/home";
 
@@ -45,9 +46,7 @@ export default function HomeLayout({ children }: HomeLayoutProps) {
           </ErrorBoundary>
           <div className="flex flex-1 overflow-hidden">
             <ErrorBoundary
-              fallback={
-                <div className="w-16 bg-gray-100 dark:bg-gray-800 flex-shrink-0" />
-              }
+              fallback={<SidebarErrorFallback />}
             >
               <Suspense fallback={<SidebarSkeleton />}>
                 <HomeSidebar />

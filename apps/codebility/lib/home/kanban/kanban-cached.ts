@@ -3,6 +3,7 @@ import type {
   KanbanBoardSnapshot,
   ProjectListItem,
   SprintListItem,
+  SprintSummary,
 } from "@/types/home/kanban/kanban";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
@@ -69,6 +70,78 @@ export async function getCachedSprints(
     endAt: row.end_at,
     hasBoard: row.board_id !== null,
   }));
+}
+
+const TASKS_PAGE_SIZE = 1000;
+const COLUMN_CHUNK_SIZE = 50;
+
+export async function getCachedSprintSummary(
+  projectId: string,
+): Promise<SprintSummary> {
+  "use cache: private";
+  cacheLife("hours");
+  cacheTag(kanbanSprintsTag(projectId), kanbanBoardTag(projectId));
+
+  const supabase = await createClientServerComponent();
+  const { data: sprintRows, error: sprintsError } = await supabase
+    .from("kanban_sprints")
+    .select("id, board_id")
+    .eq("project_id", projectId);
+
+  if (sprintsError) throw sprintsError;
+
+  const boardIds = [
+    ...new Set(
+      sprintRows
+        .map((row) => row.board_id)
+        .filter((boardId): boardId is string => boardId !== null),
+    ),
+  ];
+
+  const summary: SprintSummary = {
+    sprints: sprintRows.length,
+    ready: sprintRows.filter((row) => row.board_id !== null).length,
+    cards: 0,
+    points: 0,
+  };
+
+  if (boardIds.length === 0) return summary;
+
+  const { data: columns, error: columnsError } = await supabase
+    .from("kanban_columns")
+    .select("id")
+    .in("board_id", boardIds);
+
+  if (columnsError) throw columnsError;
+
+  const columnIds = columns.map((column) => column.id);
+  if (columnIds.length === 0) return summary;
+
+  for (let index = 0; index < columnIds.length; index += COLUMN_CHUNK_SIZE) {
+    const chunk = columnIds.slice(index, index + COLUMN_CHUNK_SIZE);
+
+    for (let from = 0; ; ) {
+      const { data: tasks, error: tasksError } = await supabase
+        .from("tasks")
+        .select("id, points")
+        .in("kanban_column_id", chunk)
+        .eq("is_archive", false)
+        .order("id")
+        .range(from, from + TASKS_PAGE_SIZE - 1);
+
+      if (tasksError) throw tasksError;
+      if (tasks.length === 0) break;
+
+      summary.cards += tasks.length;
+      for (const task of tasks) {
+        summary.points += task.points ?? 0;
+      }
+
+      from += tasks.length;
+    }
+  }
+
+  return summary;
 }
 
 export async function getBoard(

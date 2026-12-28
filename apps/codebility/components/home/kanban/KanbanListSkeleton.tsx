@@ -1,3 +1,4 @@
+import { Card } from "@codevs/ui/card";
 import { Skeleton } from "@codevs/ui/skeleton";
 import {
   Table,
@@ -9,30 +10,35 @@ import {
   TableRow,
 } from "@codevs/ui/table";
 
-const COLUMN_WIDTHS = ["w-40", "w-24", "w-24", "w-32"];
+const ROW_SLOTS = [0, 1, 2, 3, 4, 5];
+const COLUMN_WIDTHS = ["w-28", "w-20", "w-20", "w-16"];
 
 export default function KanbanListSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      className="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900"
-    >
-      <Table>
-        <TableCaption className="sr-only">Loading kanban list</TableCaption>
-        <TableHeader>
-          <TableRow className="border-b-2 border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
+    <Card className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6">
+      <Table className="min-w-[680px] border-separate border-spacing-y-[var(--cb-space-8)]">
+        <TableCaption className="sr-only">Loading sprint list</TableCaption>
+        <TableHeader className="[&_tr]:border-0">
+          <TableRow className="border-0 hover:bg-transparent">
             {COLUMN_WIDTHS.map((width, index) => (
-              <TableHead key={index} scope="col">
-                <Skeleton className={`h-4 ${width}`} />
+              <TableHead
+                key={index}
+                scope="col"
+                className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)]"
+              >
+                <Skeleton className={`h-3 ${width}`} />
               </TableHead>
             ))}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {Array.from({ length: 8 }, (_, row) => (
-            <TableRow key={row}>
+          {ROW_SLOTS.map((row) => (
+            <TableRow key={row} className="border-0 hover:bg-transparent">
               {COLUMN_WIDTHS.map((width, index) => (
-                <TableCell key={index}>
+                <TableCell
+                  key={index}
+                  className="px-[var(--cb-space-16)] py-[var(--cb-space-12)]"
+                >
                   <Skeleton className={`h-4 ${width}`} />
                 </TableCell>
               ))}
@@ -40,6 +46,6 @@ export default function KanbanListSkeleton() {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }

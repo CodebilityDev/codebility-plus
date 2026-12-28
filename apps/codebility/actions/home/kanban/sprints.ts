@@ -8,12 +8,17 @@ import { requireProjectAccess } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { z } from "zod";
 
-const createSprintInput = z.object({
-  projectId: z.string().min(1),
-  name: z.string().trim().min(1),
-  startAt: z.string().min(1),
-  endAt: z.string().min(1),
-});
+const createSprintInput = z
+  .object({
+    projectId: z.string().min(1),
+    name: z.string().trim().min(1),
+    startAt: z.string().min(1),
+    endAt: z.string().min(1),
+  })
+  .refine((input) => input.endAt >= input.startAt, {
+    message: "End date must be on or after the start date.",
+    path: ["endAt"],
+  });
 
 export async function createSprint(input: {
   projectId: string;
