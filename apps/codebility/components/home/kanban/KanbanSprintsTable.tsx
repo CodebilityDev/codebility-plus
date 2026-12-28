@@ -12,15 +12,7 @@ import {
 
 import pathsConfig from "@/constants/global/paths";
 import type { SprintListItem } from "@/types/home/kanban/kanban";
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "Asia/Manila",
-  });
-}
+import { formatShortDate } from "@/utils/global/date";
 
 export default function KanbanSprintsTable({
   projectId,
@@ -53,10 +45,10 @@ export default function KanbanSprintsTable({
                 </Link>
               </TableCell>
               <TableCell className="text-muted-foreground">
-                {formatDate(sprint.startAt)}
+                {formatShortDate(sprint.startAt)}
               </TableCell>
               <TableCell className="text-muted-foreground">
-                {formatDate(sprint.endAt)}
+                {formatShortDate(sprint.endAt)}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {sprint.hasBoard ? "Ready" : "Not created"}
