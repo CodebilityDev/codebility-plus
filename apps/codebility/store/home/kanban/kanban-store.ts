@@ -9,13 +9,6 @@ import type {
 } from "@/types/home/kanban/kanban";
 import { assignPositions, resolvePosition } from "@/utils/home/kanban/position";
 
-export interface KanbanMoveBroadcast {
-  taskId: string;
-  toColumnId: string;
-  beforeTaskId: string | null;
-  afterTaskId: string | null;
-}
-
 type BoardState = Pick<
   KanbanState,
   | "projectId"
@@ -38,6 +31,7 @@ interface KanbanActions {
   upsertColumn: (column: KanbanColumn) => void;
   removeColumn: (columnId: string) => void;
   upsertTask: (task: KanbanTask) => void;
+  replaceTask: (task: KanbanTask) => void;
   removeTask: (taskId: string) => void;
   moveTaskLocally: (
     taskId: string,
@@ -49,10 +43,9 @@ interface KanbanActions {
   setConnection: (connection: KanbanState["connection"]) => void;
   setSyncing: (syncing: boolean) => void;
   setPending: (taskId: string, pending: boolean) => void;
-  broadcastMove: (move: KanbanMoveBroadcast) => void;
-  setBroadcastMove: (
-    broadcast: ((move: KanbanMoveBroadcast) => void) | null,
-  ) => void;
+  trackCommand: (commandId: string, taskIds: string[]) => void;
+  ackCommand: (commandId: string) => KanbanState["pending"];
+  clearPendingCommands: () => void;
 }
 
 export type KanbanStore = KanbanState & KanbanActions;
@@ -240,12 +233,13 @@ export function createKanbanStore(
         taskIdsByColumn: {},
       };
   const origins = new Map<string, MoveOrigin>();
-  let broadcast: ((move: KanbanMoveBroadcast) => void) | null = null;
 
   return createStore<KanbanStore>()((set) => ({
     ...initial,
+    revision: snapshot?.revision ?? 0,
     activeTaskId: null,
     pending: {},
+    pendingCommands: {},
     connection: "connecting",
     syncing: false,
 
@@ -253,7 +247,12 @@ export function createKanbanStore(
       set((state) => {
         origins.clear();
 
-        return buildBoardState(next, state);
+        return {
+          ...buildBoardState(next, state),
+          revision: next.revision,
+          pending: {},
+          pendingCommands: {},
+        };
       }),
 
     upsertColumn: (column) =>
@@ -318,6 +317,21 @@ export function createKanbanStore(
 
         if (previous && sameTask(previous, task)) return state;
 
+        origins.delete(task.id);
+
+        const tasksById = { ...state.tasksById, [task.id]: task };
+
+        return {
+          tasksById,
+          taskIdsByColumn: deriveTaskIdsByColumn(
+            tasksById,
+            state.taskIdsByColumn,
+          ),
+        };
+      }),
+
+    replaceTask: (task) =>
+      set((state) => {
         origins.delete(task.id);
 
         const tasksById = { ...state.tasksById, [task.id]: task };
@@ -432,10 +446,54 @@ export function createKanbanStore(
         return { pending: next };
       }),
 
-    broadcastMove: (move) => broadcast?.(move),
+    trackCommand: (commandId, taskIds) =>
+      set((state) => {
+        const pending = { ...state.pending };
 
-    setBroadcastMove: (next) => {
-      broadcast = next;
+        for (const taskId of taskIds) pending[taskId] = true;
+
+        return {
+          pending,
+          pendingCommands: { ...state.pendingCommands, [commandId]: taskIds },
+        };
+      }),
+
+    ackCommand: (commandId) => {
+      let pendingNext: KanbanState["pending"] = {};
+
+      set((state) => {
+        if (!(commandId in state.pendingCommands)) {
+          pendingNext = state.pending;
+          return state;
+        }
+
+        const pendingCommands = { ...state.pendingCommands };
+        const taskIds = pendingCommands[commandId] ?? [];
+
+        delete pendingCommands[commandId];
+
+        const stillPending = new Set(Object.values(pendingCommands).flat());
+        const pending = { ...state.pending };
+
+        for (const taskId of taskIds) {
+          if (stillPending.has(taskId)) pending[taskId] = true;
+          else delete pending[taskId];
+        }
+
+        pendingNext = pending;
+
+        return { pending, pendingCommands };
+      });
+
+      return pendingNext;
     },
+
+    clearPendingCommands: () =>
+      set((state) =>
+        Object.keys(state.pendingCommands).length === 0 &&
+        Object.keys(state.pending).length === 0
+          ? state
+          : { pending: {}, pendingCommands: {} },
+      ),
   }));
 }

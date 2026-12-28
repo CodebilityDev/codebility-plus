@@ -72,14 +72,10 @@ export async function getCachedProjectMemberCounts(): Promise<
   return counts;
 }
 
-export async function getCachedProjectSprintLabels(
+export async function getProjectSprintLabels(
   projectIds: string[],
 ): Promise<Record<string, string>> {
-  "use cache: private";
   const scope = [...new Set(projectIds)].sort();
-  cacheLife("hours");
-  cacheTag(CACHE_TAGS.kanbanProjects);
-
   const labels: Record<string, string> = {};
   if (scope.length === 0) return labels;
 

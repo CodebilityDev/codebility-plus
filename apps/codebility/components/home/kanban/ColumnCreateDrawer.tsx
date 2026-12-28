@@ -1,18 +1,14 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useState } from "react";
 
 import { toast } from "sonner";
 
-import { createColumn } from "@/actions/home/kanban/columns";
 import { Button } from "@/components/global/ui/button";
 import { useModal } from "@/hooks/global/use-modal";
 import { useColumnActions } from "@/hooks/home/kanban/use-column-actions";
-import {
-  useKanbanStore,
-  useKanbanStoreApi,
-} from "@/providers/home/kanban/KanbanStoreProvider";
-import { POSITION_GAP } from "@/utils/home/kanban/position";
+import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 
 import { Input } from "@codevs/ui/input";
 import { Label } from "@codevs/ui/label";
@@ -38,8 +34,10 @@ function readField(data: FormData, field: string) {
 
 export default function ColumnCreateDrawer() {
   const modal = useModal();
-  const store = useKanbanStoreApi();
-  const { renameColumn, confirmDeleteColumn } = useColumnActions();
+  const { createColumn, renameColumn, confirmDeleteColumn } =
+    useColumnActions();
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const boardId = readId(modal.data, "boardId");
   const columnId = readId(modal.data, "columnId");
@@ -57,37 +55,30 @@ export default function ColumnCreateDrawer() {
 
     if (name.length === 0 || !boardId) return;
 
-    form.reset();
-    modal.onClose();
-
     if (columnId) {
+      form.reset();
+      modal.onClose();
       await renameColumn(columnId, name);
       return;
     }
 
-    const tempId = `optimistic-${crypto.randomUUID()}`;
-    const { columnsById, upsertColumn } = store.getState();
-    const position =
-      Object.values(columnsById).reduce(
-        (highest, column) => Math.max(highest, column.position),
-        0,
-      ) + POSITION_GAP;
-
-    upsertColumn({ id: tempId, name, position });
+    setError(null);
+    setSubmitting(true);
 
     try {
-      const column = await createColumn(boardId, name);
-      const next = store.getState();
-
-      next.removeColumn(tempId);
-      next.upsertColumn(column);
+      await createColumn(boardId, name);
+      form.reset();
+      modal.onClose();
     } catch (caught) {
-      store.getState().removeColumn(tempId);
-      toast.error(
+      const message =
         caught instanceof Error
           ? caught.message
-          : "Could not create the column.",
-      );
+          : "Could not create the column.";
+
+      setError(message);
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -101,7 +92,10 @@ export default function ColumnCreateDrawer() {
     <Sheet
       open={modal.isOpen}
       onOpenChange={(next) => {
-        if (!next) modal.onClose();
+        if (!next) {
+          setError(null);
+          modal.onClose();
+        }
       }}
     >
       <SheetContent side="right" className="flex flex-col gap-4">
@@ -118,12 +112,17 @@ export default function ColumnCreateDrawer() {
               required
             />
           </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
           {columnId ? (
             <Button type="button" variant="destructive" onClick={handleDelete}>
               Delete column
             </Button>
           ) : null}
-          <Button type="submit">
+          <Button type="submit" disabled={submitting}>
             {columnId ? "Save column" : "Create column"}
           </Button>
         </form>

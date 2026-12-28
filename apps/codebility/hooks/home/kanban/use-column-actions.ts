@@ -2,24 +2,39 @@
 
 import { toast } from "sonner";
 
-import { deleteColumn, updateColumn } from "@/actions/home/kanban/columns";
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStoreApi } from "@/providers/home/kanban/KanbanStoreProvider";
+import { sendKanbanCommand } from "@/utils/home/kanban/commands-client";
 
 export function useColumnActions() {
   const store = useKanbanStoreApi();
   const onOpen = useModal((state) => state.onOpen);
 
   async function renameColumn(columnId: string, name: string) {
-    const previous = store.getState().columnsById[columnId];
+    const state = store.getState();
+    const previous = state.columnsById[columnId];
+    const boardId = state.boardId;
+    const commandId = crypto.randomUUID();
 
-    if (previous) {
-      store.getState().upsertColumn({ ...previous, name });
+    if (previous) store.getState().upsertColumn({ ...previous, name });
+
+    if (!boardId) {
+      if (previous) store.getState().upsertColumn(previous);
+      toast.error("The board is not ready yet.");
+      return;
     }
 
+    store.getState().trackCommand(commandId, []);
+
     try {
-      await updateColumn(columnId, name);
+      await sendKanbanCommand({
+        commandId,
+        boardId,
+        type: "updateColumn",
+        payload: { columnId, name },
+      });
     } catch (caught) {
+      store.getState().ackCommand(commandId);
       if (previous) store.getState().upsertColumn(previous);
       toast.error(
         caught instanceof Error
@@ -29,20 +44,56 @@ export function useColumnActions() {
     }
   }
 
+  async function createColumn(boardId: string, name: string) {
+    const commandId = crypto.randomUUID();
+    const targetBoardId = store.getState().boardId ?? boardId;
+
+    store.getState().trackCommand(commandId, []);
+
+    try {
+      await sendKanbanCommand({
+        commandId,
+        boardId: targetBoardId,
+        type: "createColumn",
+        payload: { name },
+      });
+    } catch (caught) {
+      store.getState().ackCommand(commandId);
+      throw caught;
+    }
+  }
+
   async function remove(columnId: string) {
     const previous = store.getState();
     const column = previous.columnsById[columnId];
     const tasks = Object.values(previous.tasksById).filter(
       (task) => task.columnId === columnId,
     );
+    const boardId = previous.boardId;
+    const commandId = crypto.randomUUID();
 
     store.getState().removeColumn(columnId);
 
-    try {
-      await deleteColumn(columnId);
-    } catch (caught) {
+    if (!boardId) {
       if (column) store.getState().upsertColumn(column);
-      for (const task of tasks) store.getState().upsertTask(task);
+      for (const task of tasks) store.getState().replaceTask(task);
+      toast.error("The board is not ready yet.");
+      return;
+    }
+
+    store.getState().trackCommand(commandId, []);
+
+    try {
+      await sendKanbanCommand({
+        commandId,
+        boardId,
+        type: "deleteColumn",
+        payload: { columnId },
+      });
+    } catch (caught) {
+      store.getState().ackCommand(commandId);
+      if (column) store.getState().upsertColumn(column);
+      for (const task of tasks) store.getState().replaceTask(task);
       toast.error(
         caught instanceof Error
           ? caught.message
@@ -73,6 +124,7 @@ export function useColumnActions() {
   }
 
   return {
+    createColumn,
     renameColumn,
     deleteColumn: remove,
     confirmDeleteColumn,

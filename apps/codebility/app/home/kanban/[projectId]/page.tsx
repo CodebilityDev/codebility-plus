@@ -20,7 +20,7 @@ import {
 import {
   getCachedProjects,
   getCachedSprints,
-  getCachedSprintSummary,
+  getSprintSummary,
 } from "@/lib/home/kanban/kanban-cached";
 import type { KanbanSprintsPageProps } from "@/types/home/kanban/kanban";
 
@@ -52,7 +52,7 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
     getProjectAccess(projectId),
     getCachedProjects(),
     getCachedSprints(projectId),
-    getCachedSprintSummary(projectId),
+    getSprintSummary(projectId),
   ]);
 
   const canCreate = hasFullAccess || projectAccess.isTeamLeader;

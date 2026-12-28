@@ -1909,6 +1909,7 @@ export interface Database {
           id: string
           name: string
           project_id: string | null
+          revision: number
           updated_at: string | null
         }
         Insert: {
@@ -1917,6 +1918,7 @@ export interface Database {
           id?: string
           name: string
           project_id?: string | null
+          revision?: number
           updated_at?: string | null
         }
         Update: {
@@ -1925,6 +1927,7 @@ export interface Database {
           id?: string
           name?: string
           project_id?: string | null
+          revision?: number
           updated_at?: string | null
         }
         Relationships: [
@@ -1941,6 +1944,82 @@ export interface Database {
             isOneToOne: false
             referencedRelation: "projects_with_categories"
             referencedColumns: ["project_id"]
+          },
+        ]
+      }
+      kanban_board_events: {
+        Row: {
+          board_id: string
+          command_id: string
+          created_at: string
+          error: string | null
+          id: number
+          revision: number
+          status: string
+          type: string
+        }
+        Insert: {
+          board_id: string
+          command_id: string
+          created_at?: string
+          error?: string | null
+          id?: number
+          revision: number
+          status: string
+          type: string
+        }
+        Update: {
+          board_id?: string
+          command_id?: string
+          created_at?: string
+          error?: string | null
+          id?: number
+          revision?: number
+          status?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kanban_board_events_board_id_fkey"
+            columns: ["board_id"]
+            isOneToOne: false
+            referencedRelation: "kanban_boards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kanban_command_results: {
+        Row: {
+          board_id: string
+          command_id: string
+          created_at: string
+          error: string | null
+          revision: number
+          status: string
+        }
+        Insert: {
+          board_id: string
+          command_id: string
+          created_at?: string
+          error?: string | null
+          revision: number
+          status: string
+        }
+        Update: {
+          board_id?: string
+          command_id?: string
+          created_at?: string
+          error?: string | null
+          revision?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kanban_command_results_board_id_fkey"
+            columns: ["board_id"]
+            isOneToOne: false
+            referencedRelation: "kanban_boards"
+            referencedColumns: ["id"]
           },
         ]
       }

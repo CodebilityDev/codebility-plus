@@ -1,16 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
-import {
-  createTask,
-  deleteTask,
-  syncTaskMoves,
-  updateTask,
-} from "@/actions/home/kanban/tasks";
-import { resolveIndex } from "@/utils/home/kanban/position";
 import type { KanbanStoreApi } from "@/store/home/kanban/kanban-store";
+import { sendKanbanCommand } from "@/utils/home/kanban/commands-client";
+import { resolveIndex } from "@/utils/home/kanban/position";
 
 const MOVE_DEBOUNCE_MS = 500;
 const OUTBOX_KEY = "kanban-outbox";
@@ -43,20 +39,6 @@ function readOutbox() {
     return parsed.success ? parsed.data : [];
   } catch {
     return [];
-  }
-}
-
-async function withPending(
-  store: KanbanStoreApi,
-  taskId: string,
-  action: () => Promise<void>,
-) {
-  store.getState().setPending(taskId, true);
-
-  try {
-    await action();
-  } finally {
-    store.getState().setPending(taskId, false);
   }
 }
 
@@ -105,34 +87,42 @@ function createMoveQueue(store: KanbanStoreApi) {
     inFlight = true;
     store.getState().setSyncing(true);
 
-    let release = false;
+    const boardId = store.getState().boardId;
+    const commandId = crypto.randomUUID();
+    const taskIds = batch.map((entry) => entry.taskId);
 
     try {
-      await syncTaskMoves({
-        moves: batch.map(
-          ({ taskId, toColumnId, beforeTaskId, afterTaskId }) => ({
-            taskId,
-            toColumnId,
-            beforeTaskId,
-            afterTaskId,
-          }),
-        ),
-      });
+      if (!boardId) throw new Error("The board is not ready yet.");
 
-      release = true;
+      store.getState().trackCommand(commandId, taskIds);
+
+      await sendKanbanCommand({
+        commandId,
+        boardId,
+        type: "moveTasks",
+        payload: {
+          moves: batch.map(
+            ({ taskId, toColumnId, beforeTaskId, afterTaskId }) => ({
+              taskId,
+              toColumnId,
+              beforeTaskId,
+              afterTaskId,
+            }),
+          ),
+        },
+      });
     } catch (error) {
       for (const { taskId } of batch) store.getState().restoreMove(taskId);
-
+      store.getState().ackCommand(commandId);
+      toast.error(
+        error instanceof Error ? error.message : "Could not move the task.",
+      );
       console.error(error);
     }
 
-    if (release) for (const { taskId } of batch) awaitingAck.delete(taskId);
+    for (const { taskId } of batch) awaitingAck.delete(taskId);
 
     inFlight = false;
-
-    for (const { taskId } of batch) {
-      if (!waiting.has(taskId)) store.getState().setPending(taskId, false);
-    }
 
     if (sendOwed) {
       sendOwed = false;
@@ -161,12 +151,6 @@ function createMoveQueue(store: KanbanStoreApi) {
       .getState()
       .moveTaskLocally(taskId, input.toColumnId, input.targetIndex);
     store.getState().setPending(taskId, true);
-    store.getState().broadcastMove({
-      taskId,
-      toColumnId: input.toColumnId,
-      beforeTaskId: input.beforeTaskId,
-      afterTaskId: input.afterTaskId,
-    });
 
     waiting.set(taskId, input);
     persist();
@@ -249,32 +233,7 @@ export function useKanbanActions(store: KanbanStoreApi) {
     };
   }, [queue]);
 
-  const create = async (input: {
-    columnId: string;
-    title: string;
-    description?: string;
-    priority?: string;
-  }) => {
-    await createTask(input);
-  };
-
-  const update = async (input: {
-    taskId: string;
-    title?: string;
-    description?: string;
-    priority?: string;
-  }) => {
-    await withPending(store, input.taskId, () => updateTask(input));
-  };
-
-  const remove = async (taskId: string) => {
-    await withPending(store, taskId, () => deleteTask(taskId));
-  };
-
   return {
     moveTask: queue.move,
-    createTask: create,
-    updateTask: update,
-    deleteTask: remove,
   };
 }

@@ -10,7 +10,7 @@ import { PROJECT_CREATE_BUTTON_CLASSES } from "@/constants/home/projects/project
 import { getAccessibleProjectIds, getAccess } from "@/lib/global/permissions";
 import {
   getCachedProjectMemberCounts,
-  getCachedProjectSprintLabels,
+  getProjectSprintLabels,
   getCachedProjects,
 } from "@/lib/home/projects/projects-cached";
 import type { ProjectBoardItem } from "@/types/home/projects/projects";
@@ -66,7 +66,7 @@ async function ProjectsContent() {
   const projectIds = visibleProjects.map((project) => project.id);
   const [memberCounts, sprintLabels] = await Promise.all([
     getCachedProjectMemberCounts(),
-    getCachedProjectSprintLabels(projectIds),
+    getProjectSprintLabels(projectIds),
   ]);
 
   const boardProjects: ProjectBoardItem[] = visibleProjects.map((project) => {

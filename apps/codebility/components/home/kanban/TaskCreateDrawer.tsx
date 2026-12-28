@@ -6,12 +6,6 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 
-import {
-  createTask,
-  deleteTask,
-  getTaskDetail,
-  updateTask,
-} from "@/actions/home/kanban/tasks";
 import { getTaskSkillCategories } from "@/actions/home/kanban/skill-categories";
 import { Button } from "@/components/global/ui/button";
 import TaskAssigneePicker from "@/components/home/kanban/TaskAssigneePicker";
@@ -26,7 +20,8 @@ import {
   useKanbanStore,
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
-import type { KanbanTask, SkillCategoryOption } from "@/types/home/kanban/kanban";
+import type { SkillCategoryOption } from "@/types/home/kanban/kanban";
+import { sendKanbanCommand } from "@/utils/home/kanban/commands-client";
 import { POSITION_GAP } from "@/utils/home/kanban/position";
 
 import { Button as IconButton } from "@codevs/ui/button";
@@ -47,7 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@codevs/ui/select";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 
 const KanbanRichTextEditor = dynamic(
   () => import("@/components/home/kanban/KanbanRichTextEditor"),
@@ -82,28 +77,6 @@ let skillCategoryCache: { rows: SkillCategoryOption[]; at: number } | null =
   null;
 const SKILL_CATEGORY_TTL_MS = 5 * 60 * 1000;
 
-const taskDetailCache = new Map<string, KanbanTask>();
-
-function getCachedTaskDetail(
-  taskId: string,
-  task: KanbanTask | undefined,
-): KanbanTask | null {
-  const cached = taskDetailCache.get(taskId);
-
-  if (!cached) return null;
-
-  if (
-    task?.updatedAt &&
-    cached.updatedAt &&
-    Date.parse(task.updatedAt) > Date.parse(cached.updatedAt)
-  ) {
-    taskDetailCache.delete(taskId);
-    return null;
-  }
-
-  return cached;
-}
-
 export default function TaskCreateDrawer({
   canManage,
 }: {
@@ -124,39 +97,33 @@ export default function TaskCreateDrawer({
     resolvedColumnId ? state.columnsById[resolvedColumnId]?.name : undefined,
   );
 
-  const [cachedDetail] = useState<KanbanTask | null>(() =>
-    taskId ? getCachedTaskDetail(taskId, task) : null,
-  );
   const [title, setTitle] = useState(
-    () => (cachedDetail ?? task)?.title ?? "",
+    () => task?.title ?? "",
   );
   const [priority, setPriority] = useState(
-    () => (cachedDetail ?? task)?.priority ?? "",
+    () => task?.priority ?? "",
   );
   const [difficulty, setDifficulty] = useState(
-    () => (cachedDetail ?? task)?.difficulty ?? "",
+    () => task?.difficulty ?? "",
   );
-  const [type, setType] = useState(() => (cachedDetail ?? task)?.type ?? "");
+  const [type, setType] = useState(() => task?.type ?? "");
   const [skillCategoryId, setSkillCategoryId] = useState(
-    () => (cachedDetail ?? task)?.skillCategoryId ?? "",
+    () => task?.skillCategoryId ?? "",
   );
   const [deadline, setDeadline] = useState(() =>
-    toDateInput((cachedDetail ?? task)?.deadline ?? null),
+    toDateInput(task?.deadline ?? null),
   );
   const [codevId, setCodevId] = useState(
-    () => (cachedDetail ?? task)?.codevId ?? "",
+    () => task?.codevId ?? "",
   );
   const [sidekickIds, setSidekickIds] = useState<string[]>(
-    () => (cachedDetail ?? task)?.sidekickIds ?? [],
+    () => task?.sidekickIds ?? [],
   );
   const [description, setDescription] = useState(
-    () => (cachedDetail ?? task)?.description ?? "",
+    () => task?.description ?? "",
   );
   const [skillCategories, setSkillCategories] = useState<SkillCategoryOption[]>(
     () => skillCategoryCache?.rows ?? [],
-  );
-  const [loading, setLoading] = useState(
-    () => Boolean(taskId) && !cachedDetail,
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -188,39 +155,6 @@ export default function TaskCreateDrawer({
     };
   }, [taskId]);
 
-  useEffect(() => {
-    if (!taskId || cachedDetail) return;
-
-    let active = true;
-
-    getTaskDetail(taskId)
-      .then((row) => {
-        if (!active) return;
-
-        if (row) taskDetailCache.set(taskId, row);
-
-        if (row) {
-          setTitle(row.title);
-          setPriority(row.priority ?? "");
-          setDifficulty(row.difficulty ?? "");
-          setType(row.type ?? "");
-          setSkillCategoryId(row.skillCategoryId ?? "");
-          setDeadline(toDateInput(row.deadline));
-          setCodevId(row.codevId ?? "");
-          setSidekickIds(row.sidekickIds);
-          setDescription(row.description ?? "");
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [taskId, cachedDetail]);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -249,6 +183,13 @@ export default function TaskCreateDrawer({
 
     if (!task && !columnId) return;
 
+    const boardId = store.getState().boardId;
+
+    if (!boardId) {
+      setError("The board is not ready yet.");
+      return;
+    }
+
     onClose();
 
     const fields = {
@@ -267,9 +208,10 @@ export default function TaskCreateDrawer({
     if (task) {
       const taskId = task.id;
       const previous = store.getState().tasksById[taskId];
+      const commandId = crypto.randomUUID();
 
       if (previous) {
-        store.getState().upsertTask({
+        store.getState().replaceTask({
           ...previous,
           title: trimmed,
           description: description || null,
@@ -284,17 +226,18 @@ export default function TaskCreateDrawer({
         });
       }
 
-      store.getState().setPending(taskId, true);
+      store.getState().trackCommand(commandId, [taskId]);
 
       try {
-        await updateTask({ taskId, ...fields });
-        taskDetailCache.delete(taskId);
-        store.getState().setPending(taskId, false);
+        await sendKanbanCommand({
+          commandId,
+          boardId,
+          type: "updateTask",
+          payload: { taskId, ...fields },
+        });
       } catch (caught) {
-        store.getState().setPending(taskId, false);
-        if (previous) {
-          store.getState().upsertTask(previous);
-        }
+        store.getState().ackCommand(commandId);
+        if (previous) store.getState().replaceTask(previous);
         toast.error(
           caught instanceof Error ? caught.message : "Could not save the task.",
         );
@@ -304,7 +247,8 @@ export default function TaskCreateDrawer({
 
     if (!columnId) return;
 
-    const tempId = `optimistic-${crypto.randomUUID()}`;
+    const taskId = crypto.randomUUID();
+    const commandId = crypto.randomUUID();
     const position =
       Object.values(store.getState().tasksById).reduce(
         (highest, existing) =>
@@ -314,8 +258,8 @@ export default function TaskCreateDrawer({
         0,
       ) + POSITION_GAP;
 
-    store.getState().upsertTask({
-      id: tempId,
+    store.getState().replaceTask({
+      id: taskId,
       columnId,
       position,
       title: trimmed,
@@ -331,14 +275,18 @@ export default function TaskCreateDrawer({
       dueDate: null,
       updatedAt: null,
     });
+    store.getState().trackCommand(commandId, [taskId]);
 
     try {
-      const created = await createTask({ columnId, ...fields });
-      const next = store.getState();
-      next.removeTask(tempId);
-      next.upsertTask(created);
+      await sendKanbanCommand({
+        commandId,
+        boardId,
+        type: "createTask",
+        payload: { taskId, columnId, ...fields },
+      });
     } catch (caught) {
-      store.getState().removeTask(tempId);
+      store.getState().ackCommand(commandId);
+      store.getState().removeTask(taskId);
       toast.error(
         caught instanceof Error ? caught.message : "Could not create the task.",
       );
@@ -353,16 +301,28 @@ export default function TaskCreateDrawer({
     onOpen("deleteWarningModal", undefined, undefined, () => {
       void (async () => {
         const previous = store.getState().tasksById[taskId];
+        const boardId = store.getState().boardId;
 
+        if (!boardId) {
+          toast.error("The board is not ready yet.");
+          return;
+        }
+
+        const commandId = crypto.randomUUID();
+
+        store.getState().trackCommand(commandId, [taskId]);
         store.getState().removeTask(taskId);
-        store.getState().setPending(taskId, true);
 
         try {
-          await deleteTask(taskId);
-          store.getState().setPending(taskId, false);
+          await sendKanbanCommand({
+            commandId,
+            boardId,
+            type: "deleteTask",
+            payload: { taskId },
+          });
         } catch (caught) {
-          store.getState().setPending(taskId, false);
-          if (previous) store.getState().upsertTask(previous);
+          store.getState().ackCommand(commandId);
+          if (previous) store.getState().replaceTask(previous);
           toast.error(
             caught instanceof Error
               ? caught.message
@@ -390,18 +350,6 @@ export default function TaskCreateDrawer({
               <DrawerTitle className="text-xl font-bold">
                 {task ? "Edit Task" : "Add New Task"}
               </DrawerTitle>
-              {loading ? (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  aria-label="Loading task"
-                >
-                  <Loader2
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin text-muted-foreground"
-                  />
-                </span>
-              ) : null}
             </div>
             <DrawerDescription className="mt-2 rounded-md bg-customBlue-50 px-3 py-2 text-sm text-customBlue-700 dark:bg-customBlue-500/10 dark:text-customBlue-100">
               {task
@@ -423,7 +371,6 @@ export default function TaskCreateDrawer({
         </DrawerHeader>
         <form
           onSubmit={handleSubmit}
-          aria-busy={loading}
           className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5"
         >
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -436,7 +383,6 @@ export default function TaskCreateDrawer({
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Enter task title"
-                disabled={loading}
                 autoFocus
               />
             </div>
@@ -454,7 +400,7 @@ export default function TaskCreateDrawer({
               <Label htmlFor="task-priority">
                 Priority <span className="text-destructive">*</span>
               </Label>
-              <Select value={priority} onValueChange={setPriority} disabled={loading}>
+              <Select value={priority} onValueChange={setPriority}>
                 <SelectTrigger id="task-priority">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
@@ -471,7 +417,7 @@ export default function TaskCreateDrawer({
               <Label htmlFor="task-difficulty">
                 Difficulty <span className="text-destructive">*</span>
               </Label>
-              <Select value={difficulty} onValueChange={setDifficulty} disabled={loading}>
+              <Select value={difficulty} onValueChange={setDifficulty}>
                 <SelectTrigger id="task-difficulty">
                   <SelectValue placeholder="Select difficulty" />
                 </SelectTrigger>
@@ -488,7 +434,7 @@ export default function TaskCreateDrawer({
               <Label htmlFor="task-type">
                 Task Type <span className="text-destructive">*</span>
               </Label>
-              <Select value={type} onValueChange={setType} disabled={loading}>
+              <Select value={type} onValueChange={setType}>
                 <SelectTrigger id="task-type">
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
@@ -508,7 +454,6 @@ export default function TaskCreateDrawer({
               <Select
                 value={skillCategoryId}
                 onValueChange={setSkillCategoryId}
-                disabled={loading}
               >
                 <SelectTrigger id="task-skill-category">
                   <SelectValue placeholder="Select skill category" />
@@ -540,7 +485,6 @@ export default function TaskCreateDrawer({
                     return;
                   }
                 }}
-                disabled={loading}
               />
             </div>
           </div>
@@ -559,7 +503,6 @@ export default function TaskCreateDrawer({
                 disabledIds={sidekickIds}
                 value={codevId ? [codevId] : []}
                 onChange={(ids) => setCodevId(ids[0] ?? "")}
-                disabled={loading}
               />
             </div>
             <div className="space-y-2">
@@ -576,7 +519,6 @@ export default function TaskCreateDrawer({
                 disabledIds={codevId ? [codevId] : []}
                 value={sidekickIds}
                 onChange={setSidekickIds}
-                disabled={loading}
               />
             </div>
           </div>
@@ -585,7 +527,6 @@ export default function TaskCreateDrawer({
             <KanbanRichTextEditor
               value={description}
               onChange={setDescription}
-              disabled={loading}
             />
           </div>
           {error ? (
@@ -600,7 +541,6 @@ export default function TaskCreateDrawer({
                 variant="destructive"
                 className="w-auto"
                 onClick={handleDelete}
-                disabled={loading}
               >
                 Delete task
               </Button>
@@ -610,14 +550,12 @@ export default function TaskCreateDrawer({
               variant="hollow"
               className="w-auto"
               onClick={onClose}
-              disabled={loading}
             >
               Cancel
             </Button>
             <Button
               type="submit"
               className="w-auto"
-              disabled={loading}
             >
               {task ? "Save" : "Create Task"}
             </Button>

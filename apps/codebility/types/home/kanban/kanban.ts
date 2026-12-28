@@ -54,6 +54,7 @@ export interface KanbanBoardSnapshot {
   projectName: string;
   sprintId: string;
   sprintName: string | null;
+  revision: number;
   columns: KanbanColumn[];
   tasks: KanbanTask[];
 }
@@ -85,12 +86,14 @@ export type KanbanConnection = "connecting" | "live" | "offline";
 export interface KanbanState {
   projectId: string | null;
   boardId: string | null;
+  revision: number;
   columnsById: Record<string, KanbanColumn>;
   columnOrder: string[];
   tasksById: Record<string, KanbanTask>;
   taskIdsByColumn: Record<string, string[]>;
   activeTaskId: string | null;
   pending: Record<string, boolean>;
+  pendingCommands: Record<string, string[]>;
   connection: KanbanConnection;
   syncing: boolean;
 }

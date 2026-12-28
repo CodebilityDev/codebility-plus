@@ -12,11 +12,10 @@ import {
   COLUMN_COLUMNS,
   PROJECT_COLUMNS,
   SPRINT_COLUMNS,
-  TASK_COLUMNS,
+  TASK_DETAIL_COLUMNS,
 } from "@/constants/home/kanban/kanban";
 import {
   CACHE_TAGS,
-  kanbanBoardTag,
   kanbanSprintsTag,
 } from "@/lib/global/cache-tags";
 import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
@@ -73,13 +72,9 @@ export async function getCachedSprints(
   }));
 }
 
-export async function getCachedSprintSummary(
+export async function getSprintSummary(
   projectId: string,
 ): Promise<SprintSummary> {
-  "use cache: private";
-  cacheLife("hours");
-  cacheTag(kanbanSprintsTag(projectId), kanbanBoardTag(projectId));
-
   const supabase = await createClientServerComponent();
   const { data: sprintRows, error: sprintsError } = await supabase
     .from("kanban_sprints")
@@ -127,12 +122,8 @@ export async function getCachedSprintSummary(
 
 export async function getBoard(
   sprintId: string,
-  projectId: string,
+  _projectId: string,
 ): Promise<KanbanBoardSnapshot | null> {
-  "use cache: private";
-  cacheLife("hours");
-  cacheTag(kanbanBoardTag(projectId));
-
   return loadBoardSnapshot(await createClientServerComponent(), sprintId);
 }
 
@@ -180,7 +171,7 @@ export async function loadBoardSnapshot(
 
   const { data: tasks, error: tasksError } = await supabase
     .from("tasks")
-    .select(TASK_COLUMNS)
+    .select(TASK_DETAIL_COLUMNS)
     .in(
       "kanban_column_id",
       columns.map((column) => column.id),
@@ -197,6 +188,7 @@ export async function loadBoardSnapshot(
     projectName: project.name,
     sprintId: sprint.id,
     sprintName: sprint.name,
+    revision: board.revision,
     columns: columns.map((column) => ({
       id: column.id,
       name: column.name,
@@ -208,19 +200,19 @@ export async function loadBoardSnapshot(
             {
               id: task.id,
               title: task.title,
-              description: null,
+              description: task.description,
               columnId: task.kanban_column_id,
               position: task.position,
               priority: task.priority,
-              codevId: null,
+              codevId: task.codev_id,
               dueDate: task.due_date,
               updatedAt: task.updated_at,
-              difficulty: null,
-              points: null,
-              type: null,
-              skillCategoryId: null,
-              deadline: null,
-              sidekickIds: [],
+              difficulty: task.difficulty,
+              points: task.points,
+              type: task.type,
+              skillCategoryId: task.skill_category_id,
+              deadline: task.deadline,
+              sidekickIds: task.sidekick_ids ?? [],
             },
           ]
         : [],

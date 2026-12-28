@@ -11,7 +11,7 @@ export const TASK_DETAIL_COLUMNS =
 
 export const COLUMN_COLUMNS = "id, name, position, board_id";
 
-export const BOARD_COLUMNS = "id, name, project_id";
+export const BOARD_COLUMNS = "id, name, project_id, revision";
 
 export const DEFAULT_COLUMN_NAMES = ["Backlog", "In Progress", "Done"];
 
