@@ -134,7 +134,7 @@ export async function loadBoardSnapshotByBoardId(
               title: task.title,
               description: task.description,
               columnId: task.kanban_column_id,
-              position: task.position,
+              position: Number(task.position),
               priority: task.priority,
               codevId: task.codev_id,
               dueDate: task.due_date,

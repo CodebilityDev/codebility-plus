@@ -127,7 +127,7 @@ async function applyMoveTasks(
   const locatedResult = await client.query<{
     id: string;
     kanban_column_id: string;
-    position: number;
+    position: number | string;
   }>(
     `select t.id, t.kanban_column_id, t.position
        from tasks t
@@ -146,7 +146,7 @@ async function applyMoveTasks(
   const columnTasks = await client.query<{
     id: string;
     kanban_column_id: string;
-    position: number;
+    position: number | string;
   }>(
     `select id, kanban_column_id, position
        from tasks
@@ -160,7 +160,7 @@ async function applyMoveTasks(
     tasks: columnTasks.rows.map((row) => ({
       id: row.id,
       columnId: row.kanban_column_id,
-      position: row.position,
+      position: Number(row.position),
     })),
     moves: payload.moves,
   });
@@ -234,7 +234,7 @@ async function applyCreateTask(
     throw new KanbanCommandError(`Task ${payload.taskId} already exists.`);
   }
 
-  const lastTask = await client.query<{ position: number }>(
+  const lastTask = await client.query<{ position: number | string }>(
     `select position
        from tasks
       where kanban_column_id = $1
@@ -242,7 +242,10 @@ async function applyCreateTask(
       limit 1`,
     [payload.columnId],
   );
-  const plan = resolvePosition(lastTask.rows[0]?.position ?? null, null);
+  const lastPosition = lastTask.rows[0]
+    ? Number(lastTask.rows[0].position)
+    : null;
+  const plan = resolvePosition(lastPosition, null);
   const insert = buildCreateTaskInsert(payload, plan.position);
 
   await client.query(insert.text, insert.values);

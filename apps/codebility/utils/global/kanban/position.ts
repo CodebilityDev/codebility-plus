@@ -5,19 +5,34 @@ interface PositionPlan {
   renumber: boolean;
 }
 
+function toPositionNumber(value: number | string | null): number | null {
+  if (value === null) return null;
+
+  const numeric = Number(value);
+
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 export function resolvePosition(
-  prev: number | null,
-  next: number | null,
+  prev: number | string | null,
+  next: number | string | null,
 ): PositionPlan {
-  if (prev !== null && next !== null) {
-    if (next - prev <= 1) {
+  const previous = toPositionNumber(prev);
+  const following = toPositionNumber(next);
+
+  if (previous !== null && following !== null) {
+    if (following - previous <= 1) {
       return { position: 0, renumber: true };
     }
 
-    return { position: Math.floor((prev + next) / 2), renumber: false };
+    return { position: Math.floor((previous + following) / 2), renumber: false };
   }
-  if (prev !== null) return { position: prev + POSITION_GAP, renumber: false };
-  if (next !== null) return { position: next - POSITION_GAP, renumber: false };
+  if (previous !== null) {
+    return { position: previous + POSITION_GAP, renumber: false };
+  }
+  if (following !== null) {
+    return { position: following - POSITION_GAP, renumber: false };
+  }
   return { position: POSITION_GAP, renumber: false };
 }
 

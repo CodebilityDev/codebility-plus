@@ -37,4 +37,23 @@ describe("resolvePosition", () => {
       next = plan.position;
     }
   });
+
+  it("coerces numeric strings from Postgres before doing math", () => {
+    expect(resolvePosition("1000", null)).toEqual({
+      position: 2000,
+      renumber: false,
+    });
+    expect(resolvePosition(null, "2000")).toEqual({
+      position: 1000,
+      renumber: false,
+    });
+    expect(resolvePosition("1000", "2000")).toEqual({
+      position: 1500,
+      renumber: false,
+    });
+    expect(resolvePosition("1000", "1000")).toEqual({
+      position: 0,
+      renumber: true,
+    });
+  });
 });
