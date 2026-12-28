@@ -14,7 +14,7 @@ function WelcomeMessage({ firstName }: { firstName?: string }) {
       <H1 className="mb-1 text-2xl font-bold tracking-tight">
         Welcome back{firstName ? `, ${firstName}` : ""}
       </H1>
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
         You&apos;re running 3 projects this sprint with 8 applicants waiting and
         2 reviews due before Monday. Here&apos;s your week at a glance.
       </p>

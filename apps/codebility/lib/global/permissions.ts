@@ -214,14 +214,12 @@ export const getAccessibleProjectIds = cache(async (): Promise<string[] | null> 
 
   const supabase = await createClientServerComponent();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("project_members")
     .select("project_id")
     .eq("codev_id", codev.id);
 
-  if (!data) {
-    return [];
-  }
+  if (error) throw error;
 
   const projectIds = data
     .map((row) => row.project_id)
