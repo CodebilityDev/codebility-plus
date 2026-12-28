@@ -6,6 +6,7 @@ import {
   SPRINT_COLUMNS,
 } from "@/constants/home/kanban/kanban";
 import {
+  CACHE_TAGS,
   kanbanBoardTag,
   kanbanSprintsTag,
 } from "@/lib/global/cache-tags";
@@ -65,6 +66,7 @@ export async function ensureBoardForSprint(
 
   updateTag(kanbanBoardTag(sprint.project_id));
   updateTag(kanbanSprintsTag(sprint.project_id));
+  updateTag(CACHE_TAGS.kanbanProjects);
 
   return { boardId: board.id };
 }

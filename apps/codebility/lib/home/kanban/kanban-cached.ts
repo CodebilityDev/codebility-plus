@@ -19,6 +19,7 @@ import {
   kanbanBoardTag,
   kanbanSprintsTag,
 } from "@/lib/global/cache-tags";
+import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 
 type KanbanClient = SupabaseClient<Database>;
@@ -72,9 +73,6 @@ export async function getCachedSprints(
   }));
 }
 
-const TASKS_PAGE_SIZE = 1000;
-const COLUMN_CHUNK_SIZE = 50;
-
 export async function getCachedSprintSummary(
   projectId: string,
 ): Promise<SprintSummary> {
@@ -114,31 +112,14 @@ export async function getCachedSprintSummary(
 
   if (columnsError) throw columnsError;
 
-  const columnIds = columns.map((column) => column.id);
-  if (columnIds.length === 0) return summary;
+  const totalsByColumn = await loadTaskTotalsByColumn(
+    supabase,
+    columns.map((column) => column.id),
+  );
 
-  for (let index = 0; index < columnIds.length; index += COLUMN_CHUNK_SIZE) {
-    const chunk = columnIds.slice(index, index + COLUMN_CHUNK_SIZE);
-
-    for (let from = 0; ; ) {
-      const { data: tasks, error: tasksError } = await supabase
-        .from("tasks")
-        .select("id, points")
-        .in("kanban_column_id", chunk)
-        .eq("is_archive", false)
-        .order("id")
-        .range(from, from + TASKS_PAGE_SIZE - 1);
-
-      if (tasksError) throw tasksError;
-      if (tasks.length === 0) break;
-
-      summary.cards += tasks.length;
-      for (const task of tasks) {
-        summary.points += task.points ?? 0;
-      }
-
-      from += tasks.length;
-    }
+  for (const totals of totalsByColumn.values()) {
+    summary.cards += totals.cards;
+    summary.points += totals.points;
   }
 
   return summary;

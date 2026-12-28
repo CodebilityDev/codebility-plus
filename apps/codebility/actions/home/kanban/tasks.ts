@@ -6,7 +6,7 @@ import {
   TASK_COLUMNS,
   TASK_DETAIL_COLUMNS,
 } from "@/constants/home/kanban/kanban";
-import { kanbanBoardTag } from "@/lib/global/cache-tags";
+import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
 import { requireProjectAccessForEntities, requireTaskManager } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import type { KanbanTask } from "@/types/home/kanban/kanban";
@@ -250,6 +250,7 @@ export async function syncTaskMoves(input: {
 
   for (const projectId of projectIds) {
     updateTag(kanbanBoardTag(projectId));
+    updateTag(CACHE_TAGS.kanbanProjects);
   }
 }
 
@@ -326,6 +327,7 @@ export async function createTask(input: {
 
   for (const projectId of projectIds) {
     updateTag(kanbanBoardTag(projectId));
+    updateTag(CACHE_TAGS.kanbanProjects);
   }
 
   return task;
@@ -402,6 +404,7 @@ export async function updateTask(input: {
 
   for (const projectId of projectIds) {
     updateTag(kanbanBoardTag(projectId));
+    updateTag(CACHE_TAGS.kanbanProjects);
   }
 }
 
@@ -420,5 +423,6 @@ export async function deleteTask(taskId: string): Promise<void> {
 
   for (const projectId of projectIds) {
     updateTag(kanbanBoardTag(projectId));
+    updateTag(CACHE_TAGS.kanbanProjects);
   }
 }

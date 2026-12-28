@@ -10,6 +10,19 @@ export interface ProjectListItem {
   techStack: string[] | null;
   startDate: string | null;
   endDate: string | null;
+  updatedAt: string | null;
+}
+
+export type ProjectBoardSort =
+  | "recently_updated"
+  | "name_asc"
+  | "name_desc"
+  | "most_members"
+  | "status";
+
+export interface ProjectBoardItem extends ProjectListItem {
+  memberCount: number;
+  sprintLabel: string;
 }
 
 export interface ProjectDetail {
