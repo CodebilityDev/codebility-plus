@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Card } from "@codevs/ui/card";
+import pathsConfig from "@/constants/global/paths";
 
 interface ProjectCard {
   id: string;
@@ -59,7 +61,7 @@ export function MyProjectsSection() {
           My projects
         </h2>
         <Link
-          href="/home/projects"
+          href={pathsConfig.app.projects}
           className="text-xs font-medium text-purple-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
         >
           View all →
@@ -71,42 +73,43 @@ export function MyProjectsSection() {
         role="list"
       >
         {mockProjects.map((project) => (
-          <li
-            key={project.id}
-            className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm dark:border-gray-800/60 dark:bg-[#0f0f12]"
-          >
-            <div
-              className={`relative flex h-32 items-end bg-gradient-to-br ${project.gradient} p-4`}
-            >
-              <span className="absolute right-3 top-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                {project.badge}
-              </span>
-              <h3 className="text-base font-bold text-white">{project.name}</h3>
-            </div>
-
-            <div className="p-4">
-              <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
-                <span>{project.sprint}</span>
-                <span>{project.period}</span>
-              </div>
-
+          <li key={project.id}>
+            <Card className="h-full overflow-hidden rounded-2xl border-gray-200/60 bg-white shadow-sm dark:border-gray-800/60 dark:bg-[#0f0f12]">
               <div
-                className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"
-                role="progressbar"
-                aria-valuenow={project.progress}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={`${project.name} progress`}
+                className={`relative flex h-32 items-end bg-gradient-to-br ${project.gradient} p-4`}
               >
-                <div
-                  className={`h-full rounded-full bg-gradient-to-r ${project.progressGradient}`}
-                  style={{ width: `${project.progress}%` }}
-                />
+                <span className="absolute right-3 top-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                  {project.badge}
+                </span>
+                <h3 className="text-base font-bold text-white">
+                  {project.name}
+                </h3>
               </div>
-              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-                {project.subtitle}
-              </p>
-            </div>
+
+              <div className="p-4">
+                <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
+                  <span>{project.sprint}</span>
+                  <span>{project.period}</span>
+                </div>
+
+                <div
+                  className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800"
+                  role="progressbar"
+                  aria-valuenow={project.progress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`${project.name} progress`}
+                >
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${project.progressGradient}`}
+                    style={{ width: `${project.progress}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
+                  {project.subtitle}
+                </p>
+              </div>
+            </Card>
           </li>
         ))}
       </ul>

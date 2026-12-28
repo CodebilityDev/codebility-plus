@@ -8,11 +8,11 @@ export default function DynamicMainContent({
 }: DynamicMainContentProps) {
   const { isToggleOpen } = useNavStore();
 
-  const marginClass = isToggleOpen ? "lg:ml-64" : "lg:ml-20";
+  const marginClass = isToggleOpen ? "lg:ml-64" : "lg:ml-16";
 
   return (
     <main
-      className={`background-lightsection_darksection flex-1 overflow-y-auto overflow-x-hidden pt-[60px] transition-[margin] duration-300 ease-in-out ${marginClass}`}
+      className={`background-lightsection_darksection flex-1 overflow-y-auto overflow-x-hidden pt-[60px] ${marginClass}`}
     >
       {children}
     </main>
