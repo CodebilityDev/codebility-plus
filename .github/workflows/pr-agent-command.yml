@@ -45,7 +45,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  issues: write
+  pull-requests: write
 
 jobs:
   run:
@@ -65,10 +66,12 @@ jobs:
       CONFIG__FALLBACK_MODELS: "[]"
       CONFIG__CUSTOM_MODEL_MAX_TOKENS: "-1"
       CONFIG__REASONING_EFFORT: none
-      CONFIG__PUBLISH_OUTPUT: "false"
+      CONFIG__PUBLISH_OUTPUT: "true"
       CONFIG__PUBLISH_OUTPUT_PROGRESS: "false"
       CONFIG__USE_REPO_SETTINGS_FILE: "false"
       CONFIG__USE_GLOBAL_SETTINGS_FILE: "false"
+      PR_DESCRIPTION__PUBLISH_DESCRIPTION_AS_COMMENT: "true"
+      PR_DESCRIPTION__PUBLISH_DESCRIPTION_AS_COMMENT_PERSISTENT: "true"
       LITELLM__ADD_SESSION_ID_TO_REQUESTS: "true"
       NO_COLOR: "1"
     steps:
@@ -157,6 +160,15 @@ jobs:
             *) echo "Unsupported command: $command"; exit 1 ;;
           esac
           node .github/scripts/pr-agent-format.mjs "$command" "$input" "$OUT_DIR/message.txt"
+
+      - name: Post review comment to PR
+        if: ${{ inputs.command == 'review' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/pr-agent-out"
+          node .github/scripts/github-comment.mjs "$PR_NUMBER" "$OUT_DIR/review.md" review
 
       - name: Send Telegram message
         env:

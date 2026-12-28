@@ -1,17 +1,18 @@
 # PR Agent and Telegram Integration
 
-PR-Agent reviews pull requests with the OpenCode Go model, sends summaries and command results to Telegram, and accepts commands from an allowlisted Telegram user.
+PR-Agent reviews pull requests with the OpenCode Go model, posts results on the pull request and sends them to Telegram, and accepts commands from an allowlisted Telegram user.
 
 ## Architecture
 
 - `.github/workflows/pr-agent-summary.yml` runs on same-repository pull requests (opened, reopened, synchronize) and calls the reusable command workflow with `describe`.
-- `.github/workflows/pr-agent-command.yml` runs PR-Agent from the CLI, formats the result, and sends it to Telegram. It can be called by the summary workflow or dispatched manually from Telegram through the bridge.
+- `.github/workflows/pr-agent-command.yml` runs PR-Agent from the CLI, formats the result, posts it on the pull request, and sends it to Telegram. It can be called by the summary workflow or dispatched manually from Telegram through the bridge.
 - `.github/pr-agent-bridge/` is a small Vercel serverless project. It receives Telegram webhook updates, validates the webhook secret and allowed user, dispatches the command workflow, and acknowledges the request in Telegram.
 - `.github/scripts/pr-agent-format.mjs` turns describe/ask JSON and review Markdown into readable text.
 - `.github/scripts/telegram-notify.mjs` sends text to Telegram in chunks under the message size limit.
+- `.github/scripts/github-comment.mjs` creates or updates the persistent review comment on a pull request.
 - `.github/pr-agent-requirements.txt` pins PR-Agent and its key dependencies.
 
-PR-Agent publishes nothing to GitHub. `CONFIG__PUBLISH_OUTPUT=false`, `CONFIG__PUBLISH_OUTPUT_PROGRESS=false`, and review uses `--output`. It does not post comments, reviews, labels, or description edits.
+Publishing is enabled for pull request comments only. `CONFIG__PUBLISH_OUTPUT=true` and `PR_DESCRIPTION__PUBLISH_DESCRIPTION_AS_COMMENT=true` make describe post and update a persistent PR comment, and ask post its answer as a PR comment. Review uses `--output` so PR-Agent does not publish an inline review; the workflow posts the rendered Markdown as a persistent comment instead. PR titles and descriptions are not overwritten, and labels are not published. Progress comments stay off.
 
 ## Telegram commands
 
@@ -29,7 +30,7 @@ Send these to the bot in a private chat:
 
 Summaries run for pull requests whose head branch is in `CodebilityDev/codebility-plus`, skipping drafts and Dependabot. Fork pull requests are skipped because GitHub does not provide Actions secrets to them. Use a Telegram command or a manual `workflow_dispatch` for fork pull requests.
 
-Each summary is sent as `New PR #<number> summary`. The workflow checks out the default branch for scripts, so PRs opened before the integration or from stale branches still get summaries. A change to the PR-Agent scripts only takes effect after it is merged to `master`.
+Each summary is sent as `New PR #<number> summary` and posted as a persistent comment on the pull request. The workflow checks out the default branch for scripts, so PRs opened before the integration or from stale branches still get summaries. A change to the PR-Agent scripts only takes effect after it is merged to `master`.
 
 ## Model configuration
 
@@ -67,7 +68,7 @@ Vercel bridge environment variables:
 | `WORKFLOW_FILE` | `pr-agent-command.yml` |
 | `WORKFLOW_REF` | `master` |
 
-The dispatch PAT is not stored in GitHub Actions. Workflows use the built-in `GITHUB_TOKEN` with read-only `contents` and `pull-requests` permissions.
+The dispatch PAT is not stored in GitHub Actions. Workflows use the built-in `GITHUB_TOKEN` with `contents: read`, `issues: write`, and `pull-requests: write` permissions so PR-Agent can post comments.
 
 Local values live in untracked `apps/codebility/.env` under `CHAT_ID`, `USER_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, and `PR_AGENT_DISPATCH_TOKEN`. Never commit that file.
 
