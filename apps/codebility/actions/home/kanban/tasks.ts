@@ -19,6 +19,7 @@ import {
   currentStateResult,
   failureResult,
   resolveSprintBoard,
+  scheduleTaskActivity,
 } from "@/lib/home/kanban/mutation-context";
 import type { KanbanClient, KanbanActionResult } from "@/lib/home/kanban/mutation-context";
 import { TASK_DETAIL_COLUMNS } from "@/constants/home/kanban/kanban";
@@ -192,7 +193,7 @@ export async function moveTask(
   const { baseVersion, payload } = parsed.data;
 
   const supabase = await createClientServerComponent();
-  const [, context, taskResult] = await Promise.all([
+  const [identity, context, taskResult] = await Promise.all([
     authorize("kanban"),
     resolveSprintBoard(supabase, payload.sprintId),
     supabase
@@ -355,6 +356,21 @@ export async function moveTask(
     }),
   );
 
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_moved",
+    oldValue: {
+      columnId: sourceColumnId,
+      position: task.position,
+    },
+    newValue: {
+      columnId: payload.toColumnId,
+      position: movedPosition,
+    },
+  });
+
   return completeMutation(
     context.projectId,
     taskPatch([...movedRows, ...renumberedRows.flat()]),
@@ -370,7 +386,7 @@ export async function createTask(
   const { payload } = parsed.data;
 
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
+  const [identity, context] = await Promise.all([
     authorize("kanban"),
     resolveSprintBoard(supabase, payload.sprintId),
   ]);
@@ -449,6 +465,17 @@ export async function createTask(
     throw insertError;
   }
 
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_created",
+    newValue: {
+      columnId: payload.columnId,
+      title: payload.title,
+    },
+  });
+
   return completeMutation(context.projectId, taskPatch([created]));
 }
 
@@ -461,7 +488,7 @@ export async function updateTask(
   const { baseVersion, payload } = parsed.data;
 
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
+  const [identity, context] = await Promise.all([
     authorize("kanban"),
     resolveSprintBoard(supabase, payload.sprintId),
   ]);
@@ -472,7 +499,7 @@ export async function updateTask(
 
   const { data: task, error: taskError } = await supabase
     .from("tasks")
-    .select("id, kanban_column_id, version, is_archive")
+    .select("id, title, kanban_column_id, version, is_archive")
     .eq("id", payload.taskId)
     .maybeSingle();
 
@@ -524,6 +551,17 @@ export async function updateTask(
   if (updated.length === 0) {
     return conflictResult(supabase, payload.sprintId);
   }
+
+  const updatedTitle = updated[0]?.title ?? payload.title ?? task.title;
+
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_updated",
+    oldValue: { title: task.title },
+    newValue: { title: updatedTitle },
+  });
 
   return completeMutation(context.projectId, taskPatch(updated));
 }

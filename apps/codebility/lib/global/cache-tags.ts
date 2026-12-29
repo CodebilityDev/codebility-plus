@@ -1,6 +1,7 @@
 import { updateTag } from "next/cache";
 
 export const CACHE_TAGS = {
+  announcements: "announcements",
   applicants: "applicants",
   careersJobListings: "careers-job-listings",
   codevsFeaturedProjects: "codevs-featured-projects",

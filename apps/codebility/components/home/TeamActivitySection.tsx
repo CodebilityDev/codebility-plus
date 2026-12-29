@@ -1,48 +1,11 @@
+import { Suspense } from "react";
+
 import { Card } from "@codevs/ui/card";
 
-interface Activity {
-  id: string;
-  actor: string;
-  action: string;
-  time: string;
-  initials: string;
-  avatarColor: string;
-}
-
-const mockActivity: Activity[] = [
-  {
-    id: "1",
-    actor: "Kailah Laron",
-    action: 'moved "Driver dashboard empty states" to In Progress',
-    time: "2h ago · Rent-A-Driver SG",
-    initials: "KL",
-    avatarColor: "bg-purple-600",
-  },
-  {
-    id: "2",
-    actor: "Hallen Corpuz",
-    action: 'moved "Member dashboard layout" to Review',
-    time: "Yesterday · Codebility Portal",
-    initials: "HC",
-    avatarColor: "bg-blue-600",
-  },
-  {
-    id: "3",
-    actor: "Jeff Somera",
-    action: 'opened a PR: "Task filters"',
-    time: "Yesterday · Pawmed AI",
-    initials: "JS",
-    avatarColor: "bg-pink-600",
-  },
-  {
-    id: "4",
-    actor: "Cloud Nine Baptista",
-    action: "joined the UI / UX sprint",
-    time: "Nov 19 · UI / UX",
-    initials: "CN",
-    avatarColor: "bg-cyan-600",
-  },
-];
+import { ActivityRowsSkeleton } from "@/components/home/DashboardSkeletons";
+import { getCurrentCodev } from "@/lib/global/current-codev";
+import { getHomeActivity } from "@/lib/home/dashboard-cached";
+import type { HomeActivityItem } from "@/types/home/dashboard";
 
 export function TeamActivitySection() {
   return (
@@ -63,32 +26,54 @@ export function TeamActivitySection() {
         </p>
       </div>
 
-      <ul className="space-y-3" role="list">
-        {mockActivity.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-start gap-3 border-b border-gray-100 pb-3 last:border-b-0 last:pb-0 dark:border-gray-800/60"
-          >
-            <div
-              aria-hidden="true"
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${item.avatarColor}`}
-            >
-              {item.initials}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs text-gray-700 dark:text-gray-300">
-                <span className="font-semibold text-gray-900 dark:text-white">
-                  {item.actor}
-                </span>{" "}
-                {item.action}
-              </p>
-              <p className="mt-0.5 text-[10px] text-gray-500 dark:text-gray-400">
-                {item.time}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <Suspense fallback={<ActivityRowsSkeleton />}>
+        <ActivityList />
+      </Suspense>
     </Card>
+  );
+}
+
+async function ActivityList() {
+  const currentUser = await getCurrentCodev();
+  const activity = currentUser ? await getHomeActivity(currentUser.id) : [];
+
+  if (activity.length === 0) {
+    return (
+      <p className="py-2 text-sm text-gray-500 dark:text-gray-400">
+        No recent activity yet.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="space-y-3" role="list">
+      {activity.map((item) => (
+        <ActivityRow key={item.id} item={item} />
+      ))}
+    </ul>
+  );
+}
+
+function ActivityRow({ item }: { item: HomeActivityItem }) {
+  return (
+    <li className="flex items-start gap-3 border-b border-gray-100 pb-3 last:border-b-0 last:pb-0 dark:border-gray-800/60">
+      <div
+        aria-hidden="true"
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${item.avatarColor}`}
+      >
+        {item.initials}
+      </div>
+      <div className="min-w-0">
+        <p className="text-xs text-gray-700 dark:text-gray-300">
+          <span className="font-semibold text-gray-900 dark:text-white">
+            {item.actor}
+          </span>{" "}
+          {item.action}
+        </p>
+        <p className="mt-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+          {item.time}
+        </p>
+      </div>
+    </li>
   );
 }

@@ -4,8 +4,11 @@ import type { KanbanBoardSnapshot } from "@/types/home/kanban/kanban";
 import type { KanbanBoardPatch } from "@/types/home/kanban/optimistic";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidateTag } from "next/cache";
+import { after } from "next/server";
 import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
 import { loadBoardSnapshot } from "@/lib/home/kanban/kanban-cached";
+import { createClientServerComponent } from "@/lib/global/supabase-server";
+import type { Json } from "@/types/global/supabase";
 
 export type KanbanClient = SupabaseClient<Database>;
 
@@ -92,4 +95,27 @@ export function completeMutation(
   revalidateTag(CACHE_TAGS.kanbanProjects, "max");
 
   return { ok: true, data };
+}
+
+export function scheduleTaskActivity(input: {
+  taskId: string;
+  projectId: string;
+  actorId: string;
+  type: string;
+  oldValue?: Record<string, unknown>;
+  newValue?: Record<string, unknown>;
+}): void {
+  after(async () => {
+    const supabase = await createClientServerComponent();
+    const { error } = await supabase.from("task_activity").insert({
+      task_id: input.taskId,
+      project_id: input.projectId,
+      actor_id: input.actorId,
+      type: input.type,
+      old_value: (input.oldValue ?? null) as Json,
+      new_value: (input.newValue ?? null) as Json,
+    });
+
+    if (error) throw error;
+  });
 }
