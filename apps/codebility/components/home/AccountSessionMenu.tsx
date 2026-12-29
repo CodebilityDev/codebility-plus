@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Moon } from "lucide-react";
+import { useTheme } from "next-themes";
 
 import { signOut } from "@/actions/global/auth-session";
 import { clearNavUser } from "@/lib/global/nav-user-loader";
@@ -18,6 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@codevs/ui/dropdown-menu";
+import { Switch } from "@codevs/ui/switch";
 
 interface AccountSessionMenuProps {
   currentUser: CurrentUserProfile | null;
@@ -43,6 +45,8 @@ export default function AccountSessionMenu({
   roleName,
   collapsed = false,
 }: AccountSessionMenuProps) {
+  const { resolvedTheme, setTheme } = useTheme();
+
   if (!currentUser) return null;
 
   const fullName =
@@ -52,6 +56,7 @@ export default function AccountSessionMenu({
   const email = currentUser.email_address;
   const avatar = currentUser.image_url ?? defaultAvatar;
   const roleLabel = formatRoleName(roleName, currentUser.internal_status);
+  const isDark = resolvedTheme === "dark";
 
   async function handleSignOut() {
     try {
@@ -119,6 +124,22 @@ export default function AccountSessionMenu({
             {email}
           </span>
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <div className="flex items-center justify-between gap-4 px-2 py-2">
+          <span className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+            <Moon
+              className="h-4 w-4 text-gray-500 dark:text-gray-400"
+              aria-hidden="true"
+            />
+            Dark mode
+          </span>
+          <Switch
+            checked={isDark}
+            onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
+            className="data-[state=checked]:bg-[#9747ff] data-[state=unchecked]:bg-gray-300 dark:data-[state=unchecked]:bg-[#3f3f46] [&>span]:bg-white"
+            aria-label="Dark mode"
+          />
+        </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={handleSignOut}

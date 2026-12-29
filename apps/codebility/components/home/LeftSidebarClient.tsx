@@ -9,7 +9,6 @@ import { Folder, Home, Inbox, Kanban, Users } from "lucide-react";
 import AccountSessionMenu from "@/components/home/AccountSessionMenu";
 import MobileNav from "@/components/home/MobileNav";
 import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
-import { MobileTheme } from "@/components/home/theme-mobile";
 import { useNavStore } from "@/store/home/sidebar-store";
 import { cn } from "@/utils/global/cn";
 import type { CurrentUserProfile } from "@/types/global/current-user";
@@ -83,14 +82,7 @@ const LeftSidebarClient = ({
             </Link>
           )}
   
-          <div
-            className={cn(
-              "flex items-center gap-2",
-              !isToggleOpen && "flex-col gap-3",
-            )}
-          >
-            <MobileTheme />
-            <button
+          <button
               type="button"
               onClick={toggleNav}
               aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
@@ -113,8 +105,7 @@ const LeftSidebarClient = ({
                 )}
                 aria-hidden="true"
               />
-            </button>
-          </div>
+          </button>
         </div>
   
         <nav

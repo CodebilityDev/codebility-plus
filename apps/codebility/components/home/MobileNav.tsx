@@ -7,7 +7,6 @@ import { Menu } from "lucide-react";
 import { NavContent } from "@/components/home/NavContent";
 import AccountSessionMenu from "@/components/home/AccountSessionMenu";
 import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
-import { MobileTheme } from "@/components/home/theme-mobile";
 import useHideSidebarOnResize from "@/hooks/home/useHideSidebarOnResize";
 import type { CurrentUserProfile } from "@/types/global/current-user";
 import type { Sidebar } from "@/types/home/home";
@@ -58,7 +57,7 @@ const MobileNav = ({
             Navigate through the application pages using the links below
           </SheetDescription>
         </SheetHeader>
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4">
           <Link
             href="/"
             className="flex items-center gap-1"
@@ -71,7 +70,6 @@ const MobileNav = ({
               alt="Codebility"
             />
           </Link>
-          <MobileTheme />
         </div>
         <div className="min-h-0 flex-1">
           <NavContent currentUser={currentUser} sidebarData={sidebarData} />
