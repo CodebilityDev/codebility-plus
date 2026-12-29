@@ -4,8 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Menu } from "lucide-react";
 
-import { NavContent } from "@/components/home/NavContent";
 import AccountSessionMenu from "@/components/home/AccountSessionMenu";
+import SidebarNav from "@/components/home/SidebarNav";
 import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
 import useHideSidebarOnResize from "@/hooks/home/useHideSidebarOnResize";
 import type { CurrentUserProfile } from "@/types/global/current-user";
@@ -49,7 +49,7 @@ const MobileNav = ({
       <SheetContent
         id="mobile-navigation"
         side="left"
-        className="flex flex-col overflow-y-auto border-r border-gray-200/50 bg-white/95 backdrop-blur-xl dark:border-gray-800/50 dark:bg-gray-950/95"
+        className="flex w-64 flex-col gap-0 overflow-hidden border-r border-gray-200/50 bg-white/95 p-0 backdrop-blur-xl sm:max-w-64 dark:border-gray-800/50 dark:bg-gray-950/95"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>Mobile Navigation Menu</SheetTitle>
@@ -57,24 +57,34 @@ const MobileNav = ({
             Navigate through the application pages using the links below
           </SheetDescription>
         </SheetHeader>
-        <div className="mb-4">
+        <div className="flex items-center px-4 pt-4">
           <Link
             href="/"
-            className="flex items-center gap-1"
-            aria-label="Go to Homepage"
+            className="flex items-center overflow-hidden"
+            aria-label="Codebility home"
           >
             <Image
-              src="/assets/svgs/codebility-violet.svg"
-              width={147}
-              height={30}
-              alt="Codebility"
+              src="/assets/svgs/codebility-black.svg"
+              alt="Codebility Logo"
+              width={110}
+              height={32}
+              className="h-8 w-auto dark:hidden"
+            />
+            <Image
+              src="/assets/svgs/codebility-white.svg"
+              alt="Codebility Logo"
+              width={110}
+              height={32}
+              className="hidden h-8 w-auto dark:block"
             />
           </Link>
         </div>
-        <div className="min-h-0 flex-1">
-          <NavContent currentUser={currentUser} sidebarData={sidebarData} />
-        </div>
-        <div className="mt-4 border-t border-gray-200/60 pt-4 dark:border-gray-800/60">
+        <SidebarNav
+          sidebarData={sidebarData}
+          idPrefix="mobile-section-"
+          onNavigate={() => setIsSheetOpen(false)}
+        />
+        <div className="border-t border-gray-200/50 p-3 dark:border-gray-800/50">
           <SidebarUtilityLinks onNavigate={() => setIsSheetOpen(false)} />
           <div className="mt-2">
             <AccountSessionMenu currentUser={currentUser} roleName={roleName} />

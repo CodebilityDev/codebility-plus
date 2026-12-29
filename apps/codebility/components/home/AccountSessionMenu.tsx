@@ -74,7 +74,7 @@ export default function AccountSessionMenu({
           aria-label={`Account menu for ${fullName}`}
           aria-haspopup="menu"
           className={cn(
-            "focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
+            "focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)]",
             collapsed
               ? "mx-auto flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-90"
               : "flex h-12 w-full items-center gap-3 rounded-xl bg-gray-100 px-2 text-left transition-colors hover:bg-gray-200/70 dark:bg-[#101010] dark:hover:bg-[#18181b]",
