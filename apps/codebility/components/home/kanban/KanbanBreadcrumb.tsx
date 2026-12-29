@@ -1,14 +1,10 @@
+"use client";
+
 import { Fragment } from "react";
 
 import Link from "next/link";
 
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from "@codevs/ui/breadcrumb";
+import { cn } from "@/utils/global/cn";
 
 interface KanbanBreadcrumbItem {
   label: string;
@@ -17,32 +13,37 @@ interface KanbanBreadcrumbItem {
 
 export default function KanbanBreadcrumb({
   items,
+  className,
 }: {
   items: KanbanBreadcrumbItem[];
+  className?: string;
 }) {
   return (
-    <Breadcrumb className="mb-2">
-      <BreadcrumbList>
+    <nav aria-label="breadcrumb" className={cn("mb-2", className)}>
+      <ol className="flex flex-wrap items-center gap-1 text-[13px] leading-4 text-gray-500 dark:text-[color:var(--cb-w40)]">
         {items.map((item, index) => (
           <Fragment key={item.href}>
-            {index > 0 && (
-              <BreadcrumbSeparator className="text-[11px] text-muted-foreground/60">
+            {index > 0 ? (
+              <li
+                role="presentation"
+                aria-hidden="true"
+                className="text-gray-400 dark:text-[color:var(--cb-w40)]"
+              >
                 /
-              </BreadcrumbSeparator>
-            )}
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link
-                  href={item.href}
-                  aria-current={index === items.length - 1 ? "page" : undefined}
-                >
-                  {item.label}
-                </Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
+              </li>
+            ) : null}
+            <li>
+              <Link
+                href={item.href}
+                aria-current={index === items.length - 1 ? "page" : undefined}
+                className="text-[13px] leading-4 text-gray-500 transition-colors hover:text-gray-900 dark:text-[color:var(--cb-w40)] dark:hover:text-[color:var(--cb-w75)]"
+              >
+                {item.label}
+              </Link>
+            </li>
           </Fragment>
         ))}
-      </BreadcrumbList>
-    </Breadcrumb>
+      </ol>
+    </nav>
   );
 }

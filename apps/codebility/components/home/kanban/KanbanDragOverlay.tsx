@@ -9,14 +9,19 @@ export default function KanbanDragOverlay() {
   const activeTask = useKanbanStore((state) =>
     state.activeTaskId ? state.tasksById[state.activeTaskId] : undefined,
   );
+  const activeColumnName = useKanbanStore((state) => {
+    if (!state.activeTaskId) return "";
+    const task = state.tasksById[state.activeTaskId];
+    return task ? (state.columnsById[task.columnId]?.name ?? "") : "";
+  });
 
   return (
     <DragOverlay>
       {activeTask ? (
-        <div className="w-[270px]">
+        <div className="w-[calc(var(--cb-board-column-width)-26px)]">
           <KanbanTaskCardFace
             title={activeTask.title}
-            priority={activeTask.priority}
+            columnName={activeColumnName}
             ticketCode={activeTask.ticketCode ?? null}
             points={activeTask.points ?? null}
             assignee={activeTask.assignee ?? null}

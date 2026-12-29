@@ -171,7 +171,7 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
     >
       <div
         ref={scrollRef}
-        className="kanban-scrollbar relative flex min-h-0 w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden px-4 pb-4"
+        className="kanban-scrollbar relative flex min-h-0 w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden px-4 pb-4 lg:px-10"
         aria-label="Kanban board"
       >
         <div
@@ -189,7 +189,7 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
             return (
               <div
                 key={columnId}
-                className="absolute top-0 h-full w-72"
+                className="absolute top-0 h-full w-[var(--cb-board-column-width)]"
                 style={{ left: index * COLUMN_STRIDE }}
               >
                 <KanbanColumn columnId={columnId} canManage={canManage} />

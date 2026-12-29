@@ -7,9 +7,7 @@ import type { Range } from "@tanstack/react-virtual";
 import { Palette, Plus, Trash2 } from "lucide-react";
 
 import { cn } from "@codevs/ui";
-import { Card, CardContent, CardHeader, CardTitle } from "@codevs/ui/card";
 
-import { Button } from "@/components/global/ui/button";
 import KanbanTaskCard from "@/components/home/kanban/KanbanTaskCard";
 import {
   getKanbanColumnTone,
@@ -20,12 +18,12 @@ import { useColumnActions } from "@/hooks/home/kanban/use-column-actions";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 
 const NO_TASKS: string[] = [];
-const CARD_GAP = 8;
-const CARD_ESTIMATE = 100;
+const CARD_GAP = 10;
+const CARD_ESTIMATE = 107;
 const OVERSCAN = 6;
 
-const HEADER_ICON_BUTTON =
-  "h-6 w-6 shrink-0 rounded-md !p-0 text-gray-500 hover:bg-black/5 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white";
+const COLUMN_ACTION_CLASS =
+  "flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-black/[0.05] hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:text-[color:var(--cb-w40)] dark:hover:bg-[color:var(--cb-glass-hover)] dark:hover:text-[color:var(--cb-white)]";
 
 const KanbanColumn = memo(function KanbanColumn({
   columnId,
@@ -88,76 +86,85 @@ const KanbanColumn = memo(function KanbanColumn({
     KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(column.name)];
 
   return (
-    <Card
+    <div
       role="region"
       aria-label={`${column.name} column`}
-      className="flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-black/[0.06] bg-[#f0eef8] shadow-none dark:border-white/[0.07] dark:bg-[#121019]"
+      className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] px-[13px] pb-[23px] pt-[13px] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
     >
-      <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-1.5 space-y-0 px-3 py-2.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-[10px] px-[6px] pb-3 pt-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
             className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
           />
-          <CardTitle className="truncate text-[13px] font-semibold leading-4 tracking-normal text-gray-800 dark:text-gray-100">
+          <h2 className="truncate text-[15px] font-semibold leading-[19px] text-gray-900 dark:text-[color:var(--cb-white)]">
             {column.name}
-          </CardTitle>
+          </h2>
           <span
             aria-label={`${taskIds.length} tasks`}
-            className="shrink-0 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-gray-600 dark:bg-white/10 dark:text-gray-300"
+            className="flex h-[17px] shrink-0 items-center rounded-full bg-black/[0.06] px-2 text-[12px] font-semibold leading-[15px] tabular-nums text-gray-600 dark:bg-[color:var(--cb-board-pill-bg)] dark:text-[color:var(--cb-w60)]"
           >
             {taskIds.length}
           </span>
         </div>
         {canManage ? (
           <div className="flex shrink-0 items-center gap-0.5">
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
               aria-label="Add a task to this column"
               title="Add task"
-              className={HEADER_ICON_BUTTON}
+              className={COLUMN_ACTION_CLASS}
               onClick={() => onOpen("taskCreateDrawer", { columnId })}
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Button
+              <Plus
+                className="h-[18px] w-[18px]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
               aria-label={`Edit column ${column.name}`}
               title="Edit column"
-              className={HEADER_ICON_BUTTON}
+              className={COLUMN_ACTION_CLASS}
               onClick={() =>
                 onOpen("columnCreateDrawer", { boardId, columnId })
               }
             >
-              <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Button
+              <Palette
+                className="h-[18px] w-[18px]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
               aria-label={`Delete column ${column.name}`}
               title="Delete column"
-              className="h-6 w-6 shrink-0 rounded-md !p-0 text-gray-500 hover:bg-red-500/10 hover:text-red-500 dark:text-gray-400 dark:hover:bg-red-500/15 dark:hover:text-red-400"
+              className={cn(
+                COLUMN_ACTION_CLASS,
+                "hover:bg-red-500/10 hover:text-red-500 dark:hover:bg-red-500/15 dark:hover:text-red-400",
+              )}
               onClick={() => confirmDeleteColumn(columnId)}
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
+              <Trash2
+                className="h-[18px] w-[18px]"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
           </div>
         ) : null}
-      </CardHeader>
-      <CardContent
+      </div>
+      <div
         ref={setCardContentRef}
         className={cn(
-          "kanban-scrollbar relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-1 transition-colors",
-          isOver && "bg-violet-500/[0.06] dark:bg-violet-400/[0.08]",
+          "kanban-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto transition-colors",
+          isOver && "bg-violet-500/[0.04] dark:bg-[color:var(--cb-glass)]",
         )}
       >
         {taskIds.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-black/[0.07] px-2 py-6 text-xs font-medium text-gray-400 dark:border-white/[0.07] dark:text-gray-500">
+          <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
             No issues
           </div>
         ) : (
@@ -175,6 +182,7 @@ const KanbanColumn = memo(function KanbanColumn({
                   key={taskId}
                   taskId={taskId}
                   columnId={columnId}
+                  columnName={column.name}
                   index={item.index}
                   start={item.start}
                   measureRef={virtualizer.measureElement}
@@ -184,8 +192,8 @@ const KanbanColumn = memo(function KanbanColumn({
             })}
           </ul>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 });
 

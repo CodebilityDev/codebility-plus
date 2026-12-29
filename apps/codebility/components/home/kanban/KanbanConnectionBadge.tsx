@@ -3,7 +3,6 @@
 import { Loader2Icon } from "lucide-react";
 
 import { cn } from "@codevs/ui";
-import { Badge } from "@codevs/ui/badge";
 
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanConnection } from "@/types/home/kanban/kanban";
@@ -15,9 +14,16 @@ const LABELS: Record<KanbanConnection, string> = {
 };
 
 const DOT_CLASSES: Record<KanbanConnection, string> = {
-  connecting: "animate-pulse bg-amber-500",
-  live: "bg-green-500",
-  offline: "bg-gray-400",
+  connecting: "animate-pulse bg-[color:var(--cb-gold)]",
+  live: "bg-[color:var(--cb-success)]",
+  offline: "bg-[color:var(--cb-w40)]",
+};
+
+const TEXT_CLASSES: Record<KanbanConnection, string> = {
+  connecting:
+    "text-amber-600 dark:text-[color:var(--cb-gold)]",
+  live: "text-emerald-700 dark:text-[color:var(--cb-success-text)]",
+  offline: "text-gray-500 dark:text-[color:var(--cb-w60)]",
 };
 
 export default function KanbanConnectionBadge() {
@@ -27,12 +33,16 @@ export default function KanbanConnectionBadge() {
   );
   const syncing = useKanbanStore((state) => state.syncing);
   const showPending = !syncing && pending && connection === "live";
+  const tone: KanbanConnection =
+    connection === "live" && (showPending || syncing) ? "connecting" : connection;
 
   return (
-    <Badge
+    <span
       role="status"
-      variant="outline"
-      className="gap-2 rounded-full border-gray-200 bg-white px-3 py-1 font-medium text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+      className={cn(
+        "inline-flex h-[34px] items-center gap-2 rounded-full border border-black/10 bg-black/[0.04] px-[17px] text-[13px] font-normal leading-4 dark:border-[color:var(--cb-glass-b)] dark:bg-[color:var(--cb-glass)]",
+        TEXT_CLASSES[tone],
+      )}
     >
       {syncing ? (
         <Loader2Icon aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -41,11 +51,11 @@ export default function KanbanConnectionBadge() {
           aria-hidden="true"
           className={cn(
             "h-2 w-2 rounded-full",
-            showPending ? "bg-amber-500" : DOT_CLASSES[connection],
+            showPending ? "bg-[color:var(--cb-gold)]" : DOT_CLASSES[connection],
           )}
         />
       )}
       {syncing ? "Syncing" : showPending ? "Pending" : LABELS[connection]}
-    </Badge>
+    </span>
   );
 }

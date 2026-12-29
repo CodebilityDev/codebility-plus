@@ -6,18 +6,13 @@ import { UserRound } from "lucide-react";
 
 import { cn } from "@codevs/ui";
 
+import {
+  getKanbanColumnTone,
+  KANBAN_COLUMN_DOT_CLASS,
+} from "@/components/home/kanban/kanban-column-meta";
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanTaskAssignee } from "@/types/home/kanban/kanban";
-
-const PRIORITY_DOT_CLASSES: Record<string, string> = {
-  urgent: "bg-rose-400 shadow-[0_0_0_3px_rgba(251,113,133,0.22)]",
-  high: "bg-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,0.22)]",
-  medium: "bg-yellow-300 shadow-[0_0_0_3px_rgba(253,224,71,0.2)]",
-  low: "bg-slate-300 shadow-[0_0_0_3px_rgba(203,213,225,0.2)]",
-};
-
-const DEFAULT_PRIORITY_DOT_CLASS = "bg-white/35";
 
 function getInitials(firstName: string, lastName: string) {
   const first = firstName.trim().charAt(0);
@@ -49,7 +44,7 @@ function AssigneeAvatar({
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailedImage(imageUrl)}
-          className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-white/30"
+          className="h-[22px] w-[22px] shrink-0 rounded-full object-cover"
         />
       );
     }
@@ -59,7 +54,7 @@ function AssigneeAvatar({
         role="img"
         aria-label={fullName}
         title={fullName}
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-[9px] font-semibold uppercase leading-none text-white ring-1 ring-white/30"
+        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[color:var(--cb-glass-b)] text-[10px] font-semibold uppercase leading-none text-[color:var(--cb-white)]"
       >
         <span aria-hidden="true">
           {getInitials(assignee.firstName, assignee.lastName)}
@@ -73,7 +68,7 @@ function AssigneeAvatar({
       <span
         role="img"
         aria-label="Assigned"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15 text-white/80 ring-1 ring-white/25"
+        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[color:var(--cb-glass-b)] text-[color:var(--cb-w75)]"
       >
         <UserRound aria-hidden="true" className="h-3 w-3" />
       </span>
@@ -85,7 +80,7 @@ function AssigneeAvatar({
 
 interface KanbanTaskCardFaceProps {
   title: string;
-  priority: string | null;
+  columnName: string;
   ticketCode?: string | null;
   points?: number | null;
   assignee?: KanbanTaskAssignee | null;
@@ -96,7 +91,7 @@ interface KanbanTaskCardFaceProps {
 
 export function KanbanTaskCardFace({
   title,
-  priority,
+  columnName,
   ticketCode = null,
   points = null,
   assignee = null,
@@ -104,57 +99,45 @@ export function KanbanTaskCardFace({
   pending = false,
   dragging = false,
 }: KanbanTaskCardFaceProps) {
-  const normalizedPriority = priority?.trim().toLowerCase() ?? "";
-  const dotClass = normalizedPriority
-    ? (PRIORITY_DOT_CLASSES[normalizedPriority] ?? DEFAULT_PRIORITY_DOT_CLASS)
-    : DEFAULT_PRIORITY_DOT_CLASS;
+  const dotClass =
+    KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(columnName)];
   const hasPoints = points !== null;
   const showAvatar = Boolean(assignee ?? codevId);
-  const hasTopRow = ticketCode !== null || normalizedPriority !== "";
-  const hasBottomRow = hasPoints || showAvatar;
+  const hasFooter = hasPoints || showAvatar;
 
   return (
     <div
       className={cn(
-        "relative w-full rounded-xl border border-white/10 bg-gradient-to-br from-[#4d37c4] via-[#3b2aa0] to-[#281b70] p-2.5 text-white shadow-[0_8px_20px_-12px_rgba(23,13,74,0.9)] transition duration-200",
-        "hover:-translate-y-0.5 hover:border-white/20 hover:shadow-[0_14px_26px_-14px_rgba(23,13,74,0.95)] hover:ring-2 hover:ring-violet-300/40",
-        "motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        "flex w-full flex-col rounded-[var(--cb-board-card-radius)] border border-[color:var(--cb-board-card-border)] bg-[image:var(--cb-board-card-gradient)] px-[17px] py-[15px] text-[color:var(--cb-white)] transition-colors",
+        "hover:border-[color:var(--cb-glass-b)]",
         pending && "opacity-60",
-        dragging && "rotate-2 shadow-2xl ring-2 ring-violet-300/70 motion-reduce:rotate-0",
+        dragging &&
+          "rotate-2 shadow-2xl ring-2 ring-[color:var(--cb-focus-border)] motion-reduce:rotate-0",
       )}
     >
-      {hasTopRow ? (
-        <div className="flex items-center justify-between gap-2">
-          {ticketCode ? (
-            <span className="truncate font-mono text-[10px] font-semibold uppercase leading-[14px] tracking-[0.08em] text-white/70">
-              {ticketCode}
-            </span>
-          ) : (
-            <span aria-hidden="true" />
-          )}
-          {normalizedPriority ? (
-            <span
-              role="img"
-              aria-label={`${normalizedPriority} priority`}
-              title={`${normalizedPriority} priority`}
-              className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
-            />
-          ) : null}
-        </div>
-      ) : null}
-      <p
-        className={cn(
-          "line-clamp-2 break-words text-[13px] font-medium leading-[17px] text-white",
-          hasTopRow && "mt-1",
-          hasBottomRow && "mb-1.5",
+      <div className="flex h-[15px] w-full items-center justify-between gap-2">
+        {ticketCode ? (
+          <span className="truncate text-[12px] font-normal leading-[15px] tracking-[0.04em] text-[color:var(--cb-w40)]">
+            {ticketCode}
+          </span>
+        ) : (
+          <span aria-hidden="true" />
         )}
-      >
-        {title}
-      </p>
-      {hasBottomRow ? (
-        <div className="flex items-center justify-between gap-2">
+        <span
+          role="img"
+          aria-label={`${columnName} status`}
+          className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
+        />
+      </div>
+      <div className="flex w-full flex-col pb-[10px] pt-2">
+        <p className="line-clamp-2 break-words text-[15px] font-medium leading-[22px] text-[color:var(--cb-white)]">
+          {title}
+        </p>
+      </div>
+      {hasFooter ? (
+        <div className="flex h-[22px] w-full items-center justify-between gap-2">
           {hasPoints ? (
-            <span className="inline-flex h-[18px] items-center rounded-md bg-white/15 px-1.5 text-[10px] font-semibold leading-none text-white/90">
+            <span className="inline-flex h-[18px] items-center rounded-[6px] bg-[color:var(--cb-glass-hover)] px-2 text-[11px] font-semibold leading-[14px] text-[color:var(--cb-w75)]">
               {points}
               <span className="sr-only"> points</span>
             </span>
@@ -176,6 +159,7 @@ export function KanbanTaskCardFace({
 interface KanbanTaskCardProps {
   taskId: string;
   columnId: string;
+  columnName: string;
   index: number;
   start: number;
   measureRef: (node: Element | null) => void;
@@ -185,6 +169,7 @@ interface KanbanTaskCardProps {
 const KanbanTaskCard = memo(function KanbanTaskCard({
   taskId,
   columnId,
+  columnName,
   index,
   start,
   measureRef,
@@ -240,7 +225,7 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         touchAction: "manipulation",
       }}
       className={cn(
-        "list-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+        "list-none rounded-[var(--cb-board-card-radius)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-border)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
         canManage && "cursor-pointer",
         isDragging && "opacity-40",
       )}
@@ -251,7 +236,7 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
     >
       <KanbanTaskCardFace
         title={task.title}
-        priority={task.priority}
+        columnName={columnName}
         ticketCode={task.ticketCode ?? null}
         points={task.points ?? null}
         assignee={task.assignee ?? null}

@@ -1,17 +1,16 @@
 "use client";
 
+import { Fragment } from "react";
 import type { LucideIcon } from "lucide-react";
 import { CheckCircle2, ListTodo, Ticket, TrendingUp } from "lucide-react";
-
-import { cn } from "@codevs/ui";
 
 import { isCompletedColumnName } from "@/components/home/kanban/kanban-column-meta";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 
 interface BoardMetric {
   id: string;
-  label: string;
   value: string | number;
+  caption: string;
   icon: LucideIcon;
 }
 
@@ -43,53 +42,49 @@ export default function KanbanBoardSummary() {
   const remaining = Math.max(0, committed - accepted);
   const burned = committed > 0 ? Math.round((accepted / committed) * 100) : 0;
   const metrics: BoardMetric[] = [
-    { id: "committed", label: "Committed", value: committed, icon: Ticket },
-    { id: "accepted", label: "Accepted", value: accepted, icon: CheckCircle2 },
-    { id: "remaining", label: "Remaining", value: remaining, icon: ListTodo },
-    { id: "burned", label: "Burned", value: `${burned}%`, icon: TrendingUp },
+    { id: "committed", value: committed, caption: "Committed", icon: Ticket },
+    { id: "accepted", value: accepted, caption: "Accepted", icon: CheckCircle2 },
+    { id: "remaining", value: remaining, caption: "Remaining", icon: ListTodo },
+    { id: "burned", value: `${burned}%`, caption: "Burned", icon: TrendingUp },
   ];
 
   return (
     <section
       aria-label="Board summary"
-      className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#111014] text-white shadow-[0_16px_40px_-30px_rgba(124,58,237,0.9)]"
+      className="w-full rounded-[var(--cb-board-stats-radius)] border border-black/[0.08] bg-[linear-gradient(135deg,rgba(0,0,0,0.04)_0%,rgba(0,0,0,0.01)_100%)] p-4 shadow-none dark:border-[color:var(--cb-border)] dark:bg-[image:var(--cb-board-stats-gradient)] sm:p-[21px_27px]"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-3/5 bg-[radial-gradient(ellipse_at_left,rgba(124,58,237,0.16),transparent_72%)]"
-      />
-      <dl className="relative grid grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:flex lg:items-center lg:gap-5">
         {metrics.map((metric, index) => {
           const Icon = metric.icon;
 
           return (
-            <div
-              key={metric.id}
-              className={cn(
-                "flex items-center justify-between gap-3 px-4 py-3.5",
-                index === 1 && "border-l border-white/[0.07]",
-                index === 2 && "border-t border-white/[0.07] lg:border-l lg:border-t-0",
-                index === 3 && "border-l border-t border-white/[0.07] lg:border-t-0",
-              )}
-            >
-              <div className="min-w-0">
-                <dt className="text-[11px] font-medium text-white/55">
-                  {metric.label}
-                </dt>
-                <dd className="mt-1 text-[22px] font-semibold leading-none tracking-tight tabular-nums">
-                  {metric.value}
-                </dd>
+            <Fragment key={metric.id}>
+              {index > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="hidden h-[50px] w-px shrink-0 bg-[color:var(--cb-glass-hover)] lg:block"
+                />
+              ) : null}
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                <div className="flex flex-col items-start gap-0.5">
+                  <span className="text-[24px] font-semibold leading-[30px] tabular-nums text-gray-900 dark:text-[color:var(--cb-white)]">
+                    {metric.value}
+                  </span>
+                  <span className="text-[13px] font-normal leading-[18px] text-gray-500 dark:text-[color:var(--cb-w40)]">
+                    {metric.caption}
+                  </span>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-black/[0.08] bg-black/[0.04] text-gray-500 dark:border-[color:var(--cb-glass-b)] dark:bg-[color:var(--cb-board-icon-bg)] dark:text-[color:var(--cb-w60)]"
+                >
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.5} />
+                </span>
               </div>
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-white/55"
-              >
-                <Icon className="h-4 w-4" />
-              </span>
-            </div>
+            </Fragment>
           );
         })}
-      </dl>
+      </div>
     </section>
   );
 }

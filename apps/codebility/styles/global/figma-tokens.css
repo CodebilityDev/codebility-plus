@@ -145,4 +145,16 @@
   --cb-community-text-muted: #A0A0A0;
   --cb-accent-color: var(--cb-teal);
   --cb-accent: linear-gradient(90deg, var(--cb-text) 0%, var(--cb-p200) 50%, var(--cb-cyan-light) 100%);
+  --cb-board-column-width: 267.5px;
+  --cb-board-column-gap: 14px;
+  --cb-board-column-radius: 18px;
+  --cb-board-card-radius: 14px;
+  --cb-board-stats-radius: 20px;
+  --cb-board-card-gradient: linear-gradient(161.57deg, #242645 0%, #4230B4 100%);
+  --cb-board-ambient: radial-gradient(44.33% 44.33% at 50% 50%, rgb(147 71 255 / 0.18) 0%, rgb(147 71 255 / 0) 100%);
+  --cb-board-stats-gradient: linear-gradient(135deg, rgb(244 244 244 / 0.07) 0%, rgb(244 244 244 / 0.02) 100%);
+  --cb-board-review: #FCD34D;
+  --cb-board-icon-bg: rgb(244 244 244 / 0.06);
+  --cb-board-pill-bg: rgb(244 244 244 / 0.07);
+  --cb-board-card-border: rgb(244 244 244 / 0.08);
 }
