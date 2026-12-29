@@ -87,11 +87,10 @@ export async function createColumn(
 
   const { payload } = parsed.data;
 
+  await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();
@@ -174,11 +173,10 @@ export async function updateColumn(
 
   const { baseVersion, payload } = parsed.data;
 
+  await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();
@@ -243,11 +241,10 @@ export async function deleteColumn(
 
   const { baseVersion, payload } = parsed.data;
 
+  await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();

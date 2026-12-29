@@ -192,9 +192,10 @@ export async function moveTask(
 
   const { baseVersion, payload } = parsed.data;
 
+  const identity = await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [identity, context, taskResult] = await Promise.all([
-    authorize("kanban"),
+  const [context, taskResult] = await Promise.all([
     resolveSprintBoard(supabase, payload.sprintId),
     supabase
       .from("tasks")
@@ -385,11 +386,10 @@ export async function createTask(
 
   const { payload } = parsed.data;
 
+  const identity = await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [identity, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();
@@ -487,11 +487,10 @@ export async function updateTask(
 
   const { baseVersion, payload } = parsed.data;
 
+  const identity = await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [identity, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();
@@ -574,11 +573,10 @@ export async function deleteTask(
 
   const { baseVersion, payload } = parsed.data;
 
+  await authorize("kanban");
+
   const supabase = await createClientServerComponent();
-  const [, context] = await Promise.all([
-    authorize("kanban"),
-    resolveSprintBoard(supabase, payload.sprintId),
-  ]);
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
   await requireTaskManager();
