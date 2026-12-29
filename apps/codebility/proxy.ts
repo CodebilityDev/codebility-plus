@@ -98,7 +98,7 @@ interface Account {
   application_status: string | null;
   availability_status: boolean | null;
   internal_status: string | null;
-  roles?: Record<string, boolean> | null;
+  roles?: (Record<string, boolean> & { name?: string | null }) | null;
 }
 
 function accessFor(pathname: string): Access {
@@ -230,7 +230,7 @@ async function fetchAccount(
   withPermissions: boolean,
 ): Promise<Account | null> {
   const columns = withPermissions
-    ? `id, role_id, application_status, availability_status, internal_status, roles(${PERMISSION_COLUMNS})`
+    ? `id, role_id, application_status, availability_status, internal_status, roles(${PERMISSION_COLUMNS}, name)`
     : "id, role_id, application_status, availability_status, internal_status";
 
   const authStartedAt = performance.now();
@@ -252,9 +252,14 @@ async function fetchAccount(
 function accessHeaders(
   permissions: RolePermissions,
   hasFullAccess: boolean,
+  roleName: string | null,
 ): Record<string, string> {
   return {
-    [PROXY_ACCESS_HEADER]: encodeProxyAccess({ permissions, hasFullAccess }),
+    [PROXY_ACCESS_HEADER]: encodeProxyAccess({
+      permissions,
+      hasFullAccess,
+      roleName,
+    }),
   };
 }
 
@@ -327,6 +332,7 @@ export async function proxy(request: NextRequest) {
     let status: string | null;
     let roleId: number | null;
     let requiresAal2: boolean;
+    let roleName: string | null = null;
 
     if (custom.mask !== null && custom.version === PERMISSION_CLAIM_VERSION) {
       permissions = decodePermissionMask(custom.mask);
@@ -341,6 +347,7 @@ export async function proxy(request: NextRequest) {
       permissions = accountPermissions(cached.account);
       status = cached.account.application_status;
       roleId = cached.account.role_id;
+      roleName = cached.account.roles?.name ?? null;
       requiresAal2 = cached.requiresAal2;
     }
 
@@ -361,6 +368,7 @@ export async function proxy(request: NextRequest) {
       permissions = accountPermissions(freshAccount);
       status = freshAccount.application_status;
       roleId = freshAccount.role_id;
+      roleName = freshAccount.roles?.name ?? null;
 
       if (
         freshAccount.availability_status === false ||
@@ -412,7 +420,10 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    return passThrough(client, accessHeaders(permissions, hasFullAccess));
+    return passThrough(
+      client,
+      accessHeaders(permissions, hasFullAccess, roleName),
+    );
   } catch (error) {
     console.error("Proxy error:", error);
     return NextResponse.redirect(new URL(SIGN_IN, request.url));

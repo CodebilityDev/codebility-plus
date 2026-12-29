@@ -38,7 +38,10 @@ export const NavContent = ({
           </h4>
           <ul className="mt-3" role="list">
             {item.links.map((link) => {
-              const isActive = pathname === link.route;
+              const isActive =
+                link.route === "/home"
+                  ? pathname === link.route
+                  : pathname.startsWith(link.route);
 
               return (
                 <li key={link.route} role="none">
@@ -47,9 +50,9 @@ export const NavContent = ({
                       href={link.route}
                       className={`${
                         isActive
-                          ? "primary-gradient text-light-900 rounded-lg"
-                          : "text-dark300_light900"
-                      } flex items-center justify-start gap-4 rounded-sm bg-transparent p-4`}
+                          ? "bg-[#1d1131] text-white"
+                          : "text-dark300_light900 hover:bg-gray-100 dark:hover:bg-[#18181b]"
+                      } flex items-center justify-start gap-4 rounded-xl bg-transparent p-4`}
                       aria-current={isActive ? "page" : undefined}
                       aria-label={`Navigate to ${link.label}${isActive ? " (current page)" : ""}`}
                     >

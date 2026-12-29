@@ -13,6 +13,7 @@ export interface ProjectAccess {
 }
 
 export interface ProxyAccess {
+  roleName: string | null;
   permissions: RolePermissions;
   hasFullAccess: boolean;
 }

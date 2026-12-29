@@ -12,6 +12,10 @@ export default async function HomeSidebar() {
   const sidebarData = await getCachedSidebarData(access);
 
   return (
-    <LeftSidebarClient sidebarData={sidebarData} currentUser={currentUser} />
+    <LeftSidebarClient
+      sidebarData={sidebarData}
+      currentUser={currentUser}
+      roleName={access?.roleName ?? null}
+    />
   );
 }

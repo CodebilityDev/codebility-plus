@@ -6,7 +6,8 @@ import { Menu } from "lucide-react";
 
 import { NavContent } from "@/components/home/NavContent";
 import AccountSessionMenu from "@/components/home/AccountSessionMenu";
-import Theme from "@/components/home/Theme";
+import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
+import { MobileTheme } from "@/components/home/theme-mobile";
 import useHideSidebarOnResize from "@/hooks/home/useHideSidebarOnResize";
 import type { CurrentUserProfile } from "@/types/global/current-user";
 import type { Sidebar } from "@/types/home/home";
@@ -23,9 +24,11 @@ import {
 const MobileNav = ({
   currentUser,
   sidebarData,
+  roleName,
 }: {
   currentUser: CurrentUserProfile | null;
   sidebarData: Sidebar[];
+  roleName: string | null;
 }) => {
   const { isSheetOpen, setIsSheetOpen } = useHideSidebarOnResize();
 
@@ -55,7 +58,7 @@ const MobileNav = ({
             Navigate through the application pages using the links below
           </SheetDescription>
         </SheetHeader>
-        <div className="mb-4">
+        <div className="mb-4 flex items-center justify-between">
           <Link
             href="/"
             className="flex items-center gap-1"
@@ -68,21 +71,16 @@ const MobileNav = ({
               alt="Codebility"
             />
           </Link>
+          <MobileTheme />
         </div>
         <div className="min-h-0 flex-1">
           <NavContent currentUser={currentUser} sidebarData={sidebarData} />
         </div>
         <div className="mt-4 border-t border-gray-200/60 pt-4 dark:border-gray-800/60">
-          <div className="mb-3 flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400">
-              Theme
-            </span>
-            <Theme />
+          <SidebarUtilityLinks onNavigate={() => setIsSheetOpen(false)} />
+          <div className="mt-2">
+            <AccountSessionMenu currentUser={currentUser} roleName={roleName} />
           </div>
-          <AccountSessionMenu
-            currentUser={currentUser}
-            onNavigate={() => setIsSheetOpen(false)}
-          />
         </div>
       </SheetContent>
     </Sheet>

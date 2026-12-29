@@ -8,7 +8,7 @@ import { Folder, Home, Inbox, Kanban, Users } from "lucide-react";
 
 import AccountSessionMenu from "@/components/home/AccountSessionMenu";
 import MobileNav from "@/components/home/MobileNav";
-import Theme from "@/components/home/Theme";
+import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
 import { MobileTheme } from "@/components/home/theme-mobile";
 import { useNavStore } from "@/store/home/sidebar-store";
 import { cn } from "@/utils/global/cn";
@@ -18,6 +18,7 @@ import type { Sidebar } from "@/types/home/home";
 interface LeftSidebarClientProps {
   sidebarData: Sidebar[];
   currentUser: CurrentUserProfile | null;
+  roleName: string | null;
 }
 
 const iconMap: Record<string, React.ElementType> = {
@@ -31,13 +32,18 @@ const iconMap: Record<string, React.ElementType> = {
 const LeftSidebarClient = ({
   sidebarData,
   currentUser,
+  roleName,
 }: LeftSidebarClientProps) => {
   const { isToggleOpen, toggleNav } = useNavStore();
   const pathname = usePathname();
 
   return (
     <>
-      <MobileNav currentUser={currentUser} sidebarData={sidebarData} />
+      <MobileNav
+        currentUser={currentUser}
+        sidebarData={sidebarData}
+        roleName={roleName}
+      />
       <aside
         className={cn(
           "fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-gray-200/50 bg-white/80 backdrop-blur-xl dark:border-gray-800/50 dark:bg-gray-950/90 lg:flex flex-shrink-0",
@@ -77,30 +83,38 @@ const LeftSidebarClient = ({
             </Link>
           )}
   
-          <button
-            type="button"
-            onClick={toggleNav}
-            aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={isToggleOpen}
-            aria-controls="sidebar-navigation"
+          <div
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors active:scale-95 focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
-              "border-gray-200 bg-white text-gray-700 hover:bg-gray-100",
-              "dark:border-purple-500/40 dark:bg-[#18181b] dark:text-white dark:hover:bg-[#23153c]",
+              "flex items-center gap-2",
+              !isToggleOpen && "flex-col gap-3",
             )}
           >
-            <Image
-              src="/assets/svgs/icon-codebility.svg"
-              alt=""
-              width={22}
-              height={22}
+            <MobileTheme />
+            <button
+              type="button"
+              onClick={toggleNav}
+              aria-label={isToggleOpen ? "Collapse sidebar" : "Expand sidebar"}
+              aria-expanded={isToggleOpen}
+              aria-controls="sidebar-navigation"
               className={cn(
-                "h-[22px] w-[22px] transition-transform duration-300 ease-in-out",
-                isToggleOpen && "rotate-180",
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors active:scale-95 focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
+                "border-gray-200 bg-white text-gray-700 hover:bg-gray-100",
+                "dark:border-purple-500/40 dark:bg-[#18181b] dark:text-white dark:hover:bg-[#23153b]",
               )}
-              aria-hidden="true"
-            />
-          </button>
+            >
+              <Image
+                src="/assets/svgs/icon-codebility.svg"
+                alt=""
+                width={22}
+                height={22}
+                className={cn(
+                  "h-[22px] w-[22px] transition-transform duration-300 ease-in-out",
+                  isToggleOpen && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
   
         <nav
@@ -121,12 +135,12 @@ const LeftSidebarClient = ({
                 role="group"
                 aria-labelledby={isToggleOpen ? sectionLabelId : undefined}
                 aria-label={isToggleOpen ? undefined : section.title}
-                className="mb-5 w-full"
+                className="mb-7 w-full"
               >
                 {isToggleOpen ? (
                   <h4
                     id={sectionLabelId}
-                    className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400"
+                    className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-500"
                   >
                     {section.title}
                   </h4>
@@ -153,10 +167,10 @@ const LeftSidebarClient = ({
                           className={cn(
                             "flex items-center rounded-xl text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--cb-ring)]",
                             isToggleOpen
-                              ? "w-full justify-start gap-3 px-3 py-2"
+                              ? "w-full justify-start gap-3 px-3 py-2.5"
                               : "mx-auto h-9 w-9 justify-center p-0",
                             isActive
-                              ? "bg-gradient-to-r from-purple-600 to-cyan-500 text-white ring-1 ring-purple-500/40"
+                              ? "bg-[#1d1131] text-white"
                               : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-neutral-400 dark:hover:bg-[#18181b] dark:hover:text-white",
                           )}
                           aria-current={isActive ? "page" : undefined}
@@ -168,7 +182,7 @@ const LeftSidebarClient = ({
                               className={cn(
                                 "h-[18px] w-[18px]",
                                 isActive
-                                  ? "text-white"
+                                  ? "text-[#d8b4fe]"
                                   : "text-gray-500 dark:text-neutral-400",
                               )}
                               aria-hidden="true"
@@ -187,24 +201,20 @@ const LeftSidebarClient = ({
           })}
         </nav>
   
-        <div className="border-t border-gray-200/50 p-3 dark:border-gray-800/50">
-          <div
-            className={cn(
-              "mb-2 flex items-center",
-              isToggleOpen ? "justify-between px-2" : "justify-center",
-            )}
-          >
-            {isToggleOpen && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400">
-                Theme
-              </span>
-            )}
-            {isToggleOpen ? <Theme /> : <MobileTheme />}
+        <div
+          className={cn(
+            "border-t border-gray-200/50 dark:border-gray-800/50",
+            isToggleOpen ? "p-3" : "px-2 py-3",
+          )}
+        >
+          <SidebarUtilityLinks collapsed={!isToggleOpen} />
+          <div className="mt-2">
+            <AccountSessionMenu
+              currentUser={currentUser}
+              roleName={roleName}
+              collapsed={!isToggleOpen}
+            />
           </div>
-          <AccountSessionMenu
-            currentUser={currentUser}
-            collapsed={!isToggleOpen}
-          />
         </div>
       </aside>
     </>

@@ -20,7 +20,11 @@ export function decodeProxyAccess(
       permissions[key] = Boolean(parsed.permissions?.[key]);
     }
 
-    return { permissions, hasFullAccess: Boolean(parsed.hasFullAccess) };
+    return {
+      permissions,
+      hasFullAccess: Boolean(parsed.hasFullAccess),
+      roleName: typeof parsed.roleName === "string" ? parsed.roleName : null,
+    };
   } catch {
     return undefined;
   }
