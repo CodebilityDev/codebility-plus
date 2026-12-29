@@ -309,6 +309,8 @@ export interface TaskAssetTaskContext {
   taskId: string;
   projectId: string;
   taskVariant: TaskAssetVariant;
+  assigneeId: string | null;
+  sidekickIds: string[];
 }
 
 export async function loadTaskAssetContext(
@@ -317,7 +319,9 @@ export async function loadTaskAssetContext(
 ): Promise<TaskAssetTaskContext | null> {
   const { data: task, error } = await admin
     .from("tasks")
-    .select("id, project_id, kanban_column_id, task_variant")
+    .select(
+      "id, project_id, kanban_column_id, task_variant, codev_id, sidekick_ids",
+    )
     .eq("id", taskId)
     .maybeSingle();
 
@@ -353,6 +357,8 @@ export async function loadTaskAssetContext(
     taskId: task.id,
     projectId,
     taskVariant: task.task_variant === "developer" ? "developer" : "regular",
+    assigneeId: task.codev_id,
+    sidekickIds: task.sidekick_ids ?? [],
   };
 }
 

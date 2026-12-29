@@ -66,6 +66,14 @@ export default function TaskAssigneePicker({
   const valueKey = value.join(",");
 
   useEffect(() => {
+    if (!initialAssignees || initialAssignees.length === 0) return;
+
+    for (const assignee of initialAssignees) {
+      assigneeCache.set(assignee.id, assignee);
+    }
+  }, [initialAssignees]);
+
+  useEffect(() => {
     const ids = valueKey ? valueKey.split(",") : [];
     const unknown = ids.filter((id) => !options[id] && !assigneeCache.has(id));
 
@@ -97,7 +105,11 @@ export default function TaskAssigneePicker({
   }, [valueKey, options, projectId]);
 
   function lookup(id: string) {
-    return options[id] ?? candidates.find((entry) => entry.id === id);
+    return (
+      options[id] ??
+      initialAssignees?.find((entry) => entry.id === id) ??
+      candidates.find((entry) => entry.id === id)
+    );
   }
 
   function toggle(candidate: AssigneeOption) {

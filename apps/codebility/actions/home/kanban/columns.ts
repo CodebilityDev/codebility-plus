@@ -9,7 +9,7 @@ import type {
 } from "@/types/home/kanban/optimistic";
 import { COLUMN_COLUMNS } from "@/constants/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
-import { requireProjectAccess, requireTaskManager } from "@/lib/global/permissions";
+import { assertKanbanManager, getKanbanAccess } from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import {
   completeMutation,
@@ -87,14 +87,14 @@ export async function createColumn(
 
   const { payload } = parsed.data;
 
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanManager(access);
 
   const [existingResult, lastColumnsResult] = await Promise.all([
     supabase
@@ -173,14 +173,14 @@ export async function updateColumn(
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanManager(access);
 
   const { data: column, error: columnError } = await supabase
     .from("kanban_columns")
@@ -241,14 +241,14 @@ export async function deleteColumn(
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanManager(access);
 
   const { data: column, error: columnError } = await supabase
     .from("kanban_columns")

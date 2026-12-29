@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { UserRound } from "lucide-react";
 
@@ -178,6 +179,7 @@ interface KanbanTaskCardProps {
   start: number;
   measureRef: (node: Element | null) => void;
   canManage: boolean;
+  currentUserId: string | null;
 }
 
 const KanbanTaskCard = memo(function KanbanTaskCard({
@@ -188,10 +190,17 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
   start,
   measureRef,
   canManage,
+  currentUserId,
 }: KanbanTaskCardProps) {
   const task = useKanbanStore((state) => state.tasksById[taskId]);
   const pending = useKanbanStore((state) => state.pending[taskId] ?? false);
   const onOpen = useModal((state) => state.onOpen);
+  const isAssigned = Boolean(
+    currentUserId &&
+      task &&
+      (task.codevId === currentUserId || task.sidekickIds.includes(currentUserId)),
+  );
+  const canDrag = canManage || isAssigned;
   const {
     attributes,
     listeners,
@@ -200,19 +209,34 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
   } = useDraggable({
     id: taskId,
     data: { type: "task", columnId, index },
-    disabled: !canManage,
+    disabled: !canDrag,
   });
   const { setNodeRef: setDroppableNodeRef } = useDroppable({
     id: taskId,
     data: { type: "task", columnId, index },
-    disabled: !canManage,
   });
 
   const handleClick = useCallback(() => {
-    if (!canManage || isDragging) return;
+    if (isDragging) return;
 
     onOpen("taskCreateDrawer", { taskId });
-  }, [canManage, isDragging, onOpen, taskId]);
+  }, [isDragging, onOpen, taskId]);
+
+  const handleKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLLIElement>) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleClick();
+      }
+    },
+    [handleClick],
+  );
+
+  const dragAttributes = canDrag ? attributes : {};
+  const dragListeners = canDrag ? listeners : {};
+  const openOnKeyboard = canDrag
+    ? {}
+    : { role: "button", tabIndex: 0, onKeyDown: handleKeyDown };
 
   const setRefs = useCallback(
     (node: HTMLLIElement | null) => {
@@ -240,18 +264,15 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
       }}
       className={cn(
         "list-none rounded-[var(--cb-board-card-radius)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-border)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
-        canManage && "cursor-pointer",
+        "cursor-pointer",
         isDragging && "opacity-40",
       )}
-      {...attributes}
-      {...listeners}
+      {...dragAttributes}
+      {...dragListeners}
+      {...openOnKeyboard}
       onClick={handleClick}
-      onPointerEnter={() => {
-        if (canManage) prefetchTaskPanel();
-      }}
-      onFocus={() => {
-        if (canManage) prefetchTaskPanel();
-      }}
+      onPointerEnter={prefetchTaskPanel}
+      onFocus={prefetchTaskPanel}
       aria-label={`Task ${task.title}`}
     >
       <KanbanTaskCardFace

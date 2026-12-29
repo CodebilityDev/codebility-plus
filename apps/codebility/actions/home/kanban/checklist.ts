@@ -1,7 +1,7 @@
 "use server";
 
 import { authorize } from "@/lib/global/authorize";
-import { requireProjectAccess } from "@/lib/global/permissions";
+import { assertKanbanTaskEdit, getKanbanAccess } from "@/lib/home/kanban/permissions";
 import {
   createTaskAssetsAdminClient,
   loadTaskAssetContext,
@@ -80,7 +80,7 @@ export async function addTaskChecklistItem(input: {
 }): Promise<
   { ok: true; item: KanbanChecklistItem } | { ok: false; error: string }
 > {
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const taskId = input.taskId.trim();
 
@@ -98,7 +98,11 @@ export async function addTaskChecklistItem(input: {
 
   if (!context) return { ok: false, error: "Task not found." };
 
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanTaskEdit(access, identity, {
+    primaryId: context.assigneeId,
+    helperIds: context.sidekickIds,
+  });
 
   const admin = createTaskAssetsAdminClient();
   const { data: last, error: lastError } = await admin
@@ -137,7 +141,7 @@ export async function updateTaskChecklistItem(input: {
 }): Promise<
   { ok: true; item: KanbanChecklistItem } | { ok: false; error: string }
 > {
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const itemId = input.itemId.trim();
 
@@ -157,7 +161,11 @@ export async function updateTaskChecklistItem(input: {
 
   if (!context) return { ok: false, error: "Task not found." };
 
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanTaskEdit(access, identity, {
+    primaryId: context.assigneeId,
+    helperIds: context.sidekickIds,
+  });
 
   let nextLabel = item.label;
 
@@ -211,7 +219,7 @@ export async function updateTaskChecklistItem(input: {
 export async function deleteTaskChecklistItem(input: {
   itemId: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const itemId = input.itemId.trim();
 
@@ -231,7 +239,11 @@ export async function deleteTaskChecklistItem(input: {
 
   if (!context) return { ok: false, error: "Task not found." };
 
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanTaskEdit(access, identity, {
+    primaryId: context.assigneeId,
+    helperIds: context.sidekickIds,
+  });
 
   const { error } = await admin
     .from("task_checklist_items")

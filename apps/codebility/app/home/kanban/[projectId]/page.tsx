@@ -10,13 +10,12 @@ import KanbanSprintCreateButton from "@/components/home/kanban/KanbanSprintCreat
 import KanbanSprintsPageSkeleton from "@/components/home/kanban/KanbanSprintsPageSkeleton";
 import KanbanSprintsTable from "@/components/home/kanban/KanbanSprintsTable";
 import { SprintSummaryStrip } from "@/components/home/kanban/SprintSummaryStrip";
-import { canManageTasks } from "@/constants/global/permissions";
 import pathsConfig from "@/constants/global/paths";
 import {
   getAccessibleProjectIds,
-  getAccess,
   getProjectAccess,
 } from "@/lib/global/permissions";
+import { getSessionIdentity } from "@/lib/global/session";
 import {
   getCachedProjects,
   getCachedSprints,
@@ -39,10 +38,11 @@ export default function KanbanSprintsPage({ params }: KanbanSprintsPageProps) {
 
 async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
   const { projectId } = await params;
-  const [accessibleProjectIds, { hasFullAccess, roleId }] = await Promise.all([
+  const [accessibleProjectIds, identity] = await Promise.all([
     getAccessibleProjectIds(),
-    getAccess(),
+    getSessionIdentity(),
   ]);
+  const hasFullAccess = identity.access.hasFullAccess;
 
   if (accessibleProjectIds && !accessibleProjectIds.includes(projectId)) {
     redirect(pathsConfig.app.home);
@@ -82,7 +82,7 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
         <KanbanSprintsTable projectId={projectId} sprints={sprints} />
       )}
 
-      <KanbanOverlays canManage={canManageTasks(roleId)} />
+      <KanbanOverlays canManage={canCreate} currentUserId={identity.userId} />
     </div>
   );
 }

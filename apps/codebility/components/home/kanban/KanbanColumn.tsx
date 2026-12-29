@@ -28,9 +28,11 @@ const COLUMN_ACTION_CLASS =
 const KanbanColumn = memo(function KanbanColumn({
   columnId,
   canManage,
+  currentUserId,
 }: {
   columnId: string;
   canManage: boolean;
+  currentUserId: string | null;
 }) {
   const column = useKanbanStore((state) => state.columnsById[columnId]);
   const taskIds = useKanbanStore(
@@ -188,6 +190,7 @@ const KanbanColumn = memo(function KanbanColumn({
                     start={item.start}
                     measureRef={virtualizer.measureElement}
                     canManage={canManage}
+                    currentUserId={currentUserId}
                   />
                 );
               })}

@@ -63,7 +63,13 @@ function createCollisionDetection(
   };
 }
 
-export default function KanbanBoard({ canManage }: { canManage: boolean }) {
+export default function KanbanBoard({
+  canManage,
+  currentUserId,
+}: {
+  canManage: boolean;
+  currentUserId: string | null;
+}) {
   const columnOrder = useKanbanStore((state) => state.columnOrder);
   const api = useKanbanStoreApi();
   const [dragColumns, setDragColumns] = useState<{
@@ -192,7 +198,11 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
                 className="absolute top-0 h-full w-[var(--cb-board-column-width)]"
                 style={{ left: index * COLUMN_STRIDE }}
               >
-                <KanbanColumn columnId={columnId} canManage={canManage} />
+                <KanbanColumn
+                  columnId={columnId}
+                  canManage={canManage}
+                  currentUserId={currentUserId}
+                />
               </div>
             );
           })}

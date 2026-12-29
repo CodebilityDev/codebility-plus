@@ -15,6 +15,7 @@ import {
   deleteTaskAttachment,
   uploadTaskAttachment,
 } from "@/actions/home/kanban/task-assets";
+import { assignTaskToSelf } from "@/actions/home/kanban/tasks";
 import TaskAttachmentsSection from "@/components/home/kanban/TaskAttachmentsSection";
 import TaskChecklistSection from "@/components/home/kanban/TaskChecklistSection";
 import type {
@@ -78,7 +79,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@codevs/ui/select";
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 
 const FIELD_LABEL_CLASS =
   "text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]";
@@ -137,8 +138,10 @@ function isValidHttpUrl(value: string): boolean {
 
 export default function TaskCreateDrawer({
   canManage,
+  currentUserId,
 }: {
   canManage: boolean;
+  currentUserId: string | null;
 }) {
   const isOpen = useModal((state) => state.isOpen);
   const onClose = useModal((state) => state.onClose);
@@ -154,6 +157,7 @@ export default function TaskCreateDrawer({
   const columnName = useKanbanStore((state) =>
     resolvedColumnId ? state.columnsById[resolvedColumnId]?.name : undefined,
   );
+  const isCreateMode = !taskId;
 
   const cacheKey = taskId ?? TASK_PANEL_CREATE_KEY;
   const [cachedPanel] = useState<TaskPanelData | null>(() =>
@@ -207,8 +211,19 @@ export default function TaskCreateDrawer({
   const [assignees, setAssignees] = useState<AssigneeOption[]>(
     () => cachedPanel?.assignees ?? [],
   );
+  const isAssigned = currentUserId
+    ? task
+      ? task.codevId === currentUserId ||
+        task.sidekickIds.includes(currentUserId)
+      : codevId === currentUserId || sidekickIds.includes(currentUserId)
+    : false;
+  const canEditTask = isCreateMode ? canManage : canManage || isAssigned;
+  const canAssignSelf = Boolean(
+    task && !canManage && !isAssigned && currentUserId,
+  );
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -577,6 +592,8 @@ export default function TaskCreateDrawer({
     event.preventDefault();
     setError(null);
 
+    if (!canEditTask) return;
+
     const trimmed = title.trim();
 
     if (!trimmed) {
@@ -675,6 +692,38 @@ export default function TaskCreateDrawer({
     });
   }
 
+  async function handleAssignToSelf() {
+    if (!task || assigning) return;
+
+    setError(null);
+    setAssigning(true);
+
+    try {
+      const result = await assignTaskToSelf({ taskId: task.id });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      api.applyTaskPatch({ tasks: [result.task] });
+      setAssignees((previous) =>
+        previous.some((assignee) => assignee.id === result.assignee.id)
+          ? previous.map((assignee) =>
+              assignee.id === result.assignee.id ? result.assignee : assignee,
+            )
+          : [...previous, result.assignee],
+      );
+      setCodevId(result.task.codevId ?? "");
+      setSidekickIds(result.task.sidekickIds);
+      invalidateTaskPanel(task.id);
+    } catch {
+      setError("Could not assign this task. Try again.");
+    } finally {
+      setAssigning(false);
+    }
+  }
+
   function retryLoad() {
     invalidateTaskPanel(cacheKey);
     setLoadError(null);
@@ -682,7 +731,7 @@ export default function TaskCreateDrawer({
     setReloadKey((count) => count + 1);
   }
 
-  if (!resolvedColumnId || !projectId || !canManage) return null;
+  if (!resolvedColumnId || !projectId || (!taskId && !canManage)) return null;
 
   return (
     <Drawer
@@ -702,7 +751,7 @@ export default function TaskCreateDrawer({
           multiple
           className="hidden"
           aria-label="Upload attachments"
-          disabled={loading || uploadingAttachment}
+          disabled={loading || uploadingAttachment || !canEditTask}
           onChange={(event) => void handleAttachmentFiles(event)}
         />
         <DrawerHeader className="mx-7 mt-7 !flex h-[30px] shrink-0 flex-row items-center justify-between !gap-4 !p-0 !text-left">
@@ -734,6 +783,11 @@ export default function TaskCreateDrawer({
                 : `Adding to: ${columnName ?? "this column"}`}
             </span>
           </DrawerDescription>
+          {task && !canEditTask ? (
+            <p className="text-[12px] leading-4 text-[color:var(--cb-w60)]">
+              View only. Assign yourself to edit and move this task.
+            </p>
+          ) : null}
           {loading ? (
             <TaskPanelSkeleton />
           ) : loadError ? (
@@ -766,7 +820,7 @@ export default function TaskCreateDrawer({
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Enter task title"
-                disabled={loading}
+                disabled={!canEditTask}
                 autoFocus
                 className={FIELD_CONTROL_CLASS}
               />
@@ -796,7 +850,7 @@ export default function TaskCreateDrawer({
               <Select
                 value={priority}
                 onValueChange={setPriority}
-                disabled={loading}
+                disabled={!canEditTask}
               >
                 <SelectTrigger
                   id="task-priority"
@@ -824,7 +878,7 @@ export default function TaskCreateDrawer({
               <Select
                 value={difficulty}
                 onValueChange={setDifficulty}
-                disabled={loading}
+                disabled={!canEditTask}
               >
                 <SelectTrigger
                   id="task-difficulty"
@@ -849,7 +903,11 @@ export default function TaskCreateDrawer({
               <Label htmlFor="task-type" className={FIELD_LABEL_CLASS}>
                 Task Type <span className={REQUIRED_MARK_CLASS}>*</span>
               </Label>
-              <Select value={type} onValueChange={setType} disabled={loading}>
+              <Select
+                value={type}
+                onValueChange={setType}
+                disabled={!canEditTask}
+              >
                 <SelectTrigger id="task-type" className={SELECT_TRIGGER_CLASS}>
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
@@ -876,7 +934,7 @@ export default function TaskCreateDrawer({
               <Select
                 value={skillCategoryId}
                 onValueChange={setSkillCategoryId}
-                disabled={loading}
+                disabled={!canEditTask}
               >
                 <SelectTrigger
                   id="task-skill-category"
@@ -917,7 +975,7 @@ export default function TaskCreateDrawer({
                     return;
                   }
                 }}
-                disabled={loading}
+                disabled={!canEditTask}
                 className={cn(
                   FIELD_CONTROL_CLASS,
                   "text-[color:var(--cb-w60)] [color-scheme:dark]",
@@ -933,7 +991,7 @@ export default function TaskCreateDrawer({
                 onValueChange={(value) =>
                   setTaskVariant(value === "developer" ? "developer" : "regular")
                 }
-                disabled={loading}
+                disabled={!canEditTask}
               >
                 <SelectTrigger
                   id="task-variant"
@@ -963,7 +1021,7 @@ export default function TaskCreateDrawer({
                   value={prLink}
                   onChange={(event) => setPrLink(event.target.value)}
                   placeholder="https://github.com/org/repo/pull/123"
-                  disabled={loading}
+                  disabled={!canEditTask}
                   className={FIELD_CONTROL_CLASS}
                 />
                 <p className="text-[12px] leading-4 text-[color:var(--cb-w40)]">
@@ -984,7 +1042,7 @@ export default function TaskCreateDrawer({
                 value={codevId ? [codevId] : []}
                 initialAssignees={assignees}
                 onChange={(ids) => setCodevId(ids[0] ?? "")}
-                disabled={loading}
+                disabled={!canManage}
               />
             </div>
             <div className="flex flex-col gap-2">
@@ -1000,14 +1058,14 @@ export default function TaskCreateDrawer({
                 value={sidekickIds}
                 initialAssignees={assignees}
                 onChange={setSidekickIds}
-                disabled={loading}
+                disabled={!canManage}
               />
             </div>
           </div>
           <TaskChecklistSection
             items={checklist}
             taskVariant={taskVariant}
-            disabled={loading}
+            disabled={!canEditTask}
             onAdd={handleAddChecklistItem}
             onToggle={handleToggleChecklistItem}
             onHashChange={handleChecklistHashChange}
@@ -1019,13 +1077,13 @@ export default function TaskCreateDrawer({
             <KanbanMarkdownEditor
               value={description}
               onChange={setDescription}
-              disabled={loading}
+              disabled={!canEditTask}
             />
           </div>
           <TaskAttachmentsSection
             attachments={attachments}
             attaching={uploadingAttachment}
-            disabled={loading}
+            disabled={!canEditTask}
             error={attachmentError}
             onAttachFile={() => fileInputRef.current?.click()}
             onRemove={handleRemoveAttachment}
@@ -1041,7 +1099,7 @@ export default function TaskCreateDrawer({
             </>
           )}
           <div className="flex h-10 items-center justify-end gap-[10px]">
-            {task ? (
+            {task && canManage ? (
               <button
                 type="button"
                 onClick={handleDelete}
@@ -1057,7 +1115,6 @@ export default function TaskCreateDrawer({
             <button
               type="button"
               onClick={onClose}
-              disabled={loading}
               className={cn(
                 ACTION_BUTTON_CLASS,
                 "w-[82px] border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3 text-[color:var(--cb-w75)] hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)]",
@@ -1065,16 +1122,42 @@ export default function TaskCreateDrawer({
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={loading || Boolean(loadError)}
-              className={cn(
-                ACTION_BUTTON_CLASS,
-                "min-w-[74px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
-              )}
-            >
-              {task ? "Save" : "Create Task"}
-            </button>
+            {canAssignSelf ? (
+              <button
+                type="button"
+                onClick={() => void handleAssignToSelf()}
+                disabled={assigning || loading || Boolean(loadError)}
+                aria-busy={assigning}
+                className={cn(
+                  ACTION_BUTTON_CLASS,
+                  "min-w-[110px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
+                )}
+              >
+                {assigning ? (
+                  <>
+                    <Loader2
+                      aria-hidden="true"
+                      className="mr-2 h-4 w-4 animate-spin"
+                    />
+                    Assigning...
+                  </>
+                ) : (
+                  "Assign to me"
+                )}
+              </button>
+            ) : null}
+            {canEditTask ? (
+              <button
+                type="submit"
+                disabled={loading || Boolean(loadError) || assigning}
+                className={cn(
+                  ACTION_BUTTON_CLASS,
+                  "min-w-[74px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
+                )}
+              >
+                {task ? "Save" : "Create Task"}
+              </button>
+            ) : null}
           </div>
         </form>
       </DrawerContent>

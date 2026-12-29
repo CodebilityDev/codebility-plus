@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { authorize } from "@/lib/global/authorize";
 import { requireProjectAccess } from "@/lib/global/permissions";
+import { assertKanbanTaskEdit, getKanbanAccess } from "@/lib/home/kanban/permissions";
 import {
   TASK_ASSETS_BUCKET,
   createTaskAssetsAdminClient,
@@ -109,7 +110,11 @@ export async function uploadTaskAttachment(
 
     if (!context) throw new Error("Task not found.");
 
-    await requireProjectAccess(context.projectId, "member");
+    const access = await getKanbanAccess(identity, context.projectId);
+    assertKanbanTaskEdit(access, identity, {
+      primaryId: context.assigneeId,
+      helperIds: context.sidekickIds,
+    });
     projectId = context.projectId;
   }
 
@@ -179,7 +184,11 @@ export async function deleteTaskAttachment(
     const context = await loadTaskAssetContext(attachment.task_id);
 
     if (context) {
-      await requireProjectAccess(context.projectId, "member");
+      const access = await getKanbanAccess(identity, context.projectId);
+      assertKanbanTaskEdit(access, identity, {
+        primaryId: context.assigneeId,
+        helperIds: context.sidekickIds,
+      });
     } else if (attachment.uploaded_by !== identity.userId) {
       throw new Error("Forbidden: not a member of this project");
     }

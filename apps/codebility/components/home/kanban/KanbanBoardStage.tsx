@@ -28,8 +28,10 @@ function KanbanBoardFallback() {
 
 export default function KanbanBoardStage({
   canManage,
+  currentUserId,
 }: {
   canManage: boolean;
+  currentUserId: string | null;
 }) {
   const pathname = usePathname();
 
@@ -50,7 +52,7 @@ export default function KanbanBoardStage({
       }}
     >
       <Suspense fallback={<KanbanBoardFallback />}>
-        <KanbanBoard canManage={canManage} />
+        <KanbanBoard canManage={canManage} currentUserId={currentUserId} />
       </Suspense>
     </ErrorBoundary>
   );

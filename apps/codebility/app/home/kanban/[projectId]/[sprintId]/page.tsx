@@ -12,12 +12,12 @@ import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
 import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadge";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanRealtimeBridge from "@/components/home/kanban/KanbanRealtimeBridge";
-import { canManageTasks } from "@/constants/global/permissions";
 import pathsConfig from "@/constants/global/paths";
 import {
   getAccessibleProjectIds,
-  getAccess,
+  getProjectAccess,
 } from "@/lib/global/permissions";
+import { getSessionIdentity } from "@/lib/global/session";
 import { getBoard } from "@/lib/home/kanban/kanban-cached";
 import { KanbanStoreProvider } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanBoardPageProps } from "@/types/home/kanban/kanban";
@@ -91,10 +91,12 @@ export default function KanbanBoardPage({ params }: KanbanBoardPageProps) {
 
 async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
   const { projectId, sprintId } = await params;
-  const [accessibleProjectIds, { hasFullAccess, roleId }] = await Promise.all([
+  const [accessibleProjectIds, identity, projectAccess] = await Promise.all([
     getAccessibleProjectIds(),
-    getAccess(),
+    getSessionIdentity(),
+    getProjectAccess(projectId),
   ]);
+  const hasFullAccess = identity.access.hasFullAccess;
 
   if (!hasFullAccess && !accessibleProjectIds?.includes(projectId)) {
     redirect(pathsConfig.app.home);
@@ -117,7 +119,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
     redirect(pathsConfig.app.home);
   }
 
-  const canManage = canManageTasks(roleId);
+  const canManage = hasFullAccess || projectAccess.isTeamLeader;
   const sprintName = board.sprintName ?? board.boardName;
   const range = formatSprintRange(board.sprintStartAt, board.sprintEndAt);
   const subtitle = range
@@ -127,7 +129,10 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
   return (
     <KanbanStoreProvider snapshot={board}>
       <KanbanRealtimeBridge boardId={board.boardId} sprintId={board.sprintId} />
-      <KanbanOverlays canManage={canManage} />
+      <KanbanOverlays
+        canManage={canManage}
+        currentUserId={identity.userId}
+      />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-[542px] top-[-470px] z-0 hidden h-[800px] w-[800px] rounded-full bg-[image:var(--cb-board-ambient)] dark:block"
@@ -173,7 +178,10 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
         </div>
       </div>
       <div className="relative z-[2] flex min-h-0 flex-1 flex-col">
-        <KanbanBoardStage canManage={canManage} />
+        <KanbanBoardStage
+          canManage={canManage}
+          currentUserId={identity.userId}
+        />
       </div>
     </KanbanStoreProvider>
   );

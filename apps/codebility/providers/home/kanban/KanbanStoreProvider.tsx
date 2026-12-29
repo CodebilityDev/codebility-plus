@@ -33,6 +33,7 @@ import type {
   NewTaskChecklistInput,
 } from "@/types/home/kanban/kanban";
 import type {
+  KanbanBoardPatch,
   KanbanActionData,
   KanbanMoveBroadcast,
   KanbanMutationPayload,
@@ -97,6 +98,7 @@ export interface KanbanStoreApi {
     name: string,
   ) => Promise<KanbanMutationResult>;
   deleteColumn: (columnId: string) => Promise<KanbanMutationResult>;
+  applyTaskPatch: (patch: KanbanBoardPatch) => void;
   setActiveTask: (taskId: string | null) => void;
   setConnection: (connection: KanbanConnection) => void;
   applyRemoteEvent: (event: KanbanRemoteEvent) => void;
@@ -324,6 +326,19 @@ export function KanbanStoreProvider({
           sprintId: stateRef.current.sprintId,
           columnId,
         }),
+      applyTaskPatch: (patch) => {
+        optimisticRef.current.setAuthoritativeState((current) => {
+          const tasks = patch.tasks?.map((task) => {
+            const existing = current.tasksById[task.id];
+
+            return existing
+              ? { ...task, ticketCode: task.ticketCode ?? existing.ticketCode }
+              : task;
+          });
+
+          return applyKanbanBoardPatch(current, { ...patch, tasks });
+        });
+      },
       setActiveTask: (taskId) => {
         setActiveTaskId(taskId);
       },

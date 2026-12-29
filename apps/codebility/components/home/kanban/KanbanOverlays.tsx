@@ -65,7 +65,13 @@ function LazyDrawer({ children }: { children: ReactNode }) {
   );
 }
 
-export default function KanbanOverlays({ canManage }: { canManage: boolean }) {
+export default function KanbanOverlays({
+  canManage,
+  currentUserId,
+}: {
+  canManage: boolean;
+  currentUserId: string | null;
+}) {
   return (
     <>
       <ModalSlot type="sprintCreateDrawer">
@@ -75,7 +81,10 @@ export default function KanbanOverlays({ canManage }: { canManage: boolean }) {
       </ModalSlot>
       <ModalSlot type="taskCreateDrawer">
         <LazyDrawer>
-          <TaskCreateDrawer canManage={canManage} />
+          <TaskCreateDrawer
+            canManage={canManage}
+            currentUserId={currentUserId}
+          />
         </LazyDrawer>
       </ModalSlot>
       <ModalSlot type="columnCreateDrawer">
