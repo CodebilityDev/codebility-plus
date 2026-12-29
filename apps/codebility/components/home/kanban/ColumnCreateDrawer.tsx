@@ -2,9 +2,6 @@
 
 import type { FormEvent } from "react";
 
-import { toast } from "sonner";
-
-import { createColumn } from "@/actions/home/kanban/columns";
 import { Button } from "@/components/global/ui/button";
 import { useModal } from "@/hooks/global/use-modal";
 import { useColumnActions } from "@/hooks/home/kanban/use-column-actions";
@@ -12,7 +9,6 @@ import {
   useKanbanStore,
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
-import { POSITION_GAP } from "@/utils/home/kanban/position";
 
 import { Input } from "@codevs/ui/input";
 import { Label } from "@codevs/ui/label";
@@ -38,16 +34,13 @@ function readField(data: FormData, field: string) {
 
 export default function ColumnCreateDrawer() {
   const modal = useModal();
-  const store = useKanbanStoreApi();
+  const api = useKanbanStoreApi();
   const { renameColumn, confirmDeleteColumn } = useColumnActions();
 
-  const boardId = readId(modal.data, "boardId");
   const columnId = readId(modal.data, "columnId");
   const column = useKanbanStore((state) =>
     columnId ? state.columnsById[columnId] : undefined,
   );
-
-  if (boardId === null) return null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +48,7 @@ export default function ColumnCreateDrawer() {
     const form = event.currentTarget;
     const name = readField(new FormData(form), "name").trim();
 
-    if (name.length === 0 || !boardId) return;
+    if (name.length === 0) return;
 
     form.reset();
     modal.onClose();
@@ -65,30 +58,7 @@ export default function ColumnCreateDrawer() {
       return;
     }
 
-    const tempId = `optimistic-${crypto.randomUUID()}`;
-    const { columnsById, upsertColumn } = store.getState();
-    const position =
-      Object.values(columnsById).reduce(
-        (highest, column) => Math.max(highest, column.position),
-        0,
-      ) + POSITION_GAP;
-
-    upsertColumn({ id: tempId, name, position });
-
-    try {
-      const column = await createColumn(boardId, name);
-      const next = store.getState();
-
-      next.removeColumn(tempId);
-      next.upsertColumn(column);
-    } catch (caught) {
-      store.getState().removeColumn(tempId);
-      toast.error(
-        caught instanceof Error
-          ? caught.message
-          : "Could not create the column.",
-      );
-    }
+    void api.createColumn(name);
   }
 
   function handleDelete() {

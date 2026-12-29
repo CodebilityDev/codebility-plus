@@ -1,8 +1,7 @@
 "use client";
 
 import { memo, useCallback } from "react";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "@codevs/ui";
 import type { BadgeProps } from "@codevs/ui/badge";
 import { Badge } from "@codevs/ui/badge";
@@ -95,11 +94,14 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
   const {
     attributes,
     listeners,
-    setNodeRef,
-    transform,
-    transition,
+    setNodeRef: setDraggableNodeRef,
     isDragging,
-  } = useSortable({
+  } = useDraggable({
+    id: taskId,
+    data: { type: "task", columnId, index },
+    disabled: !canManage,
+  });
+  const { setNodeRef: setDroppableNodeRef } = useDroppable({
     id: taskId,
     data: { type: "task", columnId, index },
     disabled: !canManage,
@@ -113,10 +115,11 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
 
   const setRefs = useCallback(
     (node: HTMLLIElement | null) => {
-      setNodeRef(node);
+      setDraggableNodeRef(node);
+      setDroppableNodeRef(node);
       measureRef(node);
     },
-    [setNodeRef, measureRef],
+    [setDraggableNodeRef, setDroppableNodeRef, measureRef],
   );
 
   if (!task) {
@@ -132,8 +135,6 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         top: start,
         left: 0,
         right: 0,
-        transform: CSS.Transform.toString(transform),
-        transition,
         touchAction: "manipulation",
       }}
       className={cn(

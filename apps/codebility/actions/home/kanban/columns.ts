@@ -1,124 +1,283 @@
 "use server";
 
-import { updateTag } from "next/cache";
-import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
+import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
+import type {
+  CreateColumnPayload,
+  DeleteColumnPayload,
+  KanbanBoardPatch,
+  UpdateColumnPayload,
+} from "@/types/home/kanban/optimistic";
+import { COLUMN_COLUMNS } from "@/constants/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
 import { requireProjectAccess, requireTaskManager } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
-import type { KanbanColumn } from "@/types/home/kanban/kanban";
+import {
+  completeMutation,
+  conflictResult,
+  currentStateResult,
+  failureResult,
+  resolveSprintBoard,
+} from "@/lib/home/kanban/mutation-context";
+import type { KanbanActionResult } from "@/lib/home/kanban/mutation-context";
 import { POSITION_GAP } from "@/utils/home/kanban/position";
 import { z } from "zod";
 
-const boardIdSchema = z.string().min(1);
-const columnIdSchema = z.string().min(1);
-const nameSchema = z.string().trim().min(1).max(60);
+const columnNameSchema = z.string().trim().min(1).max(60);
 
-async function requireColumnProject(
-  supabase: Awaited<ReturnType<typeof createClientServerComponent>>,
-  columnId: string,
-): Promise<string> {
-  const { data: column, error } = await supabase
-    .from("kanban_columns")
-    .select("board_id, kanban_boards(project_id)")
-    .eq("id", columnId)
-    .single();
+const createColumnActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.null(),
+  payload: z.object({
+    kind: z.literal("createColumn"),
+    sprintId: z.string().min(1),
+    columnId: z.string().min(1),
+    name: columnNameSchema,
+  }),
+});
 
-  if (error) throw error;
+const updateColumnActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.string().nullable(),
+  payload: z.object({
+    kind: z.literal("updateColumn"),
+    sprintId: z.string().min(1),
+    columnId: z.string().min(1),
+    name: columnNameSchema,
+  }),
+});
 
-  const projectId = column.kanban_boards?.project_id;
+const deleteColumnActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.string().nullable(),
+  payload: z.object({
+    kind: z.literal("deleteColumn"),
+    sprintId: z.string().min(1),
+    columnId: z.string().min(1),
+  }),
+});
 
-  if (!projectId) throw new Error("Column not found");
-
-  await requireProjectAccess(projectId, "member");
-
-  return projectId;
+function columnPatch(row: {
+  id: string;
+  name: string;
+  position: number;
+  updated_at: string | null;
+}): KanbanBoardPatch {
+  return {
+    columns: [
+      {
+        id: row.id,
+        name: row.name,
+        position: row.position,
+        updatedAt: row.updated_at,
+      },
+    ],
+  };
 }
 
 export async function createColumn(
-  boardId: string,
-  name: string,
-): Promise<KanbanColumn> {
-  const parsedBoardId = boardIdSchema.parse(boardId);
-  const parsedName = nameSchema.parse(name);
+  input: OptimisticActionInput<CreateColumnPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = createColumnActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid column input.",
+    };
+  }
+
+  const { payload } = parsed.data;
 
   await authorize("kanban");
-  await requireTaskManager();
 
   const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
 
-  const { data: board, error: boardError } = await supabase
-    .from("kanban_boards")
-    .select("project_id")
-    .eq("id", parsedBoardId)
-    .single();
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
 
-  if (boardError) throw boardError;
+  const [existingResult, lastColumnsResult] = await Promise.all([
+    supabase
+      .from("kanban_columns")
+      .select("id, board_id")
+      .eq("id", payload.columnId)
+      .maybeSingle(),
+    supabase
+      .from("kanban_columns")
+      .select("position")
+      .eq("board_id", context.boardId)
+      .order("position", { ascending: false })
+      .limit(1),
+  ]);
 
-  if (!board.project_id) throw new Error("Board not found");
+  if (existingResult.error) throw existingResult.error;
 
-  await requireProjectAccess(board.project_id, "member");
+  const existing = existingResult.data;
 
-  const { data: created, error: createError } = await supabase
-    .rpc("create_kanban_column", {
-      p_board_id: parsedBoardId,
-      p_name: parsedName,
-      p_gap: POSITION_GAP,
+  if (existing) {
+    if (existing.board_id === context.boardId) {
+      return currentStateResult(supabase, payload.sprintId);
+    }
+    return failureResult(supabase, payload.sprintId, "Column already exists.");
+  }
+
+  if (lastColumnsResult.error) throw lastColumnsResult.error;
+
+  const lastColumns = lastColumnsResult.data;
+  const position = (lastColumns[0]?.position ?? 0) + POSITION_GAP;
+
+  const { data: created, error: insertError } = await supabase
+    .from("kanban_columns")
+    .insert({
+      id: payload.columnId,
+      board_id: context.boardId,
+      name: payload.name,
+      position,
     })
+    .select(COLUMN_COLUMNS)
     .single();
 
-  if (createError) throw createError;
+  if (insertError) {
+    if (insertError.code === "23505") {
+      const { data: duplicate, error: duplicateError } = await supabase
+        .from("kanban_columns")
+        .select("id, board_id")
+        .eq("id", payload.columnId)
+        .maybeSingle();
 
-  updateTag(kanbanBoardTag(board.project_id));
-  updateTag(CACHE_TAGS.kanbanProjects);
+      if (duplicateError) throw duplicateError;
 
-  return { id: created.id, name: created.name, position: created.position };
+      if (duplicate) {
+        if (duplicate.board_id === context.boardId) {
+          return currentStateResult(supabase, payload.sprintId);
+        }
+        return failureResult(supabase, payload.sprintId, "Column already exists.");
+      }
+    }
+    throw insertError;
+  }
+
+  return completeMutation(context.projectId, columnPatch(created));
 }
 
 export async function updateColumn(
-  columnId: string,
-  name: string,
-): Promise<KanbanColumn> {
-  const parsedColumnId = columnIdSchema.parse(columnId);
-  const parsedName = nameSchema.parse(name);
+  input: OptimisticActionInput<UpdateColumnPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = updateColumnActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid column input.",
+    };
+  }
+
+  const { baseVersion, payload } = parsed.data;
 
   await authorize("kanban");
-  await requireTaskManager();
 
   const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
 
-  const projectId = await requireColumnProject(supabase, parsedColumnId);
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
 
-  const { data: updated, error: updateError } = await supabase
+  const { data: column, error: columnError } = await supabase
     .from("kanban_columns")
-    .update({ name: parsedName })
-    .eq("id", parsedColumnId)
-    .select("id, name, position")
-    .single();
+    .select("id, board_id, updated_at")
+    .eq("id", payload.columnId)
+    .maybeSingle();
+
+  if (columnError) throw columnError;
+
+  if (!column) {
+    return failureResult(supabase, payload.sprintId, "Column no longer exists.");
+  }
+
+  if (column.board_id !== context.boardId) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Column not found on this board.",
+    );
+  }
+
+  if (column.updated_at !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  const baseQuery = supabase
+    .from("kanban_columns")
+    .update({ name: payload.name, updated_at: new Date().toISOString() })
+    .eq("id", payload.columnId)
+    .eq("board_id", context.boardId);
+
+  const { data: updated, error: updateError } =
+    baseVersion === null
+      ? await baseQuery.is("updated_at", null).select(COLUMN_COLUMNS)
+      : await baseQuery.eq("updated_at", baseVersion).select(COLUMN_COLUMNS);
 
   if (updateError) throw updateError;
 
-  updateTag(kanbanBoardTag(projectId));
-  updateTag(CACHE_TAGS.kanbanProjects);
+  const updatedColumn = updated[0];
 
-  return { id: updated.id, name: updated.name, position: updated.position };
+  if (!updatedColumn) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  return completeMutation(context.projectId, columnPatch(updatedColumn));
 }
 
-export async function deleteColumn(columnId: string): Promise<void> {
-  const parsedColumnId = columnIdSchema.parse(columnId);
+export async function deleteColumn(
+  input: OptimisticActionInput<DeleteColumnPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = deleteColumnActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid column input.",
+    };
+  }
+
+  const { baseVersion, payload } = parsed.data;
 
   await authorize("kanban");
-  await requireTaskManager();
 
   const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
 
-  const projectId = await requireColumnProject(supabase, parsedColumnId);
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
+
+  const { data: column, error: columnError } = await supabase
+    .from("kanban_columns")
+    .select("id, board_id, updated_at")
+    .eq("id", payload.columnId)
+    .maybeSingle();
+
+  if (columnError) throw columnError;
+  if (!column) return currentStateResult(supabase, payload.sprintId);
+
+  if (column.board_id !== context.boardId) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Column not found on this board.",
+    );
+  }
+
+  if (column.updated_at !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
 
   const { error: deleteError } = await supabase.rpc("delete_kanban_column", {
-    p_column_id: parsedColumnId,
+    p_column_id: payload.columnId,
   });
 
   if (deleteError) throw deleteError;
 
-  updateTag(kanbanBoardTag(projectId));
-  updateTag(CACHE_TAGS.kanbanProjects);
+  return completeMutation(context.projectId, {
+    removedColumnIds: [payload.columnId],
+  });
 }

@@ -59,10 +59,8 @@ Short version:
    loaders already comply.
 3. User-specific reads use React `cache()` for per-request dedupe and must
    **not** use `"use cache"`.
-4. No client-side data fetching. `@tanstack/react-query` is still in
-   `apps/codebility/package.json` **on purpose** — the dependency was kept for
-   possible future use, but nothing imports it. `grep` should return only
-   `package.json`.
+4. No client-side data fetching. `@tanstack/react-query` is not installed;
+   use React Server Components and Server Actions for server state.
 5. URL-driven pagination and filters, with `useTransition` plus that section's
    skeleton while pending.
 6. `experimental.staleTimes.dynamic = 30` in

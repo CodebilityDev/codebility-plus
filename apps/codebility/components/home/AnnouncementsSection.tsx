@@ -1,28 +1,11 @@
+import { Suspense } from "react";
+
 import { Card } from "@codevs/ui/card";
 
-interface Announcement {
-  id: string;
-  title: string;
-  description: string;
-  author: string;
-}
-
-const mockAnnouncements: Announcement[] = [
-  {
-    id: "1",
-    title: "Sprint 3 kickoff — Monday 10am",
-    description:
-      "Bring your Sprint 2 retro notes. Board link will be posted here.",
-    author: "Posted by you · Today",
-  },
-  {
-    id: "2",
-    title: "New: Members page is live",
-    description:
-      "Browse the directory, see who's on which project, and say hi.",
-    author: "Posted by you · Nov 18",
-  },
-];
+import { AnnouncementBlocksSkeleton } from "@/components/home/DashboardSkeletons";
+import { getHomeAnnouncements } from "@/lib/home/dashboard-cached";
+import type { HomeAnnouncementItem } from "@/types/home/dashboard";
+import { formatAnnouncementMeta } from "@/utils/home/dashboard";
 
 export function AnnouncementsSection() {
   return (
@@ -38,24 +21,47 @@ export function AnnouncementsSection() {
         Announcements
       </h2>
 
-      <ul className="space-y-2" role="list">
-        {mockAnnouncements.map((item) => (
-          <li
-            key={item.id}
-            className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3"
-          >
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-              {item.title}
-            </h3>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {item.description}
-            </p>
-            <p className="mt-2 text-[10px] text-gray-400 dark:text-neutral-500">
-              {item.author}
-            </p>
-          </li>
-        ))}
-      </ul>
+      <Suspense fallback={<AnnouncementBlocksSkeleton />}>
+        <AnnouncementList />
+      </Suspense>
     </Card>
+  );
+}
+
+async function AnnouncementList() {
+  const announcements = await getHomeAnnouncements();
+
+  if (announcements.length === 0) {
+    return (
+      <p className="py-2 text-sm text-gray-500 dark:text-gray-400">
+        No announcements yet.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="space-y-2" role="list">
+      {announcements.map((item) => (
+        <AnnouncementRow key={item.id} item={item} />
+      ))}
+    </ul>
+  );
+}
+
+function AnnouncementRow({ item }: { item: HomeAnnouncementItem }) {
+  return (
+    <li className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-3">
+      <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+        {item.title}
+      </h3>
+      {item.description ? (
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {item.description}
+        </p>
+      ) : null}
+      <p className="mt-2 text-[10px] text-gray-400 dark:text-neutral-500">
+        {formatAnnouncementMeta(item.category, item.updatedAt)}
+      </p>
+    </li>
   );
 }

@@ -12,7 +12,7 @@ import {
   COLUMN_COLUMNS,
   PROJECT_COLUMNS,
   SPRINT_COLUMNS,
-  TASK_COLUMNS,
+  TASK_DETAIL_COLUMNS,
 } from "@/constants/home/kanban/kanban";
 import {
   CACHE_TAGS,
@@ -149,46 +149,59 @@ export async function loadBoardSnapshot(
   if (sprintError) throw sprintError;
   if (!sprint?.board_id) return null;
 
-  const { data: board, error: boardError } = await supabase
-    .from("kanban_boards")
-    .select(BOARD_COLUMNS)
-    .eq("id", sprint.board_id)
-    .maybeSingle();
+  const projectPromise = sprint.project_id
+    ? supabase
+        .from("projects")
+        .select(PROJECT_COLUMNS)
+        .eq("id", sprint.project_id)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
 
-  if (boardError) throw boardError;
-  if (!board) return null;
+  const [boardResult, columnsResult, tasksResult, projectResult] =
+    await Promise.all([
+      supabase
+        .from("kanban_boards")
+        .select(BOARD_COLUMNS)
+        .eq("id", sprint.board_id)
+        .maybeSingle(),
+      supabase
+        .from("kanban_columns")
+        .select(COLUMN_COLUMNS)
+        .eq("board_id", sprint.board_id)
+        .order("position", { ascending: true }),
+      supabase
+        .from("tasks")
+        .select(TASK_DETAIL_COLUMNS)
+        .eq("board_id", sprint.board_id)
+        .eq("is_archive", false)
+        .order("position", { ascending: true }),
+      projectPromise,
+    ]);
 
+  if (boardResult.error) throw boardResult.error;
+  if (!boardResult.data) return null;
+  if (columnsResult.error) throw columnsResult.error;
+  if (tasksResult.error) throw tasksResult.error;
+  if (projectResult.error) throw projectResult.error;
+
+  const board = boardResult.data;
   const projectId = sprint.project_id ?? board.project_id;
   if (!projectId) return null;
 
-  const { data: project, error: projectError } = await supabase
-    .from("projects")
-    .select(PROJECT_COLUMNS)
-    .eq("id", projectId)
-    .maybeSingle();
+  let project = projectResult.data;
 
-  if (projectError) throw projectError;
+  if (!project) {
+    const { data: fallbackProject, error: projectError } = await supabase
+      .from("projects")
+      .select(PROJECT_COLUMNS)
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (projectError) throw projectError;
+    project = fallbackProject;
+  }
+
   if (!project) return null;
-
-  const { data: columns, error: columnsError } = await supabase
-    .from("kanban_columns")
-    .select(COLUMN_COLUMNS)
-    .eq("board_id", board.id)
-    .order("position", { ascending: true });
-
-  if (columnsError) throw columnsError;
-
-  const { data: tasks, error: tasksError } = await supabase
-    .from("tasks")
-    .select(TASK_COLUMNS)
-    .in(
-      "kanban_column_id",
-      columns.map((column) => column.id),
-    )
-    .eq("is_archive", false)
-    .order("position", { ascending: true });
-
-  if (tasksError) throw tasksError;
 
   return {
     boardId: board.id,
@@ -197,30 +210,32 @@ export async function loadBoardSnapshot(
     projectName: project.name,
     sprintId: sprint.id,
     sprintName: sprint.name,
-    columns: columns.map((column) => ({
+    columns: columnsResult.data.map((column) => ({
       id: column.id,
       name: column.name,
       position: column.position,
+      updatedAt: column.updated_at,
     })),
-    tasks: tasks.flatMap((task) =>
+    tasks: tasksResult.data.flatMap((task) =>
       task.kanban_column_id
         ? [
             {
               id: task.id,
               title: task.title,
-              description: null,
+              description: task.description,
               columnId: task.kanban_column_id,
               position: task.position,
               priority: task.priority,
-              codevId: null,
+              codevId: task.codev_id,
               dueDate: task.due_date,
               updatedAt: task.updated_at,
-              difficulty: null,
-              points: null,
-              type: null,
-              skillCategoryId: null,
-              deadline: null,
-              sidekickIds: [],
+              version: task.version,
+              difficulty: task.difficulty,
+              points: task.points,
+              type: task.type,
+              skillCategoryId: task.skill_category_id,
+              deadline: task.deadline,
+              sidekickIds: task.sidekick_ids ?? [],
             },
           ]
         : [],

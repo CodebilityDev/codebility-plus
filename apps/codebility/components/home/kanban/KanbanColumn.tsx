@@ -2,10 +2,6 @@
 
 import { memo, useCallback, useRef } from "react";
 import { useDroppable } from "@dnd-kit/core";
-import {
-  SortableContext,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { Range } from "@tanstack/react-virtual";
 import { MoreVertical, Plus } from "lucide-react";
@@ -157,7 +153,6 @@ const KanbanColumn = memo(function KanbanColumn({
             No issues
           </div>
         ) : (
-          <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
             <ul
               className="relative shrink-0 list-none"
               style={{ height: virtualizer.getTotalSize() }}
@@ -180,7 +175,6 @@ const KanbanColumn = memo(function KanbanColumn({
                 );
               })}
             </ul>
-          </SortableContext>
         )}
       </CardContent>
     </Card>

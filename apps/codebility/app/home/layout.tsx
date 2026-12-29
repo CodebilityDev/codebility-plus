@@ -10,9 +10,7 @@ import { Toaster } from "sonner";
 import ToastNotification from "@/components/home/HomeToastNotification";
 import ConditionalMainWrapper from "@/components/home/ConditionalMainWrapper";
 import DynamicMainContent from "@/components/home/DynamicMainContent";
-import HomeNavbar from "@/components/home/HomeNavbar";
 import HomeSidebar from "@/components/home/HomeSidebar";
-import NavbarSkeleton from "@/components/home/NavbarSkeleton";
 import SidebarErrorFallback from "@/components/home/SidebarErrorFallback";
 import SidebarSkeleton from "@/components/home/SidebarSkeleton";
 import type { HomeLayoutProps } from "@/types/home/home";
@@ -33,17 +31,6 @@ export default function HomeLayout({ children }: HomeLayoutProps) {
           }}
         />
         <div className="background-light850_dark100 flex min-h-screen flex-col overflow-hidden">
-          <ErrorBoundary
-            fallback={
-              <div className="p-4 text-center">
-                Navigation failed to load
-              </div>
-            }
-          >
-            <Suspense fallback={<NavbarSkeleton />}>
-              <HomeNavbar />
-            </Suspense>
-          </ErrorBoundary>
           <div className="flex flex-1 overflow-hidden">
             <ErrorBoundary
               fallback={<SidebarErrorFallback />}

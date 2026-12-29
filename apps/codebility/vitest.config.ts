@@ -24,6 +24,8 @@ export default defineConfig({
       "components/global/assistant/__tests__/**/*.test.ts",
       "components/global/assistant/slime/__tests__/**/*.test.ts",
       "utils/**/__tests__/**/*.test.ts",
+      "lib/__tests__/**/*.test.ts",
+      "hooks/__tests__/**/*.test.ts",
     ],
   },
 });

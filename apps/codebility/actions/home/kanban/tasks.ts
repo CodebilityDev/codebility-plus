@@ -1,37 +1,37 @@
 "use server";
-import { authorize } from "@/lib/global/authorize";
 
-import { updateTag } from "next/cache";
-import {
-  TASK_COLUMNS,
-  TASK_DETAIL_COLUMNS,
-} from "@/constants/home/kanban/kanban";
-import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
-import { requireProjectAccessForEntities, requireTaskManager } from "@/lib/global/permissions";
-import { createClientServerComponent } from "@/lib/global/supabase-server";
+import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
+import type { Database } from "@/types/global/supabase";
 import type { KanbanTask } from "@/types/home/kanban/kanban";
-import { toKanbanTask } from "@/utils/home/kanban/task";
+import type {
+  CreateTaskPayload,
+  DeleteTaskPayload,
+  KanbanBoardPatch,
+  MoveTaskPayload,
+  UpdateTaskPayload,
+} from "@/types/home/kanban/optimistic";
+import { authorize } from "@/lib/global/authorize";
+import { requireProjectAccess, requireProjectAccessForEntities, requireTaskManager } from "@/lib/global/permissions";
+import { createClientServerComponent } from "@/lib/global/supabase-server";
+import {
+  completeMutation,
+  conflictResult,
+  currentStateResult,
+  failureResult,
+  resolveSprintBoard,
+  scheduleTaskActivity,
+} from "@/lib/home/kanban/mutation-context";
+import type { KanbanClient, KanbanActionResult } from "@/lib/home/kanban/mutation-context";
+import { TASK_DETAIL_COLUMNS } from "@/constants/home/kanban/kanban";
 import {
   assignPositions,
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
+import { toKanbanTask } from "@/utils/home/kanban/task";
 import { z } from "zod";
 
-const moveTaskInput = z.object({
-  taskId: z.string().min(1),
-  toColumnId: z.string().min(1),
-  beforeTaskId: z.string().min(1).nullable(),
-  afterTaskId: z.string().min(1).nullable(),
-});
-
-const syncTaskMovesInput = z.object({
-  moves: z.array(moveTaskInput).min(1).max(100),
-});
-
-const createTaskInput = z.object({
-  columnId: z.string().min(1),
-  title: z.string().trim().min(1),
+const optionalTaskFields = {
   description: z.string().optional(),
   priority: z.string().optional(),
   difficulty: z.string().optional(),
@@ -41,23 +41,109 @@ const createTaskInput = z.object({
   deadline: z.string().min(1).optional(),
   codevId: z.string().min(1).optional(),
   sidekickIds: z.array(z.string().min(1)).optional(),
+};
+
+const moveTaskActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.number().int().nullable(),
+  payload: z.object({
+    kind: z.literal("moveTask"),
+    sprintId: z.string().min(1),
+    taskId: z.string().min(1),
+    toColumnId: z.string().min(1),
+    beforeTaskId: z.string().min(1).nullable(),
+    afterTaskId: z.string().min(1).nullable(),
+  }),
 });
 
-const updateTaskInput = z.object({
-  taskId: z.string().min(1),
-  title: z.string().trim().min(1).optional(),
-  description: z.string().optional(),
-  priority: z.string().optional(),
-  difficulty: z.string().optional(),
-  points: z.number().int().min(0).optional(),
-  type: z.string().optional(),
-  skillCategoryId: z.string().min(1).optional(),
-  deadline: z.string().min(1).optional(),
-  codevId: z.string().min(1).optional(),
-  sidekickIds: z.array(z.string().min(1)).optional(),
+const createTaskActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.null(),
+  payload: z.object({
+    kind: z.literal("createTask"),
+    sprintId: z.string().min(1),
+    taskId: z.string().min(1),
+    columnId: z.string().min(1),
+    title: z.string().trim().min(1),
+    ...optionalTaskFields,
+  }),
+});
+
+const updateTaskActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.number().int().nullable(),
+  payload: z.object({
+    kind: z.literal("updateTask"),
+    sprintId: z.string().min(1),
+    taskId: z.string().min(1),
+    title: z.string().trim().min(1).optional(),
+    ...optionalTaskFields,
+  }),
+});
+
+const deleteTaskActionSchema = z.object({
+  mutationId: z.string().min(1),
+  baseVersion: z.number().int().nullable(),
+  payload: z.object({
+    kind: z.literal("deleteTask"),
+    sprintId: z.string().min(1),
+    taskId: z.string().min(1),
+  }),
 });
 
 const taskIdSchema = z.string().min(1);
+
+function invalidInput(error: z.ZodError): KanbanActionResult {
+  return {
+    ok: false,
+    error: error.issues[0]?.message ?? "Invalid task input.",
+  };
+}
+
+function taskPatch(
+  rows: Parameters<typeof toKanbanTask>[0][],
+): KanbanBoardPatch {
+  const tasks = rows.flatMap((row) => {
+    const task = toKanbanTask(row);
+    return task ? [task] : [];
+  });
+
+  return { tasks };
+}
+
+async function existingTaskResult(
+  supabase: KanbanClient,
+  boardId: string,
+  sprintId: string,
+  taskId: string,
+): Promise<KanbanActionResult | null> {
+  const { data: existing, error } = await supabase
+    .from("tasks")
+    .select("id, kanban_column_id")
+    .eq("id", taskId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!existing) return null;
+
+  if (!existing.kanban_column_id) {
+    return failureResult(supabase, sprintId, "Task ID is already in use.");
+  }
+
+  const { data: column, error: columnError } = await supabase
+    .from("kanban_columns")
+    .select("id, board_id")
+    .eq("id", existing.kanban_column_id)
+    .maybeSingle();
+
+  if (columnError) throw columnError;
+
+  if (column?.board_id === boardId) {
+    return currentStateResult(supabase, sprintId);
+  }
+
+  return failureResult(supabase, sprintId, "Task ID is already in use.");
+}
 
 export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> {
   const id = taskIdSchema.parse(taskId);
@@ -88,6 +174,7 @@ export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> 
     codevId: data.codev_id,
     dueDate: data.due_date,
     updatedAt: data.updated_at,
+    version: data.version,
     difficulty: data.difficulty,
     points: data.points,
     type: data.type,
@@ -97,332 +184,446 @@ export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> 
   };
 }
 
-export async function syncTaskMoves(input: {
-  moves: {
-    taskId: string;
-    toColumnId: string;
-    beforeTaskId: string | null;
-    afterTaskId: string | null;
-  }[];
-}): Promise<void> {
-  const { moves } = syncTaskMovesInput.parse(input);
+export async function moveTask(
+  input: OptimisticActionInput<MoveTaskPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = moveTaskActionSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
 
-  await authorize("kanban");
-  await requireTaskManager();
-  const projectIds = await requireProjectAccessForEntities({
-    taskIds: moves.map((move) => move.taskId),
-    columnIds: moves.map((move) => move.toColumnId),
-  });
+  const { baseVersion, payload } = parsed.data;
+
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
+  const [context, taskResult] = await Promise.all([
+    resolveSprintBoard(supabase, payload.sprintId),
+    supabase
+      .from("tasks")
+      .select("id, kanban_column_id, position, version, is_archive")
+      .eq("id", payload.taskId)
+      .maybeSingle(),
+  ]);
+  if (!context) return { ok: false, error: "Sprint board not found." };
+
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
+
+  if (taskResult.error) throw taskResult.error;
+
+  const task = taskResult.data;
+  if (!task) {
+    return failureResult(supabase, payload.sprintId, "Task no longer exists.");
+  }
+  if (task.is_archive || !task.kanban_column_id) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Task is no longer on this board.",
+    );
+  }
+
+  if (task.version !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  const sourceColumnId = task.kanban_column_id;
+  const columnIds = [...new Set([sourceColumnId, payload.toColumnId])];
+
+  const [columnsResult, columnTasksResult] = await Promise.all([
+    supabase
+      .from("kanban_columns")
+      .select("id, board_id")
+      .in("id", columnIds),
+    supabase
+      .from("tasks")
+      .select("id, kanban_column_id, position")
+      .in("kanban_column_id", columnIds)
+      .eq("is_archive", false)
+      .order("position", { ascending: true }),
+  ]);
+
+  if (columnsResult.error) throw columnsResult.error;
+  if (columnTasksResult.error) throw columnTasksResult.error;
+
+  const columnBoardById = new Map(
+    columnsResult.data.map((column) => [column.id, column.board_id]),
+  );
+
+  if (columnBoardById.get(sourceColumnId) !== context.boardId) {
+    return failureResult(supabase, payload.sprintId, "Task is not on this board.");
+  }
+
+  if (columnBoardById.get(payload.toColumnId) !== context.boardId) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Column not found on this board.",
+    );
+  }
+
+  const columnTasks = columnTasksResult.data;
+
+  const columns = new Map<string, { id: string; position: number }[]>();
+
+  for (const columnId of columnIds) columns.set(columnId, []);
+
+  for (const row of columnTasks) {
+    if (!row.kanban_column_id) continue;
+    const list = columns.get(row.kanban_column_id);
+    if (!list) continue;
+    list.push({ id: row.id, position: row.position });
+  }
+
+  const sourceList = columns.get(sourceColumnId);
+  const destinationList = columns.get(payload.toColumnId);
+
+  if (!sourceList || !destinationList) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Board columns could not be resolved.",
+    );
+  }
+
+  const sourceIndex = sourceList.findIndex((row) => row.id === payload.taskId);
+  if (sourceIndex !== -1) sourceList.splice(sourceIndex, 1);
+
+  const targetIndex = resolveIndex(
+    destinationList.map((row) => row.id),
+    payload.beforeTaskId,
+    payload.afterTaskId,
+  );
+
+  const plan = resolvePosition(
+    destinationList[targetIndex - 1]?.position ?? null,
+    destinationList[targetIndex]?.position ?? null,
+  );
+
+  let movedPosition = plan.position;
+  const renumbered: { id: string; position: number }[] = [];
+
+  if (plan.renumber) {
+    const orderedIds = destinationList.map((row) => row.id);
+    orderedIds.splice(targetIndex, 0, payload.taskId);
+    const positions = assignPositions(orderedIds);
+    const moved = positions.find((row) => row.id === payload.taskId);
+
+    if (!moved) {
+      return failureResult(
+        supabase,
+        payload.sprintId,
+        "Could not resolve the task position.",
+      );
+    }
+
+    movedPosition = moved.position;
+
+    for (const row of positions) {
+      if (row.id !== payload.taskId) renumbered.push(row);
+    }
+  }
+
   const updatedAt = new Date().toISOString();
 
-  const movedIds = moves.map((move) => move.taskId);
-
-  const { data: located, error: locateError } = await supabase
+  const { data: movedRows, error: moveError } = await supabase
     .from("tasks")
-    .select("id, title, kanban_column_id, position")
-    .in("id", movedIds)
-    .eq("is_archive", false);
+    .update({
+      kanban_column_id: payload.toColumnId,
+      position: movedPosition,
+      updated_at: updatedAt,
+    })
+    .eq("id", payload.taskId)
+    .eq("version", baseVersion)
+    .select(TASK_DETAIL_COLUMNS);
 
-  if (locateError) throw locateError;
-
-  const affectedColumnIds = [
-    ...new Set([
-      ...moves.map((move) => move.toColumnId),
-      ...located.flatMap((task) =>
-        task.kanban_column_id ? [task.kanban_column_id] : [],
-      ),
-    ]),
-  ];
-
-  const { data: columnTasks, error: columnError } = await supabase
-    .from("tasks")
-    .select(TASK_COLUMNS)
-    .in("kanban_column_id", affectedColumnIds)
-    .eq("is_archive", false)
-    .order("position", { ascending: true });
-
-  if (columnError) throw columnError;
-
-  const locatedIds = new Set(located.map((task) => task.id));
-  const titleById = new Map<string, string>();
-  const columns = new Map<string, { id: string; position: number }[]>();
-  const columnIdByTaskId = new Map<string, string>();
-
-  for (const columnId of affectedColumnIds) columns.set(columnId, []);
-
-  for (const task of located) titleById.set(task.id, task.title);
-
-  for (const task of columnTasks) {
-    const columnId = task.kanban_column_id;
-
-    if (!columnId) continue;
-
-    const column = columns.get(columnId);
-
-    if (!column) continue;
-
-    titleById.set(task.id, task.title);
-    columnIdByTaskId.set(task.id, columnId);
-    column.push({ id: task.id, position: task.position });
+  if (moveError) throw moveError;
+  if (movedRows.length === 0) {
+    return conflictResult(supabase, payload.sprintId);
   }
 
-  const changes = new Map<string, { columnId: string; position: number }>();
+  const renumberedRows = await Promise.all(
+    renumbered.map(async (row) => {
+      const { data: updatedRows, error: renumberError } = await supabase
+        .from("tasks")
+        .update({ position: row.position, updated_at: updatedAt })
+        .eq("id", row.id)
+        .eq("kanban_column_id", payload.toColumnId)
+        .eq("is_archive", false)
+        .select(TASK_DETAIL_COLUMNS);
 
-  for (const move of moves) {
-    const { taskId, toColumnId, beforeTaskId, afterTaskId } = move;
+      if (renumberError) throw renumberError;
 
-    if (!locatedIds.has(taskId)) continue;
+      return updatedRows;
+    }),
+  );
 
-    const sourceColumnId = columnIdByTaskId.get(taskId);
-
-    if (sourceColumnId) {
-      const source = columns.get(sourceColumnId);
-
-      if (source) {
-        const sourceIndex = source.findIndex((row) => row.id === taskId);
-
-        if (sourceIndex !== -1) source.splice(sourceIndex, 1);
-      }
-
-      columnIdByTaskId.delete(taskId);
-    }
-
-    const destination = columns.get(toColumnId);
-
-    if (!destination) continue;
-
-    const targetIndex = resolveIndex(
-      destination.map((row) => row.id),
-      beforeTaskId,
-      afterTaskId,
-    );
-
-    const plan = resolvePosition(
-      destination[targetIndex - 1]?.position ?? null,
-      destination[targetIndex]?.position ?? null,
-    );
-
-    if (plan.renumber) {
-      const orderedIds = destination.map((row) => row.id);
-      orderedIds.splice(targetIndex, 0, taskId);
-
-      const positions = assignPositions(orderedIds);
-
-      columns.set(toColumnId, positions);
-
-      for (const row of positions) {
-        columnIdByTaskId.set(row.id, toColumnId);
-        changes.set(row.id, { columnId: toColumnId, position: row.position });
-      }
-    } else {
-      destination.splice(targetIndex, 0, {
-        id: taskId,
-        position: plan.position,
-      });
-      columnIdByTaskId.set(taskId, toColumnId);
-      changes.set(taskId, { columnId: toColumnId, position: plan.position });
-    }
-  }
-
-  const rows = [...changes].flatMap(([id, change]) => {
-    const title = titleById.get(id);
-
-    if (title === undefined) return [];
-
-    return [
-      {
-        id,
-        title,
-        kanban_column_id: change.columnId,
-        position: change.position,
-        updated_at: updatedAt,
-      },
-    ];
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_moved",
+    oldValue: {
+      columnId: sourceColumnId,
+      position: task.position,
+    },
+    newValue: {
+      columnId: payload.toColumnId,
+      position: movedPosition,
+    },
   });
 
-  if (rows.length > 0) {
-    const { error: upsertError } = await supabase.from("tasks").upsert(rows);
-
-    if (upsertError) throw upsertError;
-  }
-
-  for (const projectId of projectIds) {
-    updateTag(kanbanBoardTag(projectId));
-    updateTag(CACHE_TAGS.kanbanProjects);
-  }
+  return completeMutation(
+    context.projectId,
+    taskPatch([...movedRows, ...renumberedRows.flat()]),
+  );
 }
 
-export async function createTask(input: {
-  columnId: string;
-  title: string;
-  description?: string;
-  priority?: string;
-  difficulty?: string;
-  points?: number;
-  type?: string;
-  skillCategoryId?: string;
-  deadline?: string;
-  codevId?: string;
-  sidekickIds?: string[];
-}): Promise<KanbanTask> {
-  const {
-    columnId,
-    title,
-    description,
-    priority,
-    difficulty,
-    points,
-    type,
-    skillCategoryId,
-    deadline,
-    codevId,
-    sidekickIds,
-  } = createTaskInput.parse(input);
+export async function createTask(
+  input: OptimisticActionInput<CreateTaskPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = createTaskActionSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
 
-  await authorize("kanban");
-  await requireTaskManager();
-  const projectIds = await requireProjectAccessForEntities({
-    columnIds: [columnId],
-  });
+  const { payload } = parsed.data;
+
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
 
-  const { data: lastTasks, error } = await supabase
-    .from("tasks")
-    .select("position")
-    .eq("kanban_column_id", columnId)
-    .order("position", { ascending: false })
-    .limit(1);
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
 
-  if (error) throw error;
+  const [columnResult, existingResult, lastTasksResult] = await Promise.all([
+    supabase
+      .from("kanban_columns")
+      .select("id, board_id")
+      .eq("id", payload.columnId)
+      .maybeSingle(),
+    existingTaskResult(
+      supabase,
+      context.boardId,
+      payload.sprintId,
+      payload.taskId,
+    ),
+    supabase
+      .from("tasks")
+      .select("position")
+      .eq("kanban_column_id", payload.columnId)
+      .order("position", { ascending: false })
+      .limit(1),
+  ]);
+
+  if (columnResult.error) throw columnResult.error;
+  if (columnResult.data?.board_id !== context.boardId) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Column not found on this board.",
+    );
+  }
+
+  if (existingResult) return existingResult;
+
+  if (lastTasksResult.error) throw lastTasksResult.error;
+
+  const lastTasks = lastTasksResult.data;
 
   const plan = resolvePosition(lastTasks[0]?.position ?? null, null);
-
   const { data: created, error: insertError } = await supabase
     .from("tasks")
     .insert({
-      kanban_column_id: columnId,
-      title,
-      description,
-      priority,
-      difficulty,
-      points,
-      type,
-      skill_category_id: skillCategoryId,
-      deadline,
-      codev_id: codevId,
-      sidekick_ids: sidekickIds,
+      id: payload.taskId,
+      kanban_column_id: payload.columnId,
+      title: payload.title,
+      description: payload.description,
+      priority: payload.priority,
+      difficulty: payload.difficulty,
+      points: payload.points,
+      type: payload.type,
+      skill_category_id: payload.skillCategoryId,
+      deadline: payload.deadline,
+      codev_id: payload.codevId,
+      sidekick_ids: payload.sidekickIds,
       position: plan.position,
-    })
-    .select("*")
-    .single();
-
-  if (insertError) throw insertError;
-
-  const task = toKanbanTask(created);
-
-  if (!task) throw new Error("Could not create the task.");
-
-  for (const projectId of projectIds) {
-    updateTag(kanbanBoardTag(projectId));
-    updateTag(CACHE_TAGS.kanbanProjects);
-  }
-
-  return task;
-}
-
-export async function updateTask(input: {
-  taskId: string;
-  title?: string;
-  description?: string;
-  priority?: string;
-  difficulty?: string;
-  points?: number;
-  type?: string;
-  skillCategoryId?: string;
-  deadline?: string;
-  codevId?: string;
-  sidekickIds?: string[];
-}): Promise<void> {
-  const {
-    taskId,
-    title,
-    description,
-    priority,
-    difficulty,
-    points,
-    type,
-    skillCategoryId,
-    deadline,
-    codevId,
-    sidekickIds,
-  } = updateTaskInput.parse(input);
-
-  await authorize("kanban");
-  await requireTaskManager();
-  const projectIds = await requireProjectAccessForEntities({
-    taskIds: [taskId],
-  });
-
-  if (
-    title === undefined &&
-    description === undefined &&
-    priority === undefined &&
-    difficulty === undefined &&
-    points === undefined &&
-    type === undefined &&
-    skillCategoryId === undefined &&
-    deadline === undefined &&
-    codevId === undefined &&
-    sidekickIds === undefined
-  ) {
-    return;
-  }
-
-  const supabase = await createClientServerComponent();
-
-  const { error } = await supabase
-    .from("tasks")
-    .update({
-      title,
-      description,
-      priority,
-      difficulty,
-      points,
-      type,
-      skill_category_id: skillCategoryId,
-      deadline,
-      codev_id: codevId,
-      sidekick_ids: sidekickIds,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", taskId);
+    .select(TASK_DETAIL_COLUMNS)
+    .single();
 
-  if (error) throw error;
-
-  for (const projectId of projectIds) {
-    updateTag(kanbanBoardTag(projectId));
-    updateTag(CACHE_TAGS.kanbanProjects);
+  if (insertError) {
+    if (insertError.code === "23505") {
+      const raceResult = await existingTaskResult(
+        supabase,
+        context.boardId,
+        payload.sprintId,
+        payload.taskId,
+      );
+      if (raceResult) return raceResult;
+    }
+    throw insertError;
   }
+
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_created",
+    newValue: {
+      columnId: payload.columnId,
+      title: payload.title,
+    },
+  });
+
+  return completeMutation(context.projectId, taskPatch([created]));
 }
 
-export async function deleteTask(taskId: string): Promise<void> {
-  const id = taskIdSchema.parse(taskId);
+export async function updateTask(
+  input: OptimisticActionInput<UpdateTaskPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = updateTaskActionSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
 
-  await authorize("kanban");
-  await requireTaskManager();
-  const projectIds = await requireProjectAccessForEntities({ taskIds: [id] });
+  const { baseVersion, payload } = parsed.data;
+
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
 
-  const { error } = await supabase.from("tasks").delete().eq("id", id);
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
 
-  if (error) throw error;
+  const { data: task, error: taskError } = await supabase
+    .from("tasks")
+    .select("id, title, kanban_column_id, version, is_archive")
+    .eq("id", payload.taskId)
+    .maybeSingle();
 
-  for (const projectId of projectIds) {
-    updateTag(kanbanBoardTag(projectId));
-    updateTag(CACHE_TAGS.kanbanProjects);
+  if (taskError) throw taskError;
+  if (!task || task.is_archive || !task.kanban_column_id) {
+    return failureResult(supabase, payload.sprintId, "Task no longer exists.");
   }
+
+  const { data: column, error: columnError } = await supabase
+    .from("kanban_columns")
+    .select("id, board_id")
+    .eq("id", task.kanban_column_id)
+    .maybeSingle();
+
+  if (columnError) throw columnError;
+  if (column?.board_id !== context.boardId) {
+    return failureResult(supabase, payload.sprintId, "Task is not on this board.");
+  }
+
+  if (task.version !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  const update: Database["public"]["Tables"]["tasks"]["Update"] = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (payload.title !== undefined) update.title = payload.title;
+  if (payload.description !== undefined) update.description = payload.description;
+  if (payload.priority !== undefined) update.priority = payload.priority;
+  if (payload.difficulty !== undefined) update.difficulty = payload.difficulty;
+  if (payload.points !== undefined) update.points = payload.points;
+  if (payload.type !== undefined) update.type = payload.type;
+  if (payload.skillCategoryId !== undefined) {
+    update.skill_category_id = payload.skillCategoryId;
+  }
+  if (payload.deadline !== undefined) update.deadline = payload.deadline;
+  if (payload.codevId !== undefined) update.codev_id = payload.codevId;
+  if (payload.sidekickIds !== undefined) update.sidekick_ids = payload.sidekickIds;
+
+  const { data: updated, error: updateError } = await supabase
+    .from("tasks")
+    .update(update)
+    .eq("id", payload.taskId)
+    .eq("version", baseVersion)
+    .select(TASK_DETAIL_COLUMNS);
+
+  if (updateError) throw updateError;
+  if (updated.length === 0) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  const updatedTitle = updated[0]?.title ?? payload.title ?? task.title;
+
+  scheduleTaskActivity({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    actorId: identity.userId,
+    type: "task_updated",
+    oldValue: { title: task.title },
+    newValue: { title: updatedTitle },
+  });
+
+  return completeMutation(context.projectId, taskPatch(updated));
+}
+
+export async function deleteTask(
+  input: OptimisticActionInput<DeleteTaskPayload>,
+): Promise<KanbanActionResult> {
+  const parsed = deleteTaskActionSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error);
+
+  const { baseVersion, payload } = parsed.data;
+
+  await authorize("kanban");
+
+  const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  if (!context) return { ok: false, error: "Sprint board not found." };
+
+  await requireTaskManager();
+  await requireProjectAccess(context.projectId, "member");
+
+  const { data: task, error: taskError } = await supabase
+    .from("tasks")
+    .select("id, kanban_column_id, version, is_archive")
+    .eq("id", payload.taskId)
+    .maybeSingle();
+
+  if (taskError) throw taskError;
+  if (!task) return currentStateResult(supabase, payload.sprintId);
+  if (!task.kanban_column_id) {
+    return currentStateResult(supabase, payload.sprintId);
+  }
+
+  const { data: column, error: columnError } = await supabase
+    .from("kanban_columns")
+    .select("id, board_id")
+    .eq("id", task.kanban_column_id)
+    .maybeSingle();
+
+  if (columnError) throw columnError;
+  if (!column) return currentStateResult(supabase, payload.sprintId);
+  if (column.board_id !== context.boardId) {
+    return failureResult(supabase, payload.sprintId, "Task is not on this board.");
+  }
+  if (task.is_archive) return currentStateResult(supabase, payload.sprintId);
+
+  if (task.version !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
+    .from("tasks")
+    .delete()
+    .eq("id", payload.taskId)
+    .eq("version", baseVersion)
+    .select("id");
+
+  if (deleteError) throw deleteError;
+  if (deleted.length === 0) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
+  return completeMutation(context.projectId, {
+    removedTaskIds: [payload.taskId],
+  });
 }
