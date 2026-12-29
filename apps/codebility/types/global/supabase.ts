@@ -4319,8 +4319,101 @@ export interface Database {
           },
         ]
       }
+      task_attachments: {
+        Row: {
+          created_at: string
+          file_name: string
+          id: string
+          mime_type: string | null
+          project_id: string | null
+          size_bytes: number | null
+          status: string
+          storage_path: string
+          task_id: string | null
+          updated_at: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          id?: string
+          mime_type?: string | null
+          project_id?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path: string
+          task_id?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          id?: string
+          mime_type?: string | null
+          project_id?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string
+          task_id?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_attachments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects_with_categories"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "task_attachments_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_checklist_items: {
         Row: {
+          commit_hash: string | null
           created_at: string
           done: boolean
           id: string
@@ -4329,6 +4422,7 @@ export interface Database {
           task_id: string
         }
         Insert: {
+          commit_hash?: string | null
           created_at?: string
           done?: boolean
           id?: string
@@ -4337,6 +4431,7 @@ export interface Database {
           task_id: string
         }
         Update: {
+          commit_hash?: string | null
           created_at?: string
           done?: boolean
           id?: string
@@ -4499,6 +4594,101 @@ export interface Database {
           },
         ]
       }
+      task_images: {
+        Row: {
+          created_at: string
+          id: string
+          last_used_at: string | null
+          mime_type: string | null
+          project_id: string | null
+          public_url: string
+          size_bytes: number | null
+          status: string
+          storage_path: string
+          task_id: string | null
+          updated_at: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_used_at?: string | null
+          mime_type?: string | null
+          project_id?: string | null
+          public_url: string
+          size_bytes?: number | null
+          status?: string
+          storage_path: string
+          task_id?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_used_at?: string | null
+          mime_type?: string | null
+          project_id?: string | null
+          public_url?: string
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string
+          task_id?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_images_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_images_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects_with_categories"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "task_images_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_images_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_images_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "codev"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_images_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "codev_total_points"
+            referencedColumns: ["codev_id"]
+          },
+          {
+            foreignKeyName: "task_images_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "mentor_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_ticket_codes: {
         Row: {
           created_at: string
@@ -4553,6 +4743,7 @@ export interface Database {
           sidekick_ids: string[] | null
           skill_category_id: string | null
           sprint_id: string | null
+          task_variant: string
           title: string
           type: string | null
           updated_at: string | null
@@ -4582,6 +4773,7 @@ export interface Database {
           sidekick_ids?: string[] | null
           skill_category_id?: string | null
           sprint_id?: string | null
+          task_variant?: string
           title: string
           type?: string | null
           updated_at?: string | null
@@ -4611,6 +4803,7 @@ export interface Database {
           sidekick_ids?: string[] | null
           skill_category_id?: string | null
           sprint_id?: string | null
+          task_variant?: string
           title?: string
           type?: string | null
           updated_at?: string | null

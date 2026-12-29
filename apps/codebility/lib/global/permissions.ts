@@ -3,7 +3,7 @@ import { getCurrentCodev } from "@/lib/global/current-codev";
 import { getRolePermissions } from "@/lib/global/role-permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { getSidebarRoleId } from "@/utils/global/codev";
-import { PERMISSION_KEYS, canManageTasks, isFullAccess, normalizeProjectRole } from "@/constants/global/permissions";
+import { PERMISSION_KEYS, isFullAccess, normalizeProjectRole } from "@/constants/global/permissions";
 import type { PermissionKey, ProjectAccess, ProjectRole, RolePermissions } from "@/types/global/permissions";
 
 export const NO_PERMISSIONS: RolePermissions = PERMISSION_KEYS.reduce(
@@ -59,13 +59,6 @@ export async function requireFullAccess(): Promise<void> {
   const { hasFullAccess } = await getAccess();
   if (!hasFullAccess) {
     throw new Error("Forbidden: full access required");
-  }
-}
-
-export async function requireTaskManager(): Promise<void> {
-  const { roleId } = await getAccess();
-  if (!canManageTasks(roleId)) {
-    throw new Error("Forbidden: task management requires an authorized role");
   }
 }
 

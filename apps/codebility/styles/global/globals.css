@@ -380,6 +380,38 @@ body {
   background: rgba(203, 213, 225, 0.55);
 }
 
+.kanban-column-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.kanban-column-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.55);
+  border-radius: 10px;
+}
+
+.kanban-column-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(71, 85, 105, 0.75);
+}
+
+.dark .kanban-column-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.dark .kanban-column-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(203, 213, 225, 0.65);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .kanban-column-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.55) transparent;
+  }
+
+  .dark .kanban-column-scrollbar {
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  }
+}
+
 /* Spinner Loaders */
 .spinner {
   width: 24px;

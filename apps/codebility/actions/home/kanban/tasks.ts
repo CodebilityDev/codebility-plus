@@ -2,7 +2,10 @@
 
 import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type { Database } from "@/types/global/supabase";
-import type { KanbanTask } from "@/types/home/kanban/kanban";
+import type {
+  AssigneeOption,
+  KanbanTask,
+} from "@/types/home/kanban/kanban";
 import type {
   CreateTaskPayload,
   DeleteTaskPayload,
@@ -11,7 +14,13 @@ import type {
   UpdateTaskPayload,
 } from "@/types/home/kanban/optimistic";
 import { authorize } from "@/lib/global/authorize";
-import { requireProjectAccess, requireProjectAccessForEntities, requireTaskManager } from "@/lib/global/permissions";
+import {
+  assertKanbanManager,
+  assertKanbanMember,
+  assertKanbanTaskEdit,
+  getKanbanAccess,
+  isAssignedToKanbanTask,
+} from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import {
   completeMutation,
@@ -22,14 +31,55 @@ import {
   scheduleTaskActivity,
 } from "@/lib/home/kanban/mutation-context";
 import type { KanbanClient, KanbanActionResult } from "@/lib/home/kanban/mutation-context";
+import {
+  linkTaskAttachments,
+  loadTaskAssetIds,
+  markTaskAssetsUnused,
+  reconcileTaskImages,
+} from "@/lib/global/kanban-task-assets";
 import { TASK_DETAIL_COLUMNS } from "@/constants/home/kanban/kanban";
 import {
   assignPositions,
+  POSITION_GAP,
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
 import { toKanbanTask } from "@/utils/home/kanban/task";
 import { z } from "zod";
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOptionalText(
+  value: string | null | undefined,
+): string | null {
+  if (value === undefined || value === null) return null;
+  return value.length > 0 ? value : null;
+}
+
+const prLinkSchema = z.union([
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) => value === "" || isHttpUrl(value),
+      "Enter a valid URL starting with http:// or https://.",
+    ),
+  z.null(),
+]);
+
+const checklistItemSchema = z.object({
+  label: z.string().trim().min(1).max(300),
+  done: z.boolean().optional(),
+  commitHash: z.string().trim().max(100).nullable().optional(),
+});
 
 const optionalTaskFields = {
   description: z.string().optional(),
@@ -41,6 +91,8 @@ const optionalTaskFields = {
   deadline: z.string().min(1).optional(),
   codevId: z.string().min(1).optional(),
   sidekickIds: z.array(z.string().min(1)).optional(),
+  taskVariant: z.enum(["regular", "developer"]).optional(),
+  prLink: prLinkSchema.optional(),
 };
 
 const moveTaskActionSchema = z.object({
@@ -65,6 +117,8 @@ const createTaskActionSchema = z.object({
     taskId: z.string().min(1),
     columnId: z.string().min(1),
     title: z.string().trim().min(1),
+    checklistItems: z.array(checklistItemSchema).optional(),
+    attachmentIds: z.array(z.string().min(1)).optional(),
     ...optionalTaskFields,
   }),
 });
@@ -90,8 +144,6 @@ const deleteTaskActionSchema = z.object({
     taskId: z.string().min(1),
   }),
 });
-
-const taskIdSchema = z.string().min(1);
 
 function invalidInput(error: z.ZodError): KanbanActionResult {
   return {
@@ -145,45 +197,6 @@ async function existingTaskResult(
   return failureResult(supabase, sprintId, "Task ID is already in use.");
 }
 
-export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> {
-  const id = taskIdSchema.parse(taskId);
-
-  await authorize("kanban");
-  await requireProjectAccessForEntities({ taskIds: [id] });
-
-  const supabase = await createClientServerComponent();
-
-  const { data, error } = await supabase
-    .from("tasks")
-    .select(TASK_DETAIL_COLUMNS)
-    .eq("id", id)
-    .eq("is_archive", false)
-    .maybeSingle();
-
-  if (error) throw error;
-
-  if (!data) return null;
-
-  return {
-    id: data.id,
-    title: data.title,
-    description: data.description,
-    columnId: data.kanban_column_id ?? "",
-    position: data.position,
-    priority: data.priority,
-    codevId: data.codev_id,
-    dueDate: data.due_date,
-    updatedAt: data.updated_at,
-    version: data.version,
-    difficulty: data.difficulty,
-    points: data.points,
-    type: data.type,
-    skillCategoryId: data.skill_category_id,
-    deadline: data.deadline,
-    sidekickIds: data.sidekick_ids ?? [],
-  };
-}
-
 export async function moveTask(
   input: OptimisticActionInput<MoveTaskPayload>,
 ): Promise<KanbanActionResult> {
@@ -199,14 +212,16 @@ export async function moveTask(
     resolveSprintBoard(supabase, payload.sprintId),
     supabase
       .from("tasks")
-      .select("id, kanban_column_id, position, version, is_archive")
+      .select(
+        "id, kanban_column_id, position, version, is_archive, codev_id, sidekick_ids",
+      )
       .eq("id", payload.taskId)
       .maybeSingle(),
   ]);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanMember(access);
 
   if (taskResult.error) throw taskResult.error;
 
@@ -221,6 +236,11 @@ export async function moveTask(
       "Task is no longer on this board.",
     );
   }
+
+  assertKanbanTaskEdit(access, identity, {
+    primaryId: task.codev_id,
+    helperIds: task.sidekick_ids ?? [],
+  });
 
   if (task.version !== baseVersion) {
     return conflictResult(supabase, payload.sprintId);
@@ -392,8 +412,31 @@ export async function createTask(
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanManager(access);
+
+  const taskVariant = payload.taskVariant ?? "regular";
+  const checklistItems = (payload.checklistItems ?? []).map((item, index) => {
+    const commitHash = item.commitHash?.trim() ?? "";
+
+    return {
+      label: item.label,
+      done: item.done ?? false,
+      commitHash: commitHash.length > 0 ? commitHash : null,
+      position: (index + 1) * POSITION_GAP,
+    };
+  });
+
+  if (
+    taskVariant === "developer" &&
+    checklistItems.some((item) => item.done && !item.commitHash)
+  ) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Add a commit hash before checking this subtask.",
+    );
+  }
 
   const [columnResult, existingResult, lastTasksResult] = await Promise.all([
     supabase
@@ -431,6 +474,7 @@ export async function createTask(
   const lastTasks = lastTasksResult.data;
 
   const plan = resolvePosition(lastTasks[0]?.position ?? null, null);
+  const prLink = normalizeOptionalText(payload.prLink);
   const { data: created, error: insertError } = await supabase
     .from("tasks")
     .insert({
@@ -447,6 +491,8 @@ export async function createTask(
       codev_id: payload.codevId,
       sidekick_ids: payload.sidekickIds,
       position: plan.position,
+      task_variant: taskVariant,
+      pr_link: prLink,
       updated_at: new Date().toISOString(),
     })
     .select(TASK_DETAIL_COLUMNS)
@@ -464,6 +510,35 @@ export async function createTask(
     }
     throw insertError;
   }
+
+  if (checklistItems.length > 0) {
+    const { error: checklistError } = await supabase
+      .from("task_checklist_items")
+      .insert(
+        checklistItems.map((item) => ({
+          task_id: payload.taskId,
+          label: item.label,
+          done: item.done,
+          commit_hash: item.commitHash,
+          position: item.position,
+        })),
+      );
+
+    if (checklistError) throw checklistError;
+  }
+
+  await linkTaskAttachments({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    attachmentIds: payload.attachmentIds ?? [],
+    uploadedBy: identity.userId,
+  });
+
+  await reconcileTaskImages({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    description: payload.description ?? null,
+  });
 
   scheduleTaskActivity({
     taskId: payload.taskId,
@@ -493,12 +568,14 @@ export async function updateTask(
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanMember(access);
 
   const { data: task, error: taskError } = await supabase
     .from("tasks")
-    .select("id, title, kanban_column_id, version, is_archive")
+    .select(
+      "id, title, kanban_column_id, version, is_archive, codev_id, sidekick_ids",
+    )
     .eq("id", payload.taskId)
     .maybeSingle();
 
@@ -516,6 +593,26 @@ export async function updateTask(
   if (columnError) throw columnError;
   if (column?.board_id !== context.boardId) {
     return failureResult(supabase, payload.sprintId, "Task is not on this board.");
+  }
+
+  assertKanbanTaskEdit(access, identity, {
+    primaryId: task.codev_id,
+    helperIds: task.sidekick_ids ?? [],
+  });
+
+  if (!access.canManage) {
+    if (payload.codevId !== undefined && payload.codevId !== task.codev_id) {
+      throw new Error("Forbidden: only admins and project leads can change assignees");
+    }
+
+    if (payload.sidekickIds !== undefined) {
+      const current = new Set(task.sidekick_ids ?? []);
+      const next = new Set(payload.sidekickIds);
+
+      if (current.size !== next.size || [...next].some((id) => !current.has(id))) {
+        throw new Error("Forbidden: only admins and project leads can change assignees");
+      }
+    }
   }
 
   if (task.version !== baseVersion) {
@@ -538,6 +635,12 @@ export async function updateTask(
   if (payload.deadline !== undefined) update.deadline = payload.deadline;
   if (payload.codevId !== undefined) update.codev_id = payload.codevId;
   if (payload.sidekickIds !== undefined) update.sidekick_ids = payload.sidekickIds;
+  if (payload.taskVariant !== undefined) {
+    update.task_variant = payload.taskVariant;
+  }
+  if (payload.prLink !== undefined) {
+    update.pr_link = normalizeOptionalText(payload.prLink);
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("tasks")
@@ -549,6 +652,14 @@ export async function updateTask(
   if (updateError) throw updateError;
   if (updated.length === 0) {
     return conflictResult(supabase, payload.sprintId);
+  }
+
+  if (payload.description !== undefined) {
+    await reconcileTaskImages({
+      taskId: payload.taskId,
+      projectId: context.projectId,
+      description: payload.description,
+    });
   }
 
   const updatedTitle = updated[0]?.title ?? payload.title ?? task.title;
@@ -573,14 +684,14 @@ export async function deleteTask(
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
   const context = await resolveSprintBoard(supabase, payload.sprintId);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
-  await requireTaskManager();
-  await requireProjectAccess(context.projectId, "member");
+  const access = await getKanbanAccess(identity, context.projectId);
+  assertKanbanManager(access);
 
   const { data: task, error: taskError } = await supabase
     .from("tasks")
@@ -611,6 +722,8 @@ export async function deleteTask(
     return conflictResult(supabase, payload.sprintId);
   }
 
+  const assetIds = await loadTaskAssetIds(payload.taskId);
+
   const { data: deleted, error: deleteError } = await supabase
     .from("tasks")
     .delete()
@@ -623,7 +736,125 @@ export async function deleteTask(
     return conflictResult(supabase, payload.sprintId);
   }
 
+  await markTaskAssetsUnused(assetIds);
+
   return completeMutation(context.projectId, {
     removedTaskIds: [payload.taskId],
   });
+}
+
+export async function assignTaskToSelf(input: { taskId: string }): Promise<
+  | { ok: true; task: KanbanTask; assignee: AssigneeOption }
+  | { ok: false; error: string }
+> {
+  const parsed = z.object({ taskId: z.string().trim().min(1) }).safeParse(input);
+
+  if (!parsed.success) return { ok: false, error: "Task not found." };
+
+  const identity = await authorize("kanban");
+  const supabase = await createClientServerComponent();
+
+  const [taskResult, codevResult] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select(
+        "id, project_id, kanban_column_id, version, is_archive, codev_id, sidekick_ids",
+      )
+      .eq("id", parsed.data.taskId)
+      .maybeSingle(),
+    supabase
+      .from("codev")
+      .select(
+        "id, first_name, last_name, image_url, display_position, username",
+      )
+      .eq("id", identity.userId)
+      .maybeSingle(),
+  ]);
+
+  if (taskResult.error) throw taskResult.error;
+  if (codevResult.error) throw codevResult.error;
+
+  const task = taskResult.data;
+  const codev = codevResult.data;
+
+  if (!task || task.is_archive || !task.kanban_column_id || !task.project_id) {
+    return { ok: false, error: "Task no longer exists." };
+  }
+
+  if (!codev) {
+    return { ok: false, error: "Could not load your profile. Try again." };
+  }
+
+  const access = await getKanbanAccess(identity, task.project_id);
+  assertKanbanMember(access);
+
+  const currentAssignees = {
+    primaryId: task.codev_id,
+    helperIds: task.sidekick_ids ?? [],
+  };
+
+  if (isAssignedToKanbanTask(identity.userId, currentAssignees)) {
+    return { ok: false, error: "You are already assigned to this task." };
+  }
+
+  const nextPrimaryId = task.codev_id ?? identity.userId;
+  const nextHelperIds =
+    task.codev_id === null
+      ? currentAssignees.helperIds
+      : [...currentAssignees.helperIds, identity.userId];
+
+  const { data: updatedRows, error: updateError } = await supabase
+    .from("tasks")
+    .update({
+      codev_id: nextPrimaryId,
+      sidekick_ids: nextHelperIds,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", task.id)
+    .eq("version", task.version)
+    .eq("is_archive", false)
+    .select(TASK_DETAIL_COLUMNS);
+
+  if (updateError) throw updateError;
+  if (updatedRows.length === 0) {
+    return { ok: false, error: "Task changed. Reopen the panel and try again." };
+  }
+
+  const updatedRow = updatedRows[0];
+
+  if (!updatedRow) {
+    return { ok: false, error: "Task changed. Reopen the panel and try again." };
+  }
+
+  const updatedTask = toKanbanTask(updatedRow);
+
+  if (!updatedTask) return { ok: false, error: "Task no longer exists." };
+
+  const assignee: AssigneeOption = {
+    id: codev.id,
+    firstName: codev.first_name,
+    lastName: codev.last_name,
+    imageUrl: codev.image_url,
+    displayPosition: codev.display_position,
+    username: codev.username,
+  };
+
+  scheduleTaskActivity({
+    taskId: task.id,
+    projectId: task.project_id,
+    actorId: identity.userId,
+    type: "task_assigned",
+    oldValue: {
+      codevId: task.codev_id,
+      sidekickIds: task.sidekick_ids ?? [],
+    },
+    newValue: {
+      codevId: nextPrimaryId,
+      sidekickIds: nextHelperIds,
+    },
+  });
+
+  completeMutation(task.project_id, taskPatch([updatedRow]));
+
+  return { ok: true, task: { ...updatedTask, assignee }, assignee };
 }

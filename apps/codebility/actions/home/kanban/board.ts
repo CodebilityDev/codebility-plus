@@ -12,10 +12,11 @@ import {
 } from "@/lib/global/cache-tags";
 import type { KanbanBoardSnapshot } from "@/types/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
+import { requireProjectAccess } from "@/lib/global/permissions";
 import {
-  requireProjectAccess,
-  requireProjectAccessForEntities,
-} from "@/lib/global/permissions";
+  assertKanbanManager,
+  getKanbanAccess,
+} from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { loadBoardSnapshot } from "@/lib/home/kanban/kanban-cached";
 import { resolveSprintBoard } from "@/lib/home/kanban/mutation-context";
@@ -29,8 +30,7 @@ export async function ensureBoardForSprint(
 ): Promise<{ boardId: string }> {
   const id = sprintIdSchema.parse(sprintId);
 
-  await authorize("kanban");
-  await requireProjectAccessForEntities({ sprintId: id });
+  const identity = await authorize("kanban");
 
   const supabase = await createClientServerComponent();
 
@@ -43,6 +43,10 @@ export async function ensureBoardForSprint(
   if (sprintError) throw sprintError;
   if (!sprint) throw new Error("Sprint not found");
   if (!sprint.project_id) throw new Error("Sprint not found");
+
+  const access = await getKanbanAccess(identity, sprint.project_id);
+  assertKanbanManager(access);
+
   if (sprint.board_id) return { boardId: sprint.board_id };
 
   const { data: board, error: boardError } = await supabase

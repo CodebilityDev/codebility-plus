@@ -1,4 +1,10 @@
-import type { KanbanColumn, KanbanTask, KanbanBoardSnapshot } from "./kanban";
+import type {
+  KanbanBoardSnapshot,
+  KanbanColumn,
+  KanbanTask,
+  NewTaskChecklistInput,
+  TaskVariant,
+} from "./kanban";
 import type { OptimisticActionResult } from "@/types/global/optimistic-sync";
 
 export interface MoveTaskPayload {
@@ -21,6 +27,8 @@ export interface TaskFields {
   deadline?: string;
   codevId?: string;
   sidekickIds?: string[];
+  taskVariant?: TaskVariant;
+  prLink?: string | null;
 }
 
 export interface CreateTaskPayload extends Omit<TaskFields, "title"> {
@@ -29,6 +37,8 @@ export interface CreateTaskPayload extends Omit<TaskFields, "title"> {
   taskId: string;
   columnId: string;
   title: string;
+  checklistItems?: NewTaskChecklistInput[];
+  attachmentIds?: string[];
 }
 
 export interface UpdateTaskPayload extends TaskFields {

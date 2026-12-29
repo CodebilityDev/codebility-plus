@@ -20,7 +20,11 @@ type KanbanTaskRow = Pick<
   | "skill_category_id"
   | "deadline"
   | "sidekick_ids"
->;
+  | "pr_link"
+  | "task_variant"
+> & {
+  labels: string[] | null;
+};
 
 export function toKanbanTask(row: KanbanTaskRow): KanbanTask | null {
   if (!row.kanban_column_id || row.is_archive) return null;
@@ -42,5 +46,10 @@ export function toKanbanTask(row: KanbanTaskRow): KanbanTask | null {
     skillCategoryId: row.skill_category_id,
     deadline: row.deadline,
     sidekickIds: row.sidekick_ids ?? [],
+    prLink: row.pr_link,
+    taskVariant: row.task_variant === "developer" ? "developer" : "regular",
+    labels: row.labels ?? [],
+    ticketCode: null,
+    assignee: null,
   };
 }

@@ -1,96 +1,206 @@
 "use client";
 
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { cn } from "@codevs/ui";
-import type { BadgeProps } from "@codevs/ui/badge";
-import { Badge } from "@codevs/ui/badge";
-import { Card } from "@codevs/ui/card";
+import { UserRound } from "lucide-react";
 
+import { cn } from "@codevs/ui";
+
+import {
+  getKanbanColumnTone,
+  KANBAN_COLUMN_DOT_CLASS,
+} from "@/components/home/kanban/kanban-column-meta";
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
+import type { KanbanTaskAssignee } from "@/types/home/kanban/kanban";
 
-const PRIORITY_VARIANTS: Partial<Record<string, BadgeProps["variant"]>> = {
-  low: "secondary",
-  medium: "info",
-  high: "warning",
-  urgent: "destructive",
-};
+let taskPanelPrefetch: Promise<unknown> | null = null;
+
+function prefetchTaskPanel() {
+  if (taskPanelPrefetch) return;
+
+  taskPanelPrefetch = Promise.all([
+    import("@/components/home/kanban/TaskCreateDrawer"),
+    import("@/components/home/kanban/KanbanMarkdownEditor"),
+    import("@/components/home/kanban/TaskAssigneePicker"),
+  ]).catch(() => {
+    taskPanelPrefetch = null;
+  });
+}
+
+function getInitials(firstName: string, lastName: string) {
+  const first = firstName.trim().charAt(0);
+  const last = lastName.trim().charAt(0);
+  return `${first}${last}`.toUpperCase() || "?";
+}
+
+function AssigneeAvatar({
+  assignee,
+  assigned,
+}: {
+  assignee: KanbanTaskAssignee | null;
+  assigned: boolean;
+}) {
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+
+  if (assignee) {
+    const fullName =
+      `${assignee.firstName} ${assignee.lastName}`.trim() || "Assignee";
+    const imageUrl = assignee.imageUrl;
+
+    if (imageUrl && failedImage !== imageUrl) {
+      return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageUrl}
+          alt={fullName}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedImage(imageUrl)}
+          className="h-[22px] w-[22px] shrink-0 rounded-full object-cover"
+        />
+      );
+    }
+
+    return (
+      <span
+        role="img"
+        aria-label={fullName}
+        title={fullName}
+        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[color:var(--cb-glass-b)] text-[10px] font-semibold uppercase leading-none text-[color:var(--cb-white)]"
+      >
+        <span aria-hidden="true">
+          {getInitials(assignee.firstName, assignee.lastName)}
+        </span>
+      </span>
+    );
+  }
+
+  if (assigned) {
+    return (
+      <span
+        role="img"
+        aria-label="Assigned"
+        className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[color:var(--cb-glass-b)] text-[color:var(--cb-w75)]"
+      >
+        <UserRound aria-hidden="true" className="h-3 w-3" />
+      </span>
+    );
+  }
+
+  return null;
+}
 
 interface KanbanTaskCardFaceProps {
   title: string;
-  priority: string | null;
-  dueDate: string | null;
+  columnName: string;
+  ticketCode?: string | null;
+  points?: number | null;
+  assignee?: KanbanTaskAssignee | null;
+  codevId?: string | null;
   pending?: boolean;
   dragging?: boolean;
 }
 
 export function KanbanTaskCardFace({
   title,
-  priority,
-  dueDate,
+  columnName,
+  ticketCode = null,
+  points = null,
+  assignee = null,
+  codevId = null,
   pending = false,
   dragging = false,
 }: KanbanTaskCardFaceProps) {
-  const priorityVariant = priority
-    ? PRIORITY_VARIANTS[priority.toLowerCase()]
-    : undefined;
+  const dotClass =
+    KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(columnName)];
+  const hasPoints = points !== null;
+  const showAvatar = Boolean(assignee ?? codevId);
+  const hasFooter = hasPoints || showAvatar;
 
   return (
-    <Card
+    <div
       className={cn(
-        "p-3",
+        "flex w-full flex-col rounded-[var(--cb-board-card-radius)] border border-[color:var(--cb-board-card-border)] bg-[image:var(--cb-board-card-gradient)] px-[17px] py-[15px] text-[color:var(--cb-white)] transition-colors",
+        "hover:border-[color:var(--cb-glass-b)]",
         pending && "opacity-60",
-        dragging && "shadow-lg ring-2 ring-customBlue-100",
+        dragging &&
+          "rotate-2 shadow-2xl ring-2 ring-[color:var(--cb-focus-border)] motion-reduce:rotate-0",
       )}
     >
-      <p className="text-sm font-medium break-words text-gray-900 dark:text-gray-100">
-        {title}
-      </p>
-      {priorityVariant || dueDate ? (
-        <div className="mt-2 flex items-center justify-between gap-2">
-          {priorityVariant ? (
-            <Badge
-              variant={priorityVariant}
-              className="rounded px-2 text-xs font-medium"
-            >
-              {priority}
-            </Badge>
-          ) : null}
-          {dueDate ? (
-            <time
-              dateTime={dueDate}
-              className="text-xs text-gray-500 dark:text-gray-400"
-            >
-              {dueDate}
-            </time>
+      <div className="flex h-[15px] w-full items-center justify-between gap-2">
+        {ticketCode ? (
+          <span className="truncate text-[12px] font-normal leading-[15px] tracking-[0.04em] text-[color:var(--cb-w40)]">
+            {ticketCode}
+          </span>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+        <span
+          role="img"
+          aria-label={`${columnName} status`}
+          className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
+        />
+      </div>
+      <div className="flex w-full flex-col pb-[10px] pt-2">
+        <p className="line-clamp-2 break-words text-[15px] font-medium leading-[22px] text-[color:var(--cb-white)]">
+          {title}
+        </p>
+      </div>
+      {hasFooter ? (
+        <div className="flex h-[22px] w-full items-center justify-between gap-2">
+          {hasPoints ? (
+            <span className="inline-flex h-[18px] items-center rounded-[6px] bg-[color:var(--cb-glass-hover)] px-2 text-[11px] font-semibold leading-[14px] text-[color:var(--cb-w75)]">
+              {points}
+              <span className="sr-only"> points</span>
+            </span>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+          {showAvatar ? (
+            <AssigneeAvatar
+              assignee={assignee}
+              assigned={Boolean(codevId)}
+            />
           ) : null}
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 
 interface KanbanTaskCardProps {
   taskId: string;
   columnId: string;
+  columnName: string;
   index: number;
   start: number;
   measureRef: (node: Element | null) => void;
   canManage: boolean;
+  currentUserId: string | null;
 }
 
 const KanbanTaskCard = memo(function KanbanTaskCard({
   taskId,
   columnId,
+  columnName,
   index,
   start,
   measureRef,
   canManage,
+  currentUserId,
 }: KanbanTaskCardProps) {
   const task = useKanbanStore((state) => state.tasksById[taskId]);
   const pending = useKanbanStore((state) => state.pending[taskId] ?? false);
   const onOpen = useModal((state) => state.onOpen);
+  const isAssigned = Boolean(
+    currentUserId &&
+      task &&
+      (task.codevId === currentUserId || task.sidekickIds.includes(currentUserId)),
+  );
+  const canDrag = canManage || isAssigned;
   const {
     attributes,
     listeners,
@@ -99,19 +209,34 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
   } = useDraggable({
     id: taskId,
     data: { type: "task", columnId, index },
-    disabled: !canManage,
+    disabled: !canDrag,
   });
   const { setNodeRef: setDroppableNodeRef } = useDroppable({
     id: taskId,
     data: { type: "task", columnId, index },
-    disabled: !canManage,
   });
 
   const handleClick = useCallback(() => {
-    if (!canManage || isDragging) return;
+    if (isDragging) return;
 
     onOpen("taskCreateDrawer", { taskId });
-  }, [canManage, isDragging, onOpen, taskId]);
+  }, [isDragging, onOpen, taskId]);
+
+  const handleKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLLIElement>) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleClick();
+      }
+    },
+    [handleClick],
+  );
+
+  const dragAttributes = canDrag ? attributes : {};
+  const dragListeners = canDrag ? listeners : {};
+  const openOnKeyboard = canDrag
+    ? {}
+    : { role: "button", tabIndex: 0, onKeyDown: handleKeyDown };
 
   const setRefs = useCallback(
     (node: HTMLLIElement | null) => {
@@ -138,19 +263,25 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         touchAction: "manipulation",
       }}
       className={cn(
-        "list-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-customBlue-100",
-        canManage && "cursor-pointer",
+        "list-none rounded-[var(--cb-board-card-radius)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-border)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+        "cursor-pointer",
         isDragging && "opacity-40",
       )}
-      {...attributes}
-      {...listeners}
+      {...dragAttributes}
+      {...dragListeners}
+      {...openOnKeyboard}
       onClick={handleClick}
+      onPointerEnter={prefetchTaskPanel}
+      onFocus={prefetchTaskPanel}
       aria-label={`Task ${task.title}`}
     >
       <KanbanTaskCardFace
         title={task.title}
-        priority={task.priority}
-        dueDate={task.dueDate}
+        columnName={columnName}
+        ticketCode={task.ticketCode ?? null}
+        points={task.points ?? null}
+        assignee={task.assignee ?? null}
+        codevId={task.codevId ?? null}
         pending={pending}
       />
     </li>

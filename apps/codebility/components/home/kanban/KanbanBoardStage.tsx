@@ -14,14 +14,24 @@ const KanbanBoard = dynamic(
   () => import("@/components/home/kanban/KanbanBoard"),
   {
     ssr: false,
-    loading: () => <KanbanBoardSkeleton />,
+    loading: () => <KanbanBoardFallback />,
   },
 );
 
+function KanbanBoardFallback() {
+  return (
+    <div className="flex min-h-0 flex-1 px-4 pb-4">
+      <KanbanBoardSkeleton />
+    </div>
+  );
+}
+
 export default function KanbanBoardStage({
   canManage,
+  currentUserId,
 }: {
   canManage: boolean;
+  currentUserId: string | null;
 }) {
   const pathname = usePathname();
 
@@ -41,8 +51,8 @@ export default function KanbanBoardStage({
         });
       }}
     >
-      <Suspense fallback={<KanbanBoardSkeleton />}>
-        <KanbanBoard canManage={canManage} />
+      <Suspense fallback={<KanbanBoardFallback />}>
+        <KanbanBoard canManage={canManage} currentUserId={currentUserId} />
       </Suspense>
     </ErrorBoundary>
   );

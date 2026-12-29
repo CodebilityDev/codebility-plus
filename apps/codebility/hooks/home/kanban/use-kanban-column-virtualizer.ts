@@ -3,8 +3,8 @@
 import { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
-export const COLUMN_WIDTH = 288;
-export const COLUMN_GAP = 16;
+export const COLUMN_WIDTH = 267.5;
+export const COLUMN_GAP = 14;
 export const COLUMN_STRIDE = COLUMN_WIDTH + COLUMN_GAP;
 const COLUMN_OVERSCAN = 2;
 
