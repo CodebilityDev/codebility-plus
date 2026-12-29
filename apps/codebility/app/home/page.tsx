@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AnnouncementsSection } from "@/components/home/AnnouncementsSection";
+import { CalendarSection } from "@/components/home/CalendarSection";
 import { WelcomeHeaderSkeleton } from "@/components/home/DashboardSkeletons";
 import HomeWelcomeHeader from "@/components/home/HomeWelcomeHeader";
 import { MyProjectsSection } from "@/components/home/MyProjectsSection";
@@ -19,7 +20,10 @@ export default function HomePage() {
       <MyProjectsSection />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <MyTasksSection />
+        <div className="flex flex-col gap-6">
+          <MyTasksSection />
+          <CalendarSection />
+        </div>
         <div className="flex flex-col">
           <div className="mb-3 flex h-6 items-center justify-end">
             <Link

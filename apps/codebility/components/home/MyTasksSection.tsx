@@ -45,7 +45,7 @@ export function MyTasksSection() {
         My tasks
       </h2>
 
-      <Card className="flex flex-col rounded-2xl border-gray-200/60 bg-white p-4 shadow-none has-[.home-tasks-empty]:flex-1 dark:border-gray-800/60 dark:bg-[#0f0f12]">
+      <Card className="max-h-[317px] overflow-y-auto rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12]">
         <Suspense fallback={<TaskRowsSkeleton />}>
           <TaskList />
         </Suspense>
@@ -77,7 +77,7 @@ async function TaskList() {
 
 function EmptyTasks() {
   return (
-    <div className="home-tasks-empty relative flex min-h-[220px] flex-1 flex-col items-center justify-center overflow-hidden rounded-xl px-4 py-8 text-center">
+    <div className="relative flex min-h-[283px] flex-col items-center justify-center overflow-hidden rounded-xl px-4 py-8 text-center">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(151,71,255,0.12),transparent_70%)]"
