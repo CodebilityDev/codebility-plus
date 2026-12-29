@@ -25,6 +25,9 @@ interface AccountSessionMenuProps {
   currentUser: CurrentUserProfile | null;
   roleName?: string | null;
   collapsed?: boolean;
+  menuSide?: "top" | "right" | "bottom";
+  menuAlign?: "start" | "end";
+  triggerClassName?: string;
 }
 
 function formatRoleName(
@@ -44,6 +47,9 @@ export default function AccountSessionMenu({
   currentUser,
   roleName,
   collapsed = false,
+  menuSide,
+  menuAlign,
+  triggerClassName,
 }: AccountSessionMenuProps) {
   const { resolvedTheme, setTheme } = useTheme();
 
@@ -78,6 +84,7 @@ export default function AccountSessionMenu({
             collapsed
               ? "mx-auto flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-90"
               : "flex h-12 w-full items-center gap-3 rounded-xl bg-gray-100 px-2 text-left transition-colors hover:bg-gray-200/70 dark:bg-[#101010] dark:hover:bg-[#18181b]",
+            triggerClassName,
           )}
         >
           <span className="relative block h-8 w-8 shrink-0 overflow-hidden rounded-full bg-gray-200 dark:bg-[#232323]">
@@ -109,8 +116,8 @@ export default function AccountSessionMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side={collapsed ? "right" : "top"}
-        align={collapsed ? "end" : "start"}
+        side={menuSide ?? (collapsed ? "right" : "top")}
+        align={menuAlign ?? (collapsed ? "end" : "start")}
         sideOffset={8}
         className="w-56 border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800"
         role="menu"

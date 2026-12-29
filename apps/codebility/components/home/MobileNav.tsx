@@ -32,7 +32,8 @@ const MobileNav = ({
   const { isSheetOpen, setIsSheetOpen } = useHideSidebarOnResize();
 
   return (
-    <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+    <>
+      <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
       <SheetTrigger asChild>
         <button
           type="button"
@@ -91,7 +92,18 @@ const MobileNav = ({
           </div>
         </div>
       </SheetContent>
-    </Sheet>
+      </Sheet>
+      <div className="fixed right-4 top-4 z-40 lg:hidden">
+        <AccountSessionMenu
+          currentUser={currentUser}
+          roleName={roleName}
+          collapsed
+          menuSide="bottom"
+          menuAlign="end"
+          triggerClassName="h-10 w-10 border border-gray-200 bg-white/90 shadow-sm backdrop-blur dark:border-gray-800 dark:bg-gray-950/90"
+        />
+      </div>
+    </>
   );
 };
 
