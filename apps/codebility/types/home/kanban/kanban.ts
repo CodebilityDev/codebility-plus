@@ -124,6 +124,14 @@ export interface SkillCategoryOption {
   name: string;
 }
 
+export interface TaskPanelData {
+  task: KanbanTask | null;
+  checklist: KanbanChecklistItem[];
+  attachments: KanbanAttachmentItem[];
+  assignees: AssigneeOption[];
+  skillCategories: SkillCategoryOption[];
+}
+
 export type KanbanConnection = "connecting" | "live" | "offline";
 
 export interface KanbanBoardState {

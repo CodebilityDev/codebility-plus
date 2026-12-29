@@ -157,41 +157,6 @@ export async function uploadTaskAttachment(
   return toAttachmentItem(data, url);
 }
 
-export async function getTaskAttachments(
-  taskId: string,
-): Promise<KanbanAttachmentItem[]> {
-  await authorize("kanban");
-
-  const id = taskId.trim();
-  if (!id) return [];
-
-  const context = await loadTaskAssetContext(id);
-
-  if (!context) return [];
-
-  await requireProjectAccess(context.projectId, "member");
-
-  const admin = createTaskAssetsAdminClient();
-  const { data, error } = await admin
-    .from("task_attachments")
-    .select(
-      "id, task_id, file_name, storage_path, mime_type, size_bytes, created_at",
-    )
-    .eq("task_id", id)
-    .eq("status", "used")
-    .order("created_at", { ascending: true });
-
-  if (error) throw error;
-
-  return data.map((row) =>
-    toAttachmentItem(
-      row,
-      admin.storage.from(TASK_ASSETS_BUCKET).getPublicUrl(row.storage_path).data
-        .publicUrl,
-    ),
-  );
-}
-
 export async function deleteTaskAttachment(
   attachmentId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {

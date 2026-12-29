@@ -30,6 +30,7 @@ export default function TaskAssigneePicker({
   value,
   onChange,
   disabled = false,
+  initialAssignees,
 }: {
   label: string;
   multiple: boolean;
@@ -38,9 +39,14 @@ export default function TaskAssigneePicker({
   value: string[];
   onChange: (ids: string[]) => void;
   disabled?: boolean;
+  initialAssignees?: AssigneeOption[];
 }) {
   const [options, setOptions] = useState<Record<string, AssigneeOption>>(() => {
     const initial: Record<string, AssigneeOption> = {};
+
+    for (const assignee of initialAssignees ?? []) {
+      assigneeCache.set(assignee.id, assignee);
+    }
 
     for (const id of value) {
       const cached = assigneeCache.get(id);
@@ -55,6 +61,7 @@ export default function TaskAssigneePicker({
   const { candidates, isLoading, error } = useAssigneeCandidates(
     query,
     projectId,
+    open,
   );
   const valueKey = value.join(",");
 
@@ -100,6 +107,11 @@ export default function TaskAssigneePicker({
       : multiple
         ? [...value, candidate.id]
         : [candidate.id];
+
+    if (!exists) {
+      assigneeCache.set(candidate.id, candidate);
+      setOptions((previous) => ({ ...previous, [candidate.id]: candidate }));
+    }
 
     onChange(next);
   }
@@ -173,9 +185,24 @@ export default function TaskAssigneePicker({
           </div>
           <div className="max-h-64 overflow-y-auto p-1">
             {isLoading ? (
-              <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
-                Loading...
-              </p>
+              <div
+                role="status"
+                aria-label="Loading assignees"
+                className="flex flex-col gap-1"
+              >
+                {[0, 1, 2].map((row) => (
+                  <div
+                    key={row}
+                    className="flex animate-pulse items-center gap-3 rounded-[8px] px-2 py-2"
+                  >
+                    <span className="h-8 w-8 shrink-0 rounded-full bg-[color:var(--cb-panel-field-bg)]" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <span className="h-3 w-2/5 rounded-full bg-[color:var(--cb-glass)]" />
+                      <span className="h-2.5 w-3/5 rounded-full bg-[color:var(--cb-glass)]" />
+                    </span>
+                  </div>
+                ))}
+              </div>
             ) : candidates.length === 0 ? (
               <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
                 No users found

@@ -20,6 +20,7 @@ function readFreshCache(term: string): AssigneeOption[] | undefined {
 export function useAssigneeCandidates(
   query: string,
   projectId: string,
+  enabled = true,
 ): {
   candidates: AssigneeOption[];
   isLoading: boolean;
@@ -37,14 +38,14 @@ export function useAssigneeCandidates(
   const current = entry?.term === cacheKey ? entry : null;
   const candidates = cached ?? current?.rows ?? [];
   const error = current?.error ?? null;
-  const isLoading = cached === undefined && current === null;
+  const isLoading = enabled && cached === undefined && current === null;
 
   useEffect(() => {
-    if (readFreshCache(cacheKey)) return;
+    if (!enabled || readFreshCache(cacheKey)) return;
 
     let active = true;
 
-    const timer = setTimeout(() => {
+    const load = () => {
       searchAssignees(term, projectId)
         .then((rows) => {
           cache.set(cacheKey, { rows, at: Date.now() });
@@ -62,13 +63,23 @@ export function useAssigneeCandidates(
                 : "Could not search assignees.",
           });
         });
-    }, DEBOUNCE_MS);
+    };
+
+    if (!term) {
+      load();
+
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = setTimeout(load, DEBOUNCE_MS);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [cacheKey, projectId, term]);
+  }, [cacheKey, enabled, projectId, term]);
 
   return { candidates, isLoading, error };
 }

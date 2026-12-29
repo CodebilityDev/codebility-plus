@@ -38,9 +38,11 @@ export const getSessionUser = cache(async (): Promise<SessionUser> => {
 
 export const getSessionIdentity = cache(
   async (): Promise<SessionIdentity> => {
-    const codev = await getCurrentCodev();
-    const { user } = await getSessionUser();
-    const access = await getAccess();
+    const [codev, { user }, access] = await Promise.all([
+      getCurrentCodev(),
+      getSessionUser(),
+      getAccess(),
+    ]);
 
     return { userId: user?.id ?? null, codev, access };
   },

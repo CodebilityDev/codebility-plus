@@ -3,27 +3,28 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import dynamic from "next/dynamic";
+
 import {
   addTaskChecklistItem,
   deleteTaskChecklistItem,
-  getTaskChecklist,
   updateTaskChecklistItem,
 } from "@/actions/home/kanban/checklist";
-import { getTaskSkillCategories } from "@/actions/home/kanban/skill-categories";
+import { getTaskPanelData } from "@/actions/home/kanban/task-panel";
 import {
   deleteTaskAttachment,
-  getTaskAttachments,
   uploadTaskAttachment,
 } from "@/actions/home/kanban/task-assets";
-import { getTaskDetail } from "@/actions/home/kanban/tasks";
-import KanbanMarkdownEditor from "@/components/home/kanban/KanbanMarkdownEditor";
-import TaskAssigneePicker from "@/components/home/kanban/TaskAssigneePicker";
 import TaskAttachmentsSection from "@/components/home/kanban/TaskAttachmentsSection";
 import TaskChecklistSection from "@/components/home/kanban/TaskChecklistSection";
 import type {
   ChecklistActionResult,
   DrawerChecklistItem,
 } from "@/components/home/kanban/TaskChecklistSection";
+import TaskPanelSkeleton, {
+  TaskPanelEditorSkeleton,
+  TaskPanelPickerSkeleton,
+} from "@/components/home/kanban/TaskPanelSkeleton";
 import {
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
@@ -36,17 +37,28 @@ import {
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
 import type {
+  AssigneeOption,
   KanbanAttachmentItem,
   KanbanChecklistItem,
-  KanbanTask,
   NewTaskChecklistInput,
   SkillCategoryOption,
+  TaskPanelData,
   TaskVariant,
 } from "@/types/home/kanban/kanban";
 import {
   isHtmlDescription,
   legacyHtmlToMarkdown,
 } from "@/utils/home/kanban/task-description";
+import {
+  clearTaskPanelRequest,
+  getCachedTaskPanel,
+  getTaskPanelRequest,
+  invalidateTaskPanel,
+  setCachedTaskPanel,
+  setTaskPanelRequest,
+  TASK_PANEL_CREATE_KEY,
+  updateCachedTaskPanel,
+} from "@/utils/home/kanban/task-panel-cache";
 
 import { cn } from "@codevs/ui";
 import {
@@ -66,7 +78,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@codevs/ui/select";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 
 const FIELD_LABEL_CLASS =
   "text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]";
@@ -82,6 +94,16 @@ const REQUIRED_MARK_CLASS = "text-[color:var(--cb-panel-danger-text)]";
 const OPTIONAL_MARK_CLASS = "text-[12px] font-normal text-[color:var(--cb-w40)]";
 const ACTION_BUTTON_CLASS =
   "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--cb-panel-radius)] border text-[13px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const KanbanMarkdownEditor = dynamic(
+  () => import("@/components/home/kanban/KanbanMarkdownEditor"),
+  { ssr: false, loading: () => <TaskPanelEditorSkeleton /> },
+);
+
+const TaskAssigneePicker = dynamic(
+  () => import("@/components/home/kanban/TaskAssigneePicker"),
+  { ssr: false, loading: () => <TaskPanelPickerSkeleton /> },
+);
 
 function readId(data: unknown, key: string): string | null {
   if (typeof data !== "object" || data === null) return null;
@@ -113,32 +135,6 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-let skillCategoryCache: { rows: SkillCategoryOption[]; at: number } | null =
-  null;
-const SKILL_CATEGORY_TTL_MS = 5 * 60 * 1000;
-
-const taskDetailCache = new Map<string, KanbanTask>();
-
-function getCachedTaskDetail(
-  taskId: string,
-  task: KanbanTask | undefined,
-): KanbanTask | null {
-  const cached = taskDetailCache.get(taskId);
-
-  if (!cached) return null;
-
-  if (
-    task?.updatedAt &&
-    cached.updatedAt &&
-    Date.parse(task.updatedAt) > Date.parse(cached.updatedAt)
-  ) {
-    taskDetailCache.delete(taskId);
-    return null;
-  }
-
-  return cached;
-}
-
 export default function TaskCreateDrawer({
   canManage,
 }: {
@@ -159,194 +155,152 @@ export default function TaskCreateDrawer({
     resolvedColumnId ? state.columnsById[resolvedColumnId]?.name : undefined,
   );
 
-  const [cachedDetail] = useState<KanbanTask | null>(() =>
-    taskId ? getCachedTaskDetail(taskId, task) : null,
+  const cacheKey = taskId ?? TASK_PANEL_CREATE_KEY;
+  const [cachedPanel] = useState<TaskPanelData | null>(() =>
+    getCachedTaskPanel(cacheKey, task?.updatedAt),
   );
-  const [title, setTitle] = useState(
-    () => (cachedDetail ?? task)?.title ?? "",
-  );
-  const [priority, setPriority] = useState(
-    () => (cachedDetail ?? task)?.priority ?? "",
-  );
+  const cachedTask = cachedPanel?.task ?? task;
+  const [title, setTitle] = useState(() => cachedTask?.title ?? "");
+  const [priority, setPriority] = useState(() => cachedTask?.priority ?? "");
   const [difficulty, setDifficulty] = useState(
-    () => (cachedDetail ?? task)?.difficulty ?? "",
+    () => cachedTask?.difficulty ?? "",
   );
-  const [type, setType] = useState(() => (cachedDetail ?? task)?.type ?? "");
+  const [type, setType] = useState(() => cachedTask?.type ?? "");
   const [skillCategoryId, setSkillCategoryId] = useState(
-    () => (cachedDetail ?? task)?.skillCategoryId ?? "",
+    () => cachedTask?.skillCategoryId ?? "",
   );
   const [deadline, setDeadline] = useState(() =>
-    toDateInput((cachedDetail ?? task)?.deadline ?? null),
+    toDateInput(cachedTask?.deadline ?? null),
   );
-  const [codevId, setCodevId] = useState(
-    () => (cachedDetail ?? task)?.codevId ?? "",
-  );
+  const [codevId, setCodevId] = useState(() => cachedTask?.codevId ?? "");
   const [sidekickIds, setSidekickIds] = useState<string[]>(
-    () => (cachedDetail ?? task)?.sidekickIds ?? [],
+    () => cachedTask?.sidekickIds ?? [],
   );
   const [taskVariant, setTaskVariant] = useState<TaskVariant>(
-    () => (cachedDetail ?? task)?.taskVariant ?? "regular",
+    () => cachedTask?.taskVariant ?? "regular",
   );
-  const [prLink, setPrLink] = useState(
-    () => (cachedDetail ?? task)?.prLink ?? "",
-  );
+  const [prLink, setPrLink] = useState(() => cachedTask?.prLink ?? "");
   const [description, setDescription] = useState(() =>
-    descriptionToDraft((cachedDetail ?? task)?.description),
+    descriptionToDraft(cachedTask?.description),
   );
   const [skillCategories, setSkillCategories] = useState<SkillCategoryOption[]>(
-    () => skillCategoryCache?.rows ?? [],
+    () => cachedPanel?.skillCategories ?? [],
   );
-  const [loading, setLoading] = useState(
-    () => Boolean(taskId) && !cachedDetail,
-  );
+  const [loading, setLoading] = useState(!cachedPanel);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [checklist, setChecklist] = useState<KanbanChecklistItem[]>([]);
-  const [checklistLoading, setChecklistLoading] = useState(Boolean(taskId));
-  const [checklistLoadError, setChecklistLoadError] = useState<string | null>(
-    null,
+  const [checklist, setChecklist] = useState<KanbanChecklistItem[]>(
+    () => cachedPanel?.checklist ?? [],
   );
-  const persistedHashesRef = useRef<Record<string, string>>({});
-  const [attachments, setAttachments] = useState<KanbanAttachmentItem[]>([]);
-  const [attachmentsLoading, setAttachmentsLoading] = useState(
-    Boolean(taskId),
+  const persistedHashesRef = useRef<Record<string, string>>(
+    Object.fromEntries(
+      (cachedPanel?.checklist ?? []).map((item) => [
+        item.id,
+        (item.commitHash ?? "").trim(),
+      ]),
+    ),
   );
-  const [attachmentsLoadError, setAttachmentsLoadError] = useState<
-    string | null
-  >(null);
+  const [attachments, setAttachments] = useState<KanbanAttachmentItem[]>(
+    () => cachedPanel?.attachments ?? [],
+  );
+  const [assignees, setAssignees] = useState<AssigneeOption[]>(
+    () => cachedPanel?.assignees ?? [],
+  );
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (
-      skillCategoryCache &&
-      Date.now() - skillCategoryCache.at < SKILL_CATEGORY_TTL_MS
-    ) {
-      return;
-    }
+    if (!isOpen || cachedPanel) return;
 
     let active = true;
+    const pending =
+      getTaskPanelRequest(cacheKey) ??
+      (() => {
+        const request = getTaskPanelData(taskId);
+        setTaskPanelRequest(cacheKey, request);
+        return request;
+      })();
 
-    getTaskSkillCategories()
-      .then((rows) => {
-        if (!active) return;
-        skillCategoryCache = { rows, at: Date.now() };
-        setSkillCategories(rows);
-      })
-      .catch(() => {
-        if (active) {
-          setSkillCategories([]);
-          setError("Could not load skill categories. Reopen the drawer to try again.");
-        }
-      });
+    setLoading(true);
+    setLoadError(null);
 
-    return () => {
-      active = false;
-    };
-  }, [taskId]);
-
-  useEffect(() => {
-    if (!taskId || cachedDetail) return;
-
-    let active = true;
-
-    getTaskDetail(taskId)
-      .then((row) => {
+    pending
+      .then((data) => {
         if (!active) return;
 
-        if (row) taskDetailCache.set(taskId, row);
-
-        if (row) {
-          setTitle(row.title);
-          setPriority(row.priority ?? "");
-          setDifficulty(row.difficulty ?? "");
-          setType(row.type ?? "");
-          setSkillCategoryId(row.skillCategoryId ?? "");
-          setDeadline(toDateInput(row.deadline));
-          setCodevId(row.codevId ?? "");
-          setSidekickIds(row.sidekickIds);
-          setTaskVariant(row.taskVariant);
-          setPrLink(row.prLink ?? "");
-          setDescription(descriptionToDraft(row.description));
+        if (!data) {
+          setLoadError("This task is no longer available.");
+          setLoading(false);
+          return;
         }
+
+        setCachedTaskPanel(cacheKey, data);
+
+        if (data.task) {
+          setTitle(data.task.title);
+          setPriority(data.task.priority ?? "");
+          setDifficulty(data.task.difficulty ?? "");
+          setType(data.task.type ?? "");
+          setSkillCategoryId(data.task.skillCategoryId ?? "");
+          setDeadline(toDateInput(data.task.deadline));
+          setCodevId(data.task.codevId ?? "");
+          setSidekickIds(data.task.sidekickIds);
+          setTaskVariant(data.task.taskVariant);
+          setPrLink(data.task.prLink ?? "");
+          setDescription(descriptionToDraft(data.task.description));
+        }
+
+        setSkillCategories(data.skillCategories);
+        setChecklist(data.checklist);
+        setAttachments(data.attachments);
+        setAssignees(data.assignees);
+        persistedHashesRef.current = Object.fromEntries(
+          data.checklist.map((item) => [
+            item.id,
+            (item.commitHash ?? "").trim(),
+          ]),
+        );
+        setLoading(false);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [taskId, cachedDetail]);
-
-  useEffect(() => {
-    if (!taskId) return;
-
-    let active = true;
-
-    setChecklistLoading(true);
-    setChecklistLoadError(null);
-    setChecklist([]);
-
-    getTaskChecklist(taskId)
-      .then((items) => {
+      .catch(() => {
         if (!active) return;
 
-        setChecklist(items);
-
-        const hashes: Record<string, string> = {};
-
-        for (const item of items) {
-          hashes[item.id] = (item.commitHash ?? "").trim();
-        }
-
-        persistedHashesRef.current = hashes;
-      })
-      .catch(() => {
-        if (active) {
-          setChecklistLoadError(
-            "Could not load the checklist. Reopen the drawer to try again.",
-          );
-        }
+        setLoadError(
+          "Could not load task details. Try again.",
+        );
+        setLoading(false);
       })
       .finally(() => {
-        if (active) setChecklistLoading(false);
+        clearTaskPanelRequest(cacheKey, pending);
       });
 
     return () => {
       active = false;
     };
-  }, [taskId]);
+  }, [cacheKey, cachedPanel, isOpen, reloadKey, taskId]);
 
   useEffect(() => {
-    if (!taskId) return;
+    if (!isOpen) return;
 
-    let active = true;
+    void import("@/components/home/kanban/KanbanMarkdownEditor").catch(
+      () => undefined,
+    );
+    void import("@/components/home/kanban/TaskAssigneePicker").catch(
+      () => undefined,
+    );
+  }, [isOpen]);
 
-    setAttachmentsLoading(true);
-    setAttachmentsLoadError(null);
-    setAttachments([]);
+  useEffect(() => {
+    if (!taskId || loading || loadError) return;
 
-    getTaskAttachments(taskId)
-      .then((items) => {
-        if (active) setAttachments(items);
-      })
-      .catch(() => {
-        if (active) {
-          setAttachmentsLoadError(
-            "Could not load attachments. Reopen the drawer to try again.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setAttachmentsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [taskId]);
+    updateCachedTaskPanel(taskId, {
+      checklist,
+      attachments,
+      assignees,
+    });
+  }, [assignees, attachments, checklist, loadError, loading, taskId]);
 
   function restoreChecklistItem(
     entry: KanbanChecklistItem | undefined,
@@ -678,8 +632,8 @@ export default function TaskCreateDrawer({
     };
 
     if (task) {
+      invalidateTaskPanel(task.id);
       void api.updateTask(task.id, fields);
-      taskDetailCache.delete(task.id);
       return;
     }
 
@@ -714,9 +668,18 @@ export default function TaskCreateDrawer({
 
     const taskId = task.id;
 
+    invalidateTaskPanel(taskId);
+
     onOpen("deleteWarningModal", undefined, undefined, () => {
       void api.deleteTask(taskId);
     });
+  }
+
+  function retryLoad() {
+    invalidateTaskPanel(cacheKey);
+    setLoadError(null);
+    setLoading(true);
+    setReloadKey((count) => count + 1);
   }
 
   if (!resolvedColumnId || !projectId || !canManage) return null;
@@ -747,18 +710,6 @@ export default function TaskCreateDrawer({
             <DrawerTitle className="truncate !text-[20px] font-semibold !leading-[25px] tracking-tight text-[color:var(--cb-white)]">
               {task ? "Edit Task" : "Add New Task"}
             </DrawerTitle>
-            {loading ? (
-              <span
-                role="status"
-                aria-live="polite"
-                aria-label="Loading task"
-              >
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 animate-spin text-[color:var(--cb-w60)]"
-                />
-              </span>
-            ) : null}
           </div>
           <DrawerClose asChild>
             <button
@@ -783,6 +734,28 @@ export default function TaskCreateDrawer({
                 : `Adding to: ${columnName ?? "this column"}`}
             </span>
           </DrawerDescription>
+          {loading ? (
+            <TaskPanelSkeleton />
+          ) : loadError ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] p-4"
+            >
+              <p className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]">
+                {loadError}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={retryLoad}
+                  className="inline-flex h-8 items-center justify-center rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3 text-[12px] font-medium leading-4 text-[color:var(--cb-w75)] transition-colors hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="task-title" className={FIELD_LABEL_CLASS}>
@@ -1009,6 +982,7 @@ export default function TaskCreateDrawer({
                 projectId={projectId}
                 disabledIds={sidekickIds}
                 value={codevId ? [codevId] : []}
+                initialAssignees={assignees}
                 onChange={(ids) => setCodevId(ids[0] ?? "")}
                 disabled={loading}
               />
@@ -1024,6 +998,7 @@ export default function TaskCreateDrawer({
                 projectId={projectId}
                 disabledIds={codevId ? [codevId] : []}
                 value={sidekickIds}
+                initialAssignees={assignees}
                 onChange={setSidekickIds}
                 disabled={loading}
               />
@@ -1032,9 +1007,7 @@ export default function TaskCreateDrawer({
           <TaskChecklistSection
             items={checklist}
             taskVariant={taskVariant}
-            loading={checklistLoading}
             disabled={loading}
-            loadError={checklistLoadError}
             onAdd={handleAddChecklistItem}
             onToggle={handleToggleChecklistItem}
             onHashChange={handleChecklistHashChange}
@@ -1052,9 +1025,7 @@ export default function TaskCreateDrawer({
           <TaskAttachmentsSection
             attachments={attachments}
             attaching={uploadingAttachment}
-            loading={attachmentsLoading}
             disabled={loading}
-            loadError={attachmentsLoadError}
             error={attachmentError}
             onAttachFile={() => fileInputRef.current?.click()}
             onRemove={handleRemoveAttachment}
@@ -1067,12 +1038,14 @@ export default function TaskCreateDrawer({
               {error}
             </p>
           ) : null}
+            </>
+          )}
           <div className="flex h-10 items-center justify-end gap-[10px]">
             {task ? (
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={loading}
+                disabled={loading || Boolean(loadError)}
                 className={cn(
                   ACTION_BUTTON_CLASS,
                   "w-[108px] border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] px-3 text-[color:var(--cb-panel-danger-text)] hover:brightness-110",
@@ -1094,7 +1067,7 @@ export default function TaskCreateDrawer({
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || Boolean(loadError)}
               className={cn(
                 ACTION_BUTTON_CLASS,
                 "min-w-[74px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",

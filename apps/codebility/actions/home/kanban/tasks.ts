@@ -2,7 +2,6 @@
 
 import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type { Database } from "@/types/global/supabase";
-import type { KanbanTask } from "@/types/home/kanban/kanban";
 import type {
   CreateTaskPayload,
   DeleteTaskPayload,
@@ -11,7 +10,7 @@ import type {
   UpdateTaskPayload,
 } from "@/types/home/kanban/optimistic";
 import { authorize } from "@/lib/global/authorize";
-import { requireProjectAccess, requireProjectAccessForEntities, requireTaskManager } from "@/lib/global/permissions";
+import { requireProjectAccess, requireTaskManager } from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import {
   completeMutation,
@@ -136,8 +135,6 @@ const deleteTaskActionSchema = z.object({
   }),
 });
 
-const taskIdSchema = z.string().min(1);
-
 function invalidInput(error: z.ZodError): KanbanActionResult {
   return {
     ok: false,
@@ -188,50 +185,6 @@ async function existingTaskResult(
   }
 
   return failureResult(supabase, sprintId, "Task ID is already in use.");
-}
-
-export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> {
-  const id = taskIdSchema.parse(taskId);
-
-  await authorize("kanban");
-  await requireProjectAccessForEntities({ taskIds: [id] });
-
-  const supabase = await createClientServerComponent();
-
-  const { data, error } = await supabase
-    .from("tasks")
-    .select(TASK_DETAIL_COLUMNS)
-    .eq("id", id)
-    .eq("is_archive", false)
-    .maybeSingle();
-
-  if (error) throw error;
-
-  if (!data) return null;
-
-  return {
-    id: data.id,
-    title: data.title,
-    description: data.description,
-    columnId: data.kanban_column_id ?? "",
-    position: data.position,
-    priority: data.priority,
-    codevId: data.codev_id,
-    dueDate: data.due_date,
-    updatedAt: data.updated_at,
-    version: data.version,
-    difficulty: data.difficulty,
-    points: data.points,
-    type: data.type,
-    skillCategoryId: data.skill_category_id,
-    deadline: data.deadline,
-    sidekickIds: data.sidekick_ids ?? [],
-    prLink: data.pr_link,
-    taskVariant: data.task_variant === "developer" ? "developer" : "regular",
-    labels: data.labels,
-    ticketCode: null,
-    assignee: null,
-  };
 }
 
 export async function moveTask(

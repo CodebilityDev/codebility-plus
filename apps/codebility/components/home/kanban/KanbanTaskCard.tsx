@@ -14,6 +14,20 @@ import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanTaskAssignee } from "@/types/home/kanban/kanban";
 
+let taskPanelPrefetch: Promise<unknown> | null = null;
+
+function prefetchTaskPanel() {
+  if (taskPanelPrefetch) return;
+
+  taskPanelPrefetch = Promise.all([
+    import("@/components/home/kanban/TaskCreateDrawer"),
+    import("@/components/home/kanban/KanbanMarkdownEditor"),
+    import("@/components/home/kanban/TaskAssigneePicker"),
+  ]).catch(() => {
+    taskPanelPrefetch = null;
+  });
+}
+
 function getInitials(firstName: string, lastName: string) {
   const first = firstName.trim().charAt(0);
   const last = lastName.trim().charAt(0);
@@ -232,6 +246,12 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
       {...attributes}
       {...listeners}
       onClick={handleClick}
+      onPointerEnter={() => {
+        if (canManage) prefetchTaskPanel();
+      }}
+      onFocus={() => {
+        if (canManage) prefetchTaskPanel();
+      }}
       aria-label={`Task ${task.title}`}
     >
       <KanbanTaskCardFace

@@ -73,33 +73,6 @@ function parseCommitHash(
   return { ok: true, commitHash: commitHash || null };
 }
 
-export async function getTaskChecklist(
-  taskId: string,
-): Promise<KanbanChecklistItem[]> {
-  await authorize("kanban");
-
-  const id = taskId.trim();
-  if (!id) return [];
-
-  const context = await loadTaskAssetContext(id);
-
-  if (!context) return [];
-
-  await requireProjectAccess(context.projectId, "member");
-
-  const admin = createTaskAssetsAdminClient();
-  const { data, error } = await admin
-    .from("task_checklist_items")
-    .select(CHECKLIST_COLUMNS)
-    .eq("task_id", id)
-    .order("position", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (error) throw error;
-
-  return data.map(toChecklistItem);
-}
-
 export async function addTaskChecklistItem(input: {
   taskId: string;
   label: string;
