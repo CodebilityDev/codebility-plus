@@ -37,6 +37,7 @@ loadEnvForRuntime();
  */
 const config = {
   cacheComponents: true,
+  devIndicators: false,
   partialPrefetching: true,
   reactStrictMode: true,
   // @codevs/ui is a private workspace package whose source is consumed
