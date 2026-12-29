@@ -84,9 +84,9 @@ import { Loader2, X } from "lucide-react";
 const FIELD_LABEL_CLASS =
   "text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]";
 const FIELD_CONTROL_CLASS =
-  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 disabled:cursor-not-allowed lg:text-[14px]";
+  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:!opacity-100 lg:text-[14px]";
 const SELECT_TRIGGER_CLASS =
-  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] [&_[data-placeholder]]:text-[color:var(--cb-w40)] [&>svg]:h-[14px] [&>svg]:w-[14px] [&>svg]:stroke-[color:var(--cb-w40)] focus:ring-2 focus:ring-[color:var(--cb-focus-glow)] focus:ring-offset-0 data-[state=open]:border-[color:var(--cb-focus-border)]";
+  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] [&_[data-placeholder]]:text-[color:var(--cb-w40)] [&>svg]:h-[14px] [&>svg]:w-[14px] [&>svg]:stroke-[color:var(--cb-w40)] focus:ring-2 focus:ring-[color:var(--cb-focus-glow)] focus:ring-offset-0 data-[state=open]:border-[color:var(--cb-focus-border)] disabled:cursor-not-allowed disabled:!opacity-100";
 const SELECT_CONTENT_CLASS =
   "border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] text-[color:var(--cb-white)]";
 const SELECT_ITEM_CLASS =
@@ -776,18 +776,13 @@ export default function TaskCreateDrawer({
           aria-busy={loading}
           className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-7 pb-[22px] pt-6"
         >
-          <DrawerDescription className="flex h-8 w-fit max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
+          <DrawerDescription className="flex h-8 w-[299px] max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
             <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
               {task
-                ? `Editing: ${task.title}`
+                ? `${canEditTask ? "Editing" : "View only"}: ${task.title}`
                 : `Adding to: ${columnName ?? "this column"}`}
             </span>
           </DrawerDescription>
-          {task && !canEditTask ? (
-            <p className="text-[12px] leading-4 text-[color:var(--cb-w60)]">
-              View only. Assign yourself to edit and move this task.
-            </p>
-          ) : null}
           {loading ? (
             <TaskPanelSkeleton />
           ) : loadError ? (
@@ -839,7 +834,7 @@ export default function TaskCreateDrawer({
                 placeholder="0"
                 className={cn(
                   FIELD_CONTROL_CLASS,
-                  "text-[color:var(--cb-w60)] disabled:opacity-100",
+                  "text-[color:var(--cb-white)] disabled:!opacity-100",
                 )}
               />
             </div>
@@ -1130,7 +1125,7 @@ export default function TaskCreateDrawer({
                 aria-busy={assigning}
                 className={cn(
                   ACTION_BUTTON_CLASS,
-                  "min-w-[110px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
+                  "w-[108px] border-transparent bg-[color:var(--cb-violet)] px-3 text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
                 )}
               >
                 {assigning ? (

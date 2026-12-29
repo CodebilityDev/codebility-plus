@@ -498,7 +498,6 @@ export default function KanbanMarkdownEditor({
         "overflow-hidden rounded-[var(--cb-panel-editor-radius)] border border-[color:var(--cb-panel-border-soft)] bg-transparent text-[color:var(--cb-white)] shadow-none transition-colors focus-within:border-[color:var(--cb-focus-border)] dark:focus-within:border-[color:var(--cb-focus-border)]",
         isDragging &&
           "border-[color:var(--cb-focus-border)] ring-2 ring-[color:var(--cb-focus-glow)]",
-        disabled && "opacity-60",
         className,
       )}
       onDragOver={handleDragOver}
