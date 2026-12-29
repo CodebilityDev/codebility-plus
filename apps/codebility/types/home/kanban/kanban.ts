@@ -96,6 +96,8 @@ export interface KanbanBoardSnapshot {
   projectName: string;
   sprintId: string;
   sprintName: string | null;
+  sprintStartAt?: string | null;
+  sprintEndAt?: string | null;
   columns: KanbanColumn[];
   tasks: KanbanTask[];
 }

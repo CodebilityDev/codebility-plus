@@ -25,7 +25,11 @@ export default function KanbanBreadcrumb({
       <BreadcrumbList>
         {items.map((item, index) => (
           <Fragment key={item.href}>
-            {index > 0 && <BreadcrumbSeparator />}
+            {index > 0 && (
+              <BreadcrumbSeparator className="text-[11px] text-muted-foreground/60">
+                /
+              </BreadcrumbSeparator>
+            )}
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
                 <Link

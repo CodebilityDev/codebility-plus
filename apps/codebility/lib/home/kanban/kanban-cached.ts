@@ -259,6 +259,8 @@ export async function loadBoardSnapshot(
     projectName: project.name,
     sprintId: sprint.id,
     sprintName: sprint.name,
+    sprintStartAt: sprint.start_at,
+    sprintEndAt: sprint.end_at,
     columns: columnsResult.data.map((column) => ({
       id: column.id,
       name: column.name,
