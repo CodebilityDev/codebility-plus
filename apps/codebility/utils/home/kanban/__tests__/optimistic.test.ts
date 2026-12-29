@@ -61,6 +61,11 @@ function task(
     skillCategoryId: null,
     deadline: null,
     sidekickIds: [],
+    prLink: null,
+    taskVariant: "regular",
+    labels: [],
+    ticketCode: null,
+    assignee: null,
     ...overrides,
   };
 }
@@ -391,6 +396,11 @@ describe("applyKanbanOptimisticUpdate createTask", () => {
       skillCategoryId: null,
       deadline: null,
       sidekickIds: ["s1"],
+      prLink: null,
+      taskVariant: "regular",
+      labels: [],
+      ticketCode: null,
+      assignee: null,
     });
     expect(next.tasksById["t-new"]?.sidekickIds).not.toBe(sidekickIds);
     expect(next.taskIdsByColumn["col-b"]).toEqual(["t4", "t5", "t-new"]);

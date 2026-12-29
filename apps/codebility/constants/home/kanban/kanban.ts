@@ -7,7 +7,7 @@ export const TASK_COLUMNS =
   "id, title, priority, due_date, kanban_column_id, position, updated_at, version";
 
 export const TASK_DETAIL_COLUMNS =
-  "id, title, description, kanban_column_id, position, priority, codev_id, due_date, updated_at, version, difficulty, points, type, skill_category_id, deadline, sidekick_ids, is_archive";
+  "id, title, description, kanban_column_id, position, priority, codev_id, due_date, updated_at, version, difficulty, points, type, skill_category_id, deadline, sidekick_ids, is_archive, pr_link, task_variant, labels";
 
 export const COLUMN_COLUMNS = "id, name, position, board_id, updated_at";
 

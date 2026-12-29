@@ -30,6 +30,7 @@ import type {
   KanbanBoardState,
   KanbanConnection,
   KanbanState,
+  NewTaskChecklistInput,
 } from "@/types/home/kanban/kanban";
 import type {
   KanbanActionData,
@@ -78,7 +79,12 @@ export interface KanbanStoreApi {
   getState: () => KanbanState;
   moveTask: (input: KanbanMoveInput) => Promise<KanbanMutationResult>;
   createTask: (
-    input: TaskFields & { columnId: string; title: string },
+    input: TaskFields & {
+      columnId: string;
+      title: string;
+      checklistItems?: NewTaskChecklistInput[];
+      attachmentIds?: string[];
+    },
   ) => Promise<KanbanMutationResult>;
   updateTask: (
     taskId: string,

@@ -191,6 +191,11 @@ function applyCreateTask(
     deadline: payload.deadline ?? null,
     sidekickIds:
       payload.sidekickIds === undefined ? [] : [...payload.sidekickIds],
+    prLink: payload.prLink ?? null,
+    taskVariant: payload.taskVariant ?? "regular",
+    labels: [],
+    ticketCode: null,
+    assignee: null,
   };
 
   return withTasks(state, { ...state.tasksById, [task.id]: task });
@@ -266,6 +271,19 @@ function applyUpdateTask(
     !sameIds(existing.sidekickIds, payload.sidekickIds)
   ) {
     next.sidekickIds = [...payload.sidekickIds];
+    changed = true;
+  }
+
+  if (
+    payload.taskVariant !== undefined &&
+    payload.taskVariant !== existing.taskVariant
+  ) {
+    next.taskVariant = payload.taskVariant;
+    changed = true;
+  }
+
+  if (payload.prLink !== undefined && payload.prLink !== existing.prLink) {
+    next.prLink = payload.prLink;
     changed = true;
   }
 

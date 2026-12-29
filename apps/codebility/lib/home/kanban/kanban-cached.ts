@@ -1,6 +1,7 @@
 import type { Database } from "@/types/global/supabase";
 import type {
   KanbanBoardSnapshot,
+  KanbanTaskAssignee,
   ProjectListItem,
   SprintListItem,
   SprintSummary,
@@ -203,6 +204,54 @@ export async function loadBoardSnapshot(
 
   if (!project) return null;
 
+  const taskRows = tasksResult.data.filter((task) => task.kanban_column_id);
+  const taskIds = taskRows.map((task) => task.id);
+  const assigneeIds = [
+    ...new Set(
+      taskRows
+        .map((task) => task.codev_id)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+
+  const [ticketCodesResult, assigneesResult] = await Promise.all([
+    taskIds.length > 0
+      ? supabase
+          .from("task_ticket_codes")
+          .select("task_id, ticket_code")
+          .in("task_id", taskIds)
+      : null,
+    assigneeIds.length > 0
+      ? supabase
+          .from("codev")
+          .select("id, first_name, last_name, image_url, display_position")
+          .in("id", assigneeIds)
+      : null,
+  ]);
+
+  if (ticketCodesResult?.error) throw ticketCodesResult.error;
+  if (assigneesResult?.error) throw assigneesResult.error;
+
+  const ticketCodeByTaskId = new Map<string, string>();
+
+  for (const row of ticketCodesResult?.data ?? []) {
+    if (row.task_id && row.ticket_code && !ticketCodeByTaskId.has(row.task_id)) {
+      ticketCodeByTaskId.set(row.task_id, row.ticket_code);
+    }
+  }
+
+  const assigneeById = new Map<string, KanbanTaskAssignee>();
+
+  for (const row of assigneesResult?.data ?? []) {
+    assigneeById.set(row.id, {
+      id: row.id,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      imageUrl: row.image_url,
+      displayPosition: row.display_position,
+    });
+  }
+
   return {
     boardId: board.id,
     boardName: board.name,
@@ -216,7 +265,7 @@ export async function loadBoardSnapshot(
       position: column.position,
       updatedAt: column.updated_at,
     })),
-    tasks: tasksResult.data.flatMap((task) =>
+    tasks: taskRows.flatMap((task) =>
       task.kanban_column_id
         ? [
             {
@@ -236,6 +285,13 @@ export async function loadBoardSnapshot(
               skillCategoryId: task.skill_category_id,
               deadline: task.deadline,
               sidekickIds: task.sidekick_ids ?? [],
+              prLink: task.pr_link ?? null,
+              taskVariant: task.task_variant === "developer" ? "developer" : "regular",
+              labels: task.labels,
+              ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
+              assignee: task.codev_id
+                ? (assigneeById.get(task.codev_id) ?? null)
+                : null,
             },
           ]
         : [],

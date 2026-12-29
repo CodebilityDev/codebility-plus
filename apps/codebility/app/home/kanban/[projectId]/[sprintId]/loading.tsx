@@ -1,5 +1,5 @@
-import KanbanBoardSkeleton from "@/components/home/kanban/KanbanBoardSkeleton";
+import KanbanBoardPageSkeleton from "@/components/home/kanban/KanbanBoardPageSkeleton";
 
 export default function KanbanBoardLoading() {
-  return <KanbanBoardSkeleton />;
+  return <KanbanBoardPageSkeleton />;
 }

@@ -13,11 +13,14 @@ export default function KanbanDragOverlay() {
   return (
     <DragOverlay>
       {activeTask ? (
-        <div className="w-72">
+        <div className="w-[270px]">
           <KanbanTaskCardFace
             title={activeTask.title}
             priority={activeTask.priority}
-            dueDate={activeTask.dueDate}
+            ticketCode={activeTask.ticketCode ?? null}
+            points={activeTask.points ?? null}
+            assignee={activeTask.assignee ?? null}
+            codevId={activeTask.codevId ?? null}
             dragging
           />
         </div>

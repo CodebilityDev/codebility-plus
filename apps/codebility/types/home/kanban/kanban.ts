@@ -1,3 +1,38 @@
+export type TaskVariant = "regular" | "developer";
+
+export interface KanbanTaskAssignee {
+  id: string;
+  firstName: string;
+  lastName: string;
+  imageUrl: string | null;
+  displayPosition: string | null;
+}
+
+export interface KanbanChecklistItem {
+  id: string;
+  taskId: string;
+  label: string;
+  done: boolean;
+  commitHash: string | null;
+  position: number;
+}
+
+export interface KanbanAttachmentItem {
+  id: string;
+  taskId: string | null;
+  fileName: string;
+  url: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+}
+
+export interface NewTaskChecklistInput {
+  label: string;
+  done?: boolean;
+  commitHash?: string | null;
+}
+
 export interface ProjectListItem {
   id: string;
   name: string;
@@ -40,6 +75,11 @@ export interface KanbanTask {
   skillCategoryId: string | null;
   deadline: string | null;
   sidekickIds: string[];
+  prLink: string | null;
+  taskVariant: TaskVariant;
+  labels: string[];
+  ticketCode: string | null;
+  assignee: KanbanTaskAssignee | null;
 }
 
 export interface KanbanColumn {
@@ -103,3 +143,4 @@ export interface KanbanState extends KanbanBoardState {
   connection: KanbanConnection;
   syncing: boolean;
 }
+

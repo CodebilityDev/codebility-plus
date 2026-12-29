@@ -7,6 +7,7 @@ import H1 from "@/components/global/layout/H1";
 import OverlayTrigger from "@/components/global/OverlayTrigger";
 import KanbanBoardPageSkeleton from "@/components/home/kanban/KanbanBoardPageSkeleton";
 import KanbanBoardStage from "@/components/home/kanban/KanbanBoardStage";
+import KanbanBoardSummary from "@/components/home/kanban/KanbanBoardSummary";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
 import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadge";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
@@ -24,7 +25,7 @@ import type { KanbanBoardPageProps } from "@/types/home/kanban/kanban";
 export default function KanbanBoardPage({ params }: KanbanBoardPageProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="px-4 pt-6">
+      <div className="shrink-0 px-4 pt-6">
         <KanbanBreadcrumb
           items={[{ label: "Kanban", href: pathsConfig.app.kanban }]}
         />
@@ -70,21 +71,27 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
     <KanbanStoreProvider snapshot={board}>
       <KanbanRealtimeBridge boardId={board.boardId} sprintId={board.sprintId} />
       <KanbanOverlays canManage={canManage} />
-      <div className="px-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <H1>{board.sprintName ?? board.boardName}</H1>
-          <div className="flex items-center gap-2">
+      <div className="shrink-0 px-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <H1 className="mb-0 truncate text-xl font-semibold md:text-2xl">
+              {board.sprintName ?? board.boardName}
+            </H1>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <KanbanConnectionBadge />
             {canManage && (
               <OverlayTrigger
                 type="columnCreateDrawer"
                 data={{ boardId: board.boardId }}
+                className="h-8 w-auto rounded-lg px-3.5 text-xs font-medium lg:text-xs"
               >
                 Add column
               </OverlayTrigger>
             )}
           </div>
         </div>
+        <KanbanBoardSummary />
       </div>
       <KanbanBoardStage canManage={canManage} />
     </KanbanStoreProvider>

@@ -22,14 +22,55 @@ import {
   scheduleTaskActivity,
 } from "@/lib/home/kanban/mutation-context";
 import type { KanbanClient, KanbanActionResult } from "@/lib/home/kanban/mutation-context";
+import {
+  linkTaskAttachments,
+  loadTaskAssetIds,
+  markTaskAssetsUnused,
+  reconcileTaskImages,
+} from "@/lib/global/kanban-task-assets";
 import { TASK_DETAIL_COLUMNS } from "@/constants/home/kanban/kanban";
 import {
   assignPositions,
+  POSITION_GAP,
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
 import { toKanbanTask } from "@/utils/home/kanban/task";
 import { z } from "zod";
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOptionalText(
+  value: string | null | undefined,
+): string | null {
+  if (value === undefined || value === null) return null;
+  return value.length > 0 ? value : null;
+}
+
+const prLinkSchema = z.union([
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) => value === "" || isHttpUrl(value),
+      "Enter a valid URL starting with http:// or https://.",
+    ),
+  z.null(),
+]);
+
+const checklistItemSchema = z.object({
+  label: z.string().trim().min(1).max(300),
+  done: z.boolean().optional(),
+  commitHash: z.string().trim().max(100).nullable().optional(),
+});
 
 const optionalTaskFields = {
   description: z.string().optional(),
@@ -41,6 +82,8 @@ const optionalTaskFields = {
   deadline: z.string().min(1).optional(),
   codevId: z.string().min(1).optional(),
   sidekickIds: z.array(z.string().min(1)).optional(),
+  taskVariant: z.enum(["regular", "developer"]).optional(),
+  prLink: prLinkSchema.optional(),
 };
 
 const moveTaskActionSchema = z.object({
@@ -65,6 +108,8 @@ const createTaskActionSchema = z.object({
     taskId: z.string().min(1),
     columnId: z.string().min(1),
     title: z.string().trim().min(1),
+    checklistItems: z.array(checklistItemSchema).optional(),
+    attachmentIds: z.array(z.string().min(1)).optional(),
     ...optionalTaskFields,
   }),
 });
@@ -181,6 +226,11 @@ export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> 
     skillCategoryId: data.skill_category_id,
     deadline: data.deadline,
     sidekickIds: data.sidekick_ids ?? [],
+    prLink: data.pr_link,
+    taskVariant: data.task_variant === "developer" ? "developer" : "regular",
+    labels: data.labels,
+    ticketCode: null,
+    assignee: null,
   };
 }
 
@@ -395,6 +445,29 @@ export async function createTask(
   await requireTaskManager();
   await requireProjectAccess(context.projectId, "member");
 
+  const taskVariant = payload.taskVariant ?? "regular";
+  const checklistItems = (payload.checklistItems ?? []).map((item, index) => {
+    const commitHash = item.commitHash?.trim() ?? "";
+
+    return {
+      label: item.label,
+      done: item.done ?? false,
+      commitHash: commitHash.length > 0 ? commitHash : null,
+      position: (index + 1) * POSITION_GAP,
+    };
+  });
+
+  if (
+    taskVariant === "developer" &&
+    checklistItems.some((item) => item.done && !item.commitHash)
+  ) {
+    return failureResult(
+      supabase,
+      payload.sprintId,
+      "Add a commit hash before checking this subtask.",
+    );
+  }
+
   const [columnResult, existingResult, lastTasksResult] = await Promise.all([
     supabase
       .from("kanban_columns")
@@ -431,6 +504,7 @@ export async function createTask(
   const lastTasks = lastTasksResult.data;
 
   const plan = resolvePosition(lastTasks[0]?.position ?? null, null);
+  const prLink = normalizeOptionalText(payload.prLink);
   const { data: created, error: insertError } = await supabase
     .from("tasks")
     .insert({
@@ -447,6 +521,8 @@ export async function createTask(
       codev_id: payload.codevId,
       sidekick_ids: payload.sidekickIds,
       position: plan.position,
+      task_variant: taskVariant,
+      pr_link: prLink,
       updated_at: new Date().toISOString(),
     })
     .select(TASK_DETAIL_COLUMNS)
@@ -464,6 +540,35 @@ export async function createTask(
     }
     throw insertError;
   }
+
+  if (checklistItems.length > 0) {
+    const { error: checklistError } = await supabase
+      .from("task_checklist_items")
+      .insert(
+        checklistItems.map((item) => ({
+          task_id: payload.taskId,
+          label: item.label,
+          done: item.done,
+          commit_hash: item.commitHash,
+          position: item.position,
+        })),
+      );
+
+    if (checklistError) throw checklistError;
+  }
+
+  await linkTaskAttachments({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    attachmentIds: payload.attachmentIds ?? [],
+    uploadedBy: identity.userId,
+  });
+
+  await reconcileTaskImages({
+    taskId: payload.taskId,
+    projectId: context.projectId,
+    description: payload.description ?? null,
+  });
 
   scheduleTaskActivity({
     taskId: payload.taskId,
@@ -538,6 +643,12 @@ export async function updateTask(
   if (payload.deadline !== undefined) update.deadline = payload.deadline;
   if (payload.codevId !== undefined) update.codev_id = payload.codevId;
   if (payload.sidekickIds !== undefined) update.sidekick_ids = payload.sidekickIds;
+  if (payload.taskVariant !== undefined) {
+    update.task_variant = payload.taskVariant;
+  }
+  if (payload.prLink !== undefined) {
+    update.pr_link = normalizeOptionalText(payload.prLink);
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("tasks")
@@ -549,6 +660,14 @@ export async function updateTask(
   if (updateError) throw updateError;
   if (updated.length === 0) {
     return conflictResult(supabase, payload.sprintId);
+  }
+
+  if (payload.description !== undefined) {
+    await reconcileTaskImages({
+      taskId: payload.taskId,
+      projectId: context.projectId,
+      description: payload.description,
+    });
   }
 
   const updatedTitle = updated[0]?.title ?? payload.title ?? task.title;
@@ -611,6 +730,8 @@ export async function deleteTask(
     return conflictResult(supabase, payload.sprintId);
   }
 
+  const assetIds = await loadTaskAssetIds(payload.taskId);
+
   const { data: deleted, error: deleteError } = await supabase
     .from("tasks")
     .delete()
@@ -622,6 +743,8 @@ export async function deleteTask(
   if (deleted.length === 0) {
     return conflictResult(supabase, payload.sprintId);
   }
+
+  await markTaskAssetsUnused(assetIds);
 
   return completeMutation(context.projectId, {
     removedTaskIds: [payload.taskId],
