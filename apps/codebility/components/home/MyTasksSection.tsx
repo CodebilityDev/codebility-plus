@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { ArrowRight, ListChecks } from "lucide-react";
 
 import { Card } from "@codevs/ui/card";
 
 import { TaskRowsSkeleton } from "@/components/home/DashboardSkeletons";
+import pathsConfig from "@/constants/global/paths";
 import { getCurrentCodev } from "@/lib/global/current-codev";
 import { getHomeTasks } from "@/lib/home/dashboard-cached";
 import type { HomeTaskItem, TaskStatusTone } from "@/types/home/dashboard";
@@ -43,7 +45,7 @@ export function MyTasksSection() {
         My tasks
       </h2>
 
-      <Card className="rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12]">
+      <Card className="flex flex-col rounded-2xl border-gray-200/60 bg-white p-4 shadow-none has-[.home-tasks-empty]:flex-1 dark:border-gray-800/60 dark:bg-[#0f0f12]">
         <Suspense fallback={<TaskRowsSkeleton />}>
           <TaskList />
         </Suspense>
@@ -57,11 +59,7 @@ async function TaskList() {
   const tasks = currentUser ? await getHomeTasks(currentUser.id) : [];
 
   if (tasks.length === 0) {
-    return (
-      <p className="py-2 text-sm text-gray-500 dark:text-gray-400">
-        No tasks assigned to you yet.
-      </p>
-    );
+    return <EmptyTasks />;
   }
 
   return (
@@ -74,6 +72,44 @@ async function TaskList() {
         <TaskRow key={task.id} task={task} />
       ))}
     </ul>
+  );
+}
+
+function EmptyTasks() {
+  return (
+    <div className="home-tasks-empty relative flex min-h-[220px] flex-1 flex-col items-center justify-center overflow-hidden rounded-xl px-4 py-8 text-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(151,71,255,0.12),transparent_70%)]"
+      />
+      <div className="relative flex max-w-sm flex-col items-center">
+        <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-purple-500/10 text-purple-600 ring-1 ring-purple-500/20 dark:text-purple-300">
+          <ListChecks className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+          No tasks assigned yet
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+          Once you&apos;re assigned work, it will show up here with its due date
+          and status.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <Link
+            href={pathsConfig.app.kanban}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#9747ff] px-4 text-xs font-medium text-white transition-colors hover:bg-[#8435ea] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#0f0f12]"
+          >
+            Open Kanban
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+          <Link
+            href={pathsConfig.app.projects}
+            className="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-gray-300 dark:hover:bg-white/[0.06]"
+          >
+            View projects
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }
 
