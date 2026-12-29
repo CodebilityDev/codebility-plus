@@ -1,7 +1,5 @@
 "use client";
 
-import { Button } from "@/components/global/ui/button";
-import { Button as IconButton } from "@codevs/ui/button";
 import { Loader2, Paperclip, Trash2 } from "lucide-react";
 
 import type { KanbanAttachmentItem } from "@/types/home/kanban/kanban";
@@ -41,104 +39,105 @@ export default function TaskAttachmentsSection({
     <section
       aria-labelledby="task-attachments-heading"
       aria-busy={attaching}
-      className="space-y-3 rounded-md border border-gray-200 p-4 dark:border-gray-700"
+      className="flex flex-col gap-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3
             id="task-attachments-heading"
-            className="text-sm font-semibold text-gray-900 dark:text-gray-100"
+            className="text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]"
           >
             Attachments
           </h3>
           {loading ? null : (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[12px] leading-4 text-[color:var(--cb-w40)]">
               {attachments.length}
             </span>
           )}
         </div>
-        <Button
+        <button
           type="button"
-          variant="hollow"
-          size="sm"
-          className="h-8 w-auto px-3 py-1.5 text-xs lg:text-xs"
           onClick={onAttachFile}
           disabled={disabled || attaching}
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3 text-[12px] font-medium leading-4 text-[color:var(--cb-w75)] transition-colors hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {attaching ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Paperclip aria-hidden="true" className="h-4 w-4" />
+            <Paperclip aria-hidden="true" className="h-3.5 w-3.5" />
           )}
           {attaching ? "Uploading..." : "Attach files"}
-        </Button>
+        </button>
       </div>
       {loading ? (
         <div
           role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
+          className="flex items-center gap-2 text-[13px] leading-5 text-[color:var(--cb-w60)]"
         >
           <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
           Loading attachments...
         </div>
-      ) : attachments.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No attachments yet.</p>
-      ) : (
-        <ul className="space-y-2">
+      ) : attachments.length === 0 ? null : (
+        <ul className="flex flex-col gap-2">
           {attachments.map((attachment) => {
             const size = formatFileSize(attachment.sizeBytes);
 
             return (
               <li
                 key={attachment.id}
-                className="flex items-center gap-2 rounded-md bg-muted/30 px-3 py-2"
+                className="flex items-center gap-2 rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-border-soft)] bg-[color:var(--cb-panel-field-bg)] px-3 py-2"
               >
                 {attachment.url ? (
                   <a
                     href={attachment.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-w-0 flex-1 truncate text-sm font-medium text-customBlue-500 hover:underline"
+                    className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[color:var(--cb-p200)] hover:text-[color:var(--cb-white)] hover:underline"
                     title={attachment.fileName}
                   >
                     {attachment.fileName}
                   </a>
                 ) : (
                   <span
-                    className="min-w-0 flex-1 truncate text-sm font-medium"
+                    className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-[color:var(--cb-white)]"
                     title={attachment.fileName}
                   >
                     {attachment.fileName}
                   </span>
                 )}
                 {size ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="shrink-0 text-[12px] leading-4 text-[color:var(--cb-w40)]">
                     {size}
                   </span>
                 ) : null}
-                <IconButton
+                <button
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-auto shrink-0 px-2 text-xs lg:text-xs text-muted-foreground hover:text-destructive"
                   onClick={() => void onRemove(attachment)}
                   disabled={disabled || attaching}
+                  aria-label={`Remove ${attachment.fileName}`}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] leading-4 text-[color:var(--cb-w40)] transition-colors hover:bg-[color:var(--cb-panel-danger-bg)] hover:text-[color:var(--cb-panel-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
                 >
                   <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                   Remove
-                </IconButton>
+                </button>
               </li>
             );
           })}
         </ul>
       )}
       {loadError ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+        >
           {loadError}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+        >
           {error}
         </p>
       ) : null}

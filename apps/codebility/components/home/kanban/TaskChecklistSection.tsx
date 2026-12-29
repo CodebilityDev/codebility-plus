@@ -2,8 +2,6 @@
 
 import { useRef, useState } from "react";
 
-import { Button } from "@/components/global/ui/button";
-import { Button as IconButton } from "@codevs/ui/button";
 import { Checkbox } from "@codevs/ui/checkbox";
 import { Input } from "@codevs/ui/input";
 import { Label } from "@codevs/ui/label";
@@ -11,6 +9,11 @@ import { cn } from "@codevs/ui";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 
 import type { TaskVariant } from "@/types/home/kanban/kanban";
+
+const FIELD_CONTROL_CLASS =
+  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 disabled:cursor-not-allowed lg:text-[14px]";
+const HASH_INPUT_CLASS =
+  "h-9 rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-3 py-0 font-mono text-[12px] leading-4 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 disabled:cursor-not-allowed lg:text-[12px]";
 
 export interface DrawerChecklistItem {
   id: string;
@@ -154,27 +157,25 @@ export default function TaskChecklistSection({
     <section
       aria-labelledby="task-checklist-heading"
       aria-busy={loading || adding}
-      className="space-y-3 rounded-md border border-gray-200 p-4 dark:border-gray-700"
+      className="flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3
-            id="task-checklist-heading"
-            className="text-sm font-semibold text-gray-900 dark:text-gray-100"
-          >
-            Checklist
-          </h3>
-          {loading ? null : (
-            <span className="text-xs text-muted-foreground">
-              {doneCount}/{items.length} done
-            </span>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3
+          id="task-checklist-heading"
+          className="text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]"
+        >
+          Checklist
+        </h3>
+        {loading ? null : (
+          <span className="text-[12px] leading-4 text-[color:var(--cb-w40)]">
+            {doneCount}/{items.length} done
+          </span>
+        )}
       </div>
       {loading ? (
         <div
           role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
+          className="flex items-center gap-2 text-[13px] leading-5 text-[color:var(--cb-w60)]"
         >
           <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
           Loading checklist...
@@ -182,16 +183,15 @@ export default function TaskChecklistSection({
       ) : (
         <>
           {loadError ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              role="alert"
+              className="text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+            >
               {loadError}
             </p>
           ) : null}
-          {items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No subtasks yet. Add one below.
-            </p>
-          ) : (
-            <ul className="space-y-2">
+          {items.length === 0 ? null : (
+            <ul className="flex flex-col gap-2">
               {items.map((item) => {
                 const blocked = blockedId === item.id;
                 const busy = Boolean(busyIds[item.id]);
@@ -202,7 +202,7 @@ export default function TaskChecklistSection({
                 return (
                   <li
                     key={item.id}
-                    className="rounded-md bg-muted/30 px-3 py-2"
+                    className="rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-border-soft)] bg-[color:var(--cb-panel-field-bg)] px-3 py-2"
                   >
                     <div className="flex items-start gap-3">
                       <Checkbox
@@ -212,37 +212,35 @@ export default function TaskChecklistSection({
                           void handleToggle(item, checked === true)
                         }
                         disabled={disabled || busy}
-                        className="mt-0.5"
+                        className="mt-0.5 border-[color:var(--cb-panel-field-border)] bg-transparent data-[state=checked]:border-[color:var(--cb-violet)] data-[state=checked]:bg-[color:var(--cb-violet)] dark:border-[color:var(--cb-panel-field-border)] dark:bg-transparent dark:data-[state=checked]:border-[color:var(--cb-violet)] dark:data-[state=checked]:bg-[color:var(--cb-violet)] focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-0"
                       />
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <Label
                             htmlFor={checkboxId}
                             className={cn(
-                              "cursor-pointer text-sm font-medium break-words",
+                              "cursor-pointer break-words text-[13px] font-normal leading-5 text-[color:var(--cb-white)]",
                               item.done &&
-                                "text-muted-foreground line-through",
+                                "text-[color:var(--cb-w40)] line-through",
                             )}
                           >
                             {item.label}
                           </Label>
-                          <IconButton
+                          <button
                             type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[color:var(--cb-w40)] transition-colors hover:bg-[color:var(--cb-panel-danger-bg)] hover:text-[color:var(--cb-panel-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
                             onClick={() => void handleDelete(item)}
                             disabled={disabled || busy}
                             aria-label={`Remove ${item.label}`}
                           >
                             <Trash2 aria-hidden="true" className="h-4 w-4" />
-                          </IconButton>
+                          </button>
                         </div>
                         {taskVariant === "developer" ? (
                           <div className="space-y-1">
                             <Label
                               htmlFor={hashId}
-                              className="text-xs text-muted-foreground"
+                              className="text-[12px] leading-4 text-[color:var(--cb-w40)]"
                             >
                               Commit hash
                             </Label>
@@ -266,13 +264,17 @@ export default function TaskChecklistSection({
                               disabled={disabled || busy}
                               aria-invalid={blocked}
                               aria-describedby={blocked ? errorId : undefined}
-                              className="h-8 font-mono text-xs"
+                              className={cn(
+                                HASH_INPUT_CLASS,
+                                blocked &&
+                                  "border-[color:var(--cb-panel-danger-border)]",
+                              )}
                             />
                             {blocked ? (
                               <p
                                 id={errorId}
                                 role="alert"
-                                className="text-xs text-destructive"
+                                className="text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
                               >
                                 Add a commit hash before checking this subtask.
                               </p>
@@ -306,15 +308,14 @@ export default function TaskChecklistSection({
                 }}
                 placeholder="Add a subtask"
                 disabled={disabled || adding}
+                className={FIELD_CONTROL_CLASS}
               />
             </div>
-            <Button
+            <button
               type="button"
-              variant="hollow"
-              size="sm"
-              className="h-8 w-auto shrink-0 px-3 py-1.5 text-xs lg:text-xs"
               onClick={() => void handleAdd()}
               disabled={disabled || adding || !label.trim()}
+              className="inline-flex h-[var(--cb-panel-field-height)] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3.5 text-[13px] font-medium leading-5 text-[color:var(--cb-w75)] transition-colors hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {adding ? (
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -322,17 +323,23 @@ export default function TaskChecklistSection({
                 <Plus aria-hidden="true" className="h-4 w-4" />
               )}
               Add subtask
-            </Button>
+            </button>
           </div>
           {addError ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              role="alert"
+              className="text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+            >
               {addError}
             </p>
           ) : null}
         </>
       )}
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]"
+        >
           {error}
         </p>
       ) : null}

@@ -157,4 +157,17 @@
   --cb-board-icon-bg: rgb(244 244 244 / 0.06);
   --cb-board-pill-bg: rgb(244 244 244 / 0.07);
   --cb-board-card-border: rgb(244 244 244 / 0.08);
+  --cb-panel-bg: #101013;
+  --cb-panel-width: 640px;
+  --cb-panel-shadow: -30px 0px 80px rgb(0 0 0 / 0.5);
+  --cb-panel-radius: 10px;
+  --cb-panel-editor-radius: 12px;
+  --cb-panel-field-height: 42px;
+  --cb-panel-field-bg: rgb(244 244 244 / 0.06);
+  --cb-panel-field-border: rgb(244 244 244 / 0.14);
+  --cb-panel-border-soft: rgb(244 244 244 / 0.12);
+  --cb-panel-avatar-size: 36px;
+  --cb-panel-danger-text: #F87171;
+  --cb-panel-danger-bg: rgb(248 113 113 / 0.16);
+  --cb-panel-danger-border: rgb(248 113 113 / 0.4);
 }

@@ -3,7 +3,6 @@
 import type { ChangeEvent, FormEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
-import { getAssigneesByIds } from "@/actions/home/kanban/assignees";
 import {
   addTaskChecklistItem,
   deleteTaskChecklistItem,
@@ -17,9 +16,7 @@ import {
   uploadTaskAttachment,
 } from "@/actions/home/kanban/task-assets";
 import { getTaskDetail } from "@/actions/home/kanban/tasks";
-import { Button } from "@/components/global/ui/button";
 import KanbanMarkdownEditor from "@/components/home/kanban/KanbanMarkdownEditor";
-import KanbanTaskDetailCard from "@/components/home/kanban/KanbanTaskDetailCard";
 import TaskAssigneePicker from "@/components/home/kanban/TaskAssigneePicker";
 import TaskAttachmentsSection from "@/components/home/kanban/TaskAttachmentsSection";
 import TaskChecklistSection from "@/components/home/kanban/TaskChecklistSection";
@@ -34,13 +31,11 @@ import {
   TASK_TYPES,
 } from "@/constants/home/kanban/kanban";
 import { useModal } from "@/hooks/global/use-modal";
-import { useAssigneeCandidates } from "@/hooks/home/kanban/use-assignee-candidates";
 import {
   useKanbanStore,
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
 import type {
-  AssigneeOption,
   KanbanAttachmentItem,
   KanbanChecklistItem,
   KanbanTask,
@@ -53,7 +48,7 @@ import {
   legacyHtmlToMarkdown,
 } from "@/utils/home/kanban/task-description";
 
-import { Button as IconButton } from "@codevs/ui/button";
+import { cn } from "@codevs/ui";
 import {
   Drawer,
   DrawerClose,
@@ -73,7 +68,20 @@ import {
 } from "@codevs/ui/select";
 import { Loader2, X } from "lucide-react";
 
-type DrawerViewMode = "edit" | "card";
+const FIELD_LABEL_CLASS =
+  "text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]";
+const FIELD_CONTROL_CLASS =
+  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 disabled:cursor-not-allowed lg:text-[14px]";
+const SELECT_TRIGGER_CLASS =
+  "h-[var(--cb-panel-field-height)] rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-[15px] py-0 text-[14px] leading-5 text-[color:var(--cb-white)] [&_[data-placeholder]]:text-[color:var(--cb-w40)] [&>svg]:h-[14px] [&>svg]:w-[14px] [&>svg]:stroke-[color:var(--cb-w40)] focus:ring-2 focus:ring-[color:var(--cb-focus-glow)] focus:ring-offset-0 data-[state=open]:border-[color:var(--cb-focus-border)]";
+const SELECT_CONTENT_CLASS =
+  "border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] text-[color:var(--cb-white)]";
+const SELECT_ITEM_CLASS =
+  "focus:bg-[color:var(--cb-glass-hover)] focus:text-[color:var(--cb-white)]";
+const REQUIRED_MARK_CLASS = "text-[color:var(--cb-panel-danger-text)]";
+const OPTIONAL_MARK_CLASS = "text-[12px] font-normal text-[color:var(--cb-w40)]";
+const ACTION_BUTTON_CLASS =
+  "inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--cb-panel-radius)] border text-[13px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed disabled:opacity-50";
 
 function readId(data: unknown, key: string): string | null {
   if (typeof data !== "object" || data === null) return null;
@@ -150,10 +158,6 @@ export default function TaskCreateDrawer({
   const columnName = useKanbanStore((state) =>
     resolvedColumnId ? state.columnsById[resolvedColumnId]?.name : undefined,
   );
-  const { candidates: assigneeCandidates } = useAssigneeCandidates(
-    "",
-    projectId,
-  );
 
   const [cachedDetail] = useState<KanbanTask | null>(() =>
     taskId ? getCachedTaskDetail(taskId, task) : null,
@@ -196,10 +200,6 @@ export default function TaskCreateDrawer({
     () => Boolean(taskId) && !cachedDetail,
   );
   const [error, setError] = useState<string | null>(null);
-  const [viewState, setViewState] = useState<{
-    key: string;
-    mode: DrawerViewMode;
-  }>(() => ({ key: taskId ?? "new", mode: "edit" }));
   const [checklist, setChecklist] = useState<KanbanChecklistItem[]>([]);
   const [checklistLoading, setChecklistLoading] = useState(Boolean(taskId));
   const [checklistLoadError, setChecklistLoadError] = useState<string | null>(
@@ -216,22 +216,6 @@ export default function TaskCreateDrawer({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [resolvedAssignees, setResolvedAssignees] = useState<
-    Record<string, AssigneeOption>
-  >({});
-
-  const viewKey = taskId ?? "new";
-  const viewMode = viewState.key === viewKey ? viewState.mode : "edit";
-  const memberIds = Array.from(
-    new Set([codevId, ...sidekickIds].filter(Boolean)),
-  );
-  const candidateById = new Map(
-    assigneeCandidates.map((candidate) => [candidate.id, candidate]),
-  );
-  const missingMemberIds = memberIds.filter(
-    (id) => !candidateById.has(id) && !resolvedAssignees[id],
-  );
-  const missingMemberIdsKey = missingMemberIds.join(",");
 
   useEffect(() => {
     if (
@@ -363,30 +347,6 @@ export default function TaskCreateDrawer({
       active = false;
     };
   }, [taskId]);
-
-  useEffect(() => {
-    if (!projectId || !missingMemberIdsKey) return;
-
-    let active = true;
-
-    getAssigneesByIds(missingMemberIdsKey.split(","), projectId)
-      .then((rows) => {
-        if (!active || rows.length === 0) return;
-
-        setResolvedAssignees((previous) => {
-          const next = { ...previous };
-
-          for (const row of rows) next[row.id] = row;
-
-          return next;
-        });
-      })
-      .catch(() => undefined);
-
-    return () => {
-      active = false;
-    };
-  }, [missingMemberIdsKey, projectId]);
 
   function restoreChecklistItem(
     entry: KanbanChecklistItem | undefined,
@@ -761,42 +721,6 @@ export default function TaskCreateDrawer({
 
   if (!resolvedColumnId || !projectId || !canManage) return null;
 
-  const skillCategoryName =
-    skillCategories.find((category) => category.id === skillCategoryId)?.name ??
-    null;
-  const labels = Array.from(
-    new Set(
-      [
-        skillCategoryName,
-        ...(task?.labels ?? []),
-        ...(cachedDetail?.labels ?? []),
-      ].filter((label): label is string => Boolean(label)),
-    ),
-  );
-  const members = memberIds.map((id) => {
-    const person = candidateById.get(id) ?? resolvedAssignees[id];
-
-    if (!person) {
-      return { id, name: "Unassigned", role: null, imageUrl: null };
-    }
-
-    const name = `${person.firstName} ${person.lastName}`.trim();
-    const displayName =
-      name.length > 0
-        ? name
-        : person.username && person.username.length > 0
-          ? person.username
-          : "Unassigned";
-
-    return {
-      id,
-      name: displayName,
-      role: person.displayPosition,
-      imageUrl: person.imageUrl,
-    };
-  });
-  const showCard = Boolean(task) && viewMode === "card";
-
   return (
     <Drawer
       direction="right"
@@ -805,7 +729,10 @@ export default function TaskCreateDrawer({
         if (!next) onClose();
       }}
     >
-      <DrawerContent side="right" className="h-full p-0">
+      <DrawerContent
+        side="right"
+        className="h-full w-full gap-0 border-l border-[color:var(--cb-border)] !bg-[color:var(--cb-panel-bg)] p-0 [box-shadow:var(--cb-panel-shadow)] sm:!w-[var(--cb-panel-width)] sm:!max-w-[var(--cb-panel-width)]"
+      >
         <input
           ref={fileInputRef}
           type="file"
@@ -815,382 +742,368 @@ export default function TaskCreateDrawer({
           disabled={loading || uploadingAttachment}
           onChange={(event) => void handleAttachmentFiles(event)}
         />
-        <DrawerHeader className="!flex shrink-0 flex-row items-start justify-between gap-4 border-b px-6 py-5 text-left">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <DrawerTitle className="text-xl font-bold">
-                {task ? "Edit Task" : "Add New Task"}
-              </DrawerTitle>
-              {loading ? (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  aria-label="Loading task"
-                >
-                  <Loader2
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin text-muted-foreground"
-                  />
-                </span>
-              ) : null}
-            </div>
-            <DrawerDescription className="mt-2 rounded-md bg-customBlue-50 px-3 py-2 text-sm text-customBlue-700 dark:bg-customBlue-500/10 dark:text-customBlue-100">
+        <DrawerHeader className="mx-7 mt-7 !flex h-[30px] shrink-0 flex-row items-center justify-between !gap-4 !p-0 !text-left">
+          <div className="flex min-w-0 items-center gap-2">
+            <DrawerTitle className="truncate !text-[20px] font-semibold !leading-[25px] tracking-tight text-[color:var(--cb-white)]">
+              {task ? "Edit Task" : "Add New Task"}
+            </DrawerTitle>
+            {loading ? (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-label="Loading task"
+              >
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin text-[color:var(--cb-w60)]"
+                />
+              </span>
+            ) : null}
+          </div>
+          <DrawerClose asChild>
+            <button
+              type="button"
+              aria-label="Close"
+              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[color:var(--cb-panel-field-border)] bg-transparent text-[color:var(--cb-w60)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)]"
+            >
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </DrawerClose>
+        </DrawerHeader>
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={loading}
+          className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-7 pb-[22px] pt-6"
+        >
+          <DrawerDescription className="flex h-8 w-fit max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
+            <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
               {task
                 ? `Editing: ${task.title}`
                 : `Adding to: ${columnName ?? "this column"}`}
-            </DrawerDescription>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {task ? (
-              <div
-                role="group"
-                aria-label="Task view"
-                className="flex items-center gap-1 rounded-md border border-gray-200 p-1 dark:border-gray-700"
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={viewMode === "card" ? "default" : "ghost"}
-                  className="h-7 w-auto px-2 text-xs lg:text-xs"
-                  aria-pressed={viewMode === "card"}
-                  onClick={() =>
-                    setViewState({ key: viewKey, mode: "card" })
-                  }
-                >
-                  Task card
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={viewMode === "edit" ? "default" : "ghost"}
-                  className="h-7 w-auto px-2 text-xs lg:text-xs"
-                  aria-pressed={viewMode === "edit"}
-                  onClick={() =>
-                    setViewState({ key: viewKey, mode: "edit" })
-                  }
-                >
-                  Edit task
-                </Button>
-              </div>
-            ) : null}
-            <DrawerClose asChild>
-              <IconButton
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Close"
-                className="h-8 w-8 shrink-0 text-muted-foreground"
-              >
-                <X className="h-4 w-4" />
-              </IconButton>
-            </DrawerClose>
-          </div>
-        </DrawerHeader>
-        {showCard && task ? (
-          <div
-            aria-busy={loading}
-            className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
-          >
-            <KanbanTaskDetailCard
-              title={title}
-              description={description}
-              labels={labels}
-              skillCategoryName={skillCategoryName}
-              deadline={deadline || null}
-              taskVariant={taskVariant}
-              members={members}
-              checklist={checklist}
-              attachments={attachments}
-              onAttachFile={() => fileInputRef.current?.click()}
-              attaching={uploadingAttachment}
-              attachDisabled={loading}
-            />
-            {attachmentsLoading ? (
-              <p
-                role="status"
-                className="flex items-center gap-2 text-sm text-muted-foreground"
-              >
-                <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                Loading attachments...
-              </p>
-            ) : null}
-            {attachmentsLoadError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {attachmentsLoadError}
-              </p>
-            ) : null}
-            {attachmentError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {attachmentError}
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            aria-busy={loading}
-            className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5"
-          >
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="task-title">
-                  Task Title <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="task-title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Enter task title"
-                  disabled={loading}
-                  autoFocus
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-points">Points (Based on Difficulty)</Label>
-                <Input
-                  id="task-points"
-                  value={difficulty ? String(DIFFICULTY_POINTS[difficulty] ?? 0) : "0"}
-                  readOnly
-                  disabled
-                  placeholder="0"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-priority">
-                  Priority <span className="text-destructive">*</span>
-                </Label>
-                <Select value={priority} onValueChange={setPriority} disabled={loading}>
-                  <SelectTrigger id="task-priority">
-                    <SelectValue placeholder="Select priority" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PRIORITY_LEVELS.map((level) => (
-                      <SelectItem key={level} value={level}>
-                        {capitalize(level)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-difficulty">
-                  Difficulty <span className="text-destructive">*</span>
-                </Label>
-                <Select value={difficulty} onValueChange={setDifficulty} disabled={loading}>
-                  <SelectTrigger id="task-difficulty">
-                    <SelectValue placeholder="Select difficulty" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DIFFICULTY_LEVELS.map((level) => (
-                      <SelectItem key={level} value={level}>
-                        {capitalize(level)} - {DIFFICULTY_POINTS[level]} pts
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-type">
-                  Task Type <span className="text-destructive">*</span>
-                </Label>
-                <Select value={type} onValueChange={setType} disabled={loading}>
-                  <SelectTrigger id="task-type">
-                    <SelectValue placeholder="Select type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TASK_TYPES.map((taskType) => (
-                      <SelectItem key={taskType} value={taskType}>
-                        {capitalize(taskType.toLowerCase())}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-skill-category">
-                  Skill Category <span className="text-destructive">*</span>
-                </Label>
-                <Select
-                  value={skillCategoryId}
-                  onValueChange={setSkillCategoryId}
-                  disabled={loading}
-                >
-                  <SelectTrigger id="task-skill-category">
-                    <SelectValue placeholder="Select skill category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {skillCategories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-deadline">Deadline</Label>
-                <Input
-                  id="task-deadline"
-                  type="date"
-                  value={deadline}
-                  onChange={(event) => setDeadline(event.target.value)}
-                  onPointerUp={(event) => {
-                    const input = event.currentTarget;
-
-                    if (input.disabled || input.readOnly) return;
-
-                    try {
-                      input.showPicker();
-                    } catch {
-                      return;
-                    }
-                  }}
-                  disabled={loading}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="task-variant">Task Variant</Label>
-                <Select
-                  value={taskVariant}
-                  onValueChange={(value) =>
-                    setTaskVariant(value === "developer" ? "developer" : "regular")
-                  }
-                  disabled={loading}
-                >
-                  <SelectTrigger id="task-variant">
-                    <SelectValue placeholder="Select variant" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="regular">Regular</SelectItem>
-                    <SelectItem value="developer">Developer</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {taskVariant === "developer" ? (
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="task-pr-link">
-                    PR Link{" "}
-                    <span className="text-xs text-muted-foreground">
-                      (Optional)
-                    </span>
-                  </Label>
-                  <Input
-                    id="task-pr-link"
-                    type="url"
-                    value={prLink}
-                    onChange={(event) => setPrLink(event.target.value)}
-                    placeholder="https://github.com/org/repo/pull/123"
-                    disabled={loading}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Must be a valid http(s) URL.
-                  </p>
-                </div>
-              ) : null}
+            </span>
+          </DrawerDescription>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-title" className={FIELD_LABEL_CLASS}>
+                Task Title <span className={REQUIRED_MARK_CLASS}>*</span>
+              </Label>
+              <Input
+                id="task-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Enter task title"
+                disabled={loading}
+                autoFocus
+                className={FIELD_CONTROL_CLASS}
+              />
             </div>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label>
-                  Primary Assignee{" "}
-                  <span className="text-xs text-muted-foreground">
-                    (Optional)
-                  </span>
-                </Label>
-                <TaskAssigneePicker
-                  label="primary assignee"
-                  multiple={false}
-                  projectId={projectId}
-                  disabledIds={sidekickIds}
-                  value={codevId ? [codevId] : []}
-                  onChange={(ids) => setCodevId(ids[0] ?? "")}
-                  disabled={loading}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>
-                  Sidekick Helpers{" "}
-                  <span className="text-xs text-muted-foreground">
-                    (Optional)
-                  </span>
-                </Label>
-                <TaskAssigneePicker
-                  label="sidekick helper"
-                  multiple
-                  projectId={projectId}
-                  disabledIds={codevId ? [codevId] : []}
-                  value={sidekickIds}
-                  onChange={setSidekickIds}
-                  disabled={loading}
-                />
-              </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-points" className={FIELD_LABEL_CLASS}>
+                Points (Based on Difficulty)
+              </Label>
+              <Input
+                id="task-points"
+                value={
+                  difficulty ? String(DIFFICULTY_POINTS[difficulty] ?? 0) : "0"
+                }
+                readOnly
+                disabled
+                placeholder="0"
+                className={cn(
+                  FIELD_CONTROL_CLASS,
+                  "text-[color:var(--cb-w60)] disabled:opacity-100",
+                )}
+              />
             </div>
-            <TaskChecklistSection
-              items={checklist}
-              taskVariant={taskVariant}
-              loading={checklistLoading}
-              disabled={loading}
-              loadError={checklistLoadError}
-              onAdd={handleAddChecklistItem}
-              onToggle={handleToggleChecklistItem}
-              onHashChange={handleChecklistHashChange}
-              onHashCommit={handleChecklistHashCommit}
-              onDelete={handleDeleteChecklistItem}
-            />
-            <div className="space-y-2">
-              <Label>Description</Label>
-              <KanbanMarkdownEditor
-                value={description}
-                onChange={setDescription}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-priority" className={FIELD_LABEL_CLASS}>
+                Priority <span className={REQUIRED_MARK_CLASS}>*</span>
+              </Label>
+              <Select
+                value={priority}
+                onValueChange={setPriority}
+                disabled={loading}
+              >
+                <SelectTrigger
+                  id="task-priority"
+                  className={SELECT_TRIGGER_CLASS}
+                >
+                  <SelectValue placeholder="Select priority" />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  {PRIORITY_LEVELS.map((level) => (
+                    <SelectItem
+                      key={level}
+                      value={level}
+                      className={SELECT_ITEM_CLASS}
+                    >
+                      {capitalize(level)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-difficulty" className={FIELD_LABEL_CLASS}>
+                Difficulty <span className={REQUIRED_MARK_CLASS}>*</span>
+              </Label>
+              <Select
+                value={difficulty}
+                onValueChange={setDifficulty}
+                disabled={loading}
+              >
+                <SelectTrigger
+                  id="task-difficulty"
+                  className={SELECT_TRIGGER_CLASS}
+                >
+                  <SelectValue placeholder="Select difficulty" />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  {DIFFICULTY_LEVELS.map((level) => (
+                    <SelectItem
+                      key={level}
+                      value={level}
+                      className={SELECT_ITEM_CLASS}
+                    >
+                      {capitalize(level)} - {DIFFICULTY_POINTS[level]} pts
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-type" className={FIELD_LABEL_CLASS}>
+                Task Type <span className={REQUIRED_MARK_CLASS}>*</span>
+              </Label>
+              <Select value={type} onValueChange={setType} disabled={loading}>
+                <SelectTrigger id="task-type" className={SELECT_TRIGGER_CLASS}>
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  {TASK_TYPES.map((taskType) => (
+                    <SelectItem
+                      key={taskType}
+                      value={taskType}
+                      className={SELECT_ITEM_CLASS}
+                    >
+                      {capitalize(taskType.toLowerCase())}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label
+                htmlFor="task-skill-category"
+                className={FIELD_LABEL_CLASS}
+              >
+                Skill Category <span className={REQUIRED_MARK_CLASS}>*</span>
+              </Label>
+              <Select
+                value={skillCategoryId}
+                onValueChange={setSkillCategoryId}
+                disabled={loading}
+              >
+                <SelectTrigger
+                  id="task-skill-category"
+                  className={SELECT_TRIGGER_CLASS}
+                >
+                  <SelectValue placeholder="Select skill category" />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  {skillCategories.map((category) => (
+                    <SelectItem
+                      key={category.id}
+                      value={category.id}
+                      className={SELECT_ITEM_CLASS}
+                    >
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-deadline" className={FIELD_LABEL_CLASS}>
+                Deadline
+              </Label>
+              <Input
+                id="task-deadline"
+                type="date"
+                value={deadline}
+                onChange={(event) => setDeadline(event.target.value)}
+                onPointerUp={(event) => {
+                  const input = event.currentTarget;
+
+                  if (input.disabled || input.readOnly) return;
+
+                  try {
+                    input.showPicker();
+                  } catch {
+                    return;
+                  }
+                }}
+                disabled={loading}
+                className={cn(
+                  FIELD_CONTROL_CLASS,
+                  "text-[color:var(--cb-w60)] [color-scheme:dark]",
+                )}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="task-variant" className={FIELD_LABEL_CLASS}>
+                Task Variant
+              </Label>
+              <Select
+                value={taskVariant}
+                onValueChange={(value) =>
+                  setTaskVariant(value === "developer" ? "developer" : "regular")
+                }
+                disabled={loading}
+              >
+                <SelectTrigger
+                  id="task-variant"
+                  className={SELECT_TRIGGER_CLASS}
+                >
+                  <SelectValue placeholder="Select variant" />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  <SelectItem value="regular" className={SELECT_ITEM_CLASS}>
+                    Regular
+                  </SelectItem>
+                  <SelectItem value="developer" className={SELECT_ITEM_CLASS}>
+                    Developer
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {taskVariant === "developer" ? (
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label htmlFor="task-pr-link" className={FIELD_LABEL_CLASS}>
+                  PR Link{" "}
+                  <span className={OPTIONAL_MARK_CLASS}>(Optional)</span>
+                </Label>
+                <Input
+                  id="task-pr-link"
+                  type="url"
+                  value={prLink}
+                  onChange={(event) => setPrLink(event.target.value)}
+                  placeholder="https://github.com/org/repo/pull/123"
+                  disabled={loading}
+                  className={FIELD_CONTROL_CLASS}
+                />
+                <p className="text-[12px] leading-4 text-[color:var(--cb-w40)]">
+                  Must be a valid http(s) URL.
+                </p>
+              </div>
+            ) : null}
+            <div className="flex flex-col gap-2">
+              <Label className={FIELD_LABEL_CLASS}>
+                Primary Assignee{" "}
+                <span className={OPTIONAL_MARK_CLASS}>(Optional)</span>
+              </Label>
+              <TaskAssigneePicker
+                label="primary assignee"
+                multiple={false}
+                projectId={projectId}
+                disabledIds={sidekickIds}
+                value={codevId ? [codevId] : []}
+                onChange={(ids) => setCodevId(ids[0] ?? "")}
                 disabled={loading}
               />
             </div>
-            <TaskAttachmentsSection
-              attachments={attachments}
-              attaching={uploadingAttachment}
-              loading={attachmentsLoading}
-              disabled={loading}
-              loadError={attachmentsLoadError}
-              error={attachmentError}
-              onAttachFile={() => fileInputRef.current?.click()}
-              onRemove={handleRemoveAttachment}
-            />
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              {task ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="w-auto"
-                  onClick={handleDelete}
-                  disabled={loading}
-                >
-                  Delete task
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="hollow"
-                className="w-auto"
-                onClick={onClose}
+            <div className="flex flex-col gap-2">
+              <Label className={FIELD_LABEL_CLASS}>
+                Sidekick Helpers{" "}
+                <span className={OPTIONAL_MARK_CLASS}>(Optional)</span>
+              </Label>
+              <TaskAssigneePicker
+                label="sidekick helper"
+                multiple
+                projectId={projectId}
+                disabledIds={codevId ? [codevId] : []}
+                value={sidekickIds}
+                onChange={setSidekickIds}
                 disabled={loading}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className="w-auto"
-                disabled={loading}
-              >
-                {task ? "Save" : "Create Task"}
-              </Button>
+              />
             </div>
-          </form>
-        )}
+          </div>
+          <TaskChecklistSection
+            items={checklist}
+            taskVariant={taskVariant}
+            loading={checklistLoading}
+            disabled={loading}
+            loadError={checklistLoadError}
+            onAdd={handleAddChecklistItem}
+            onToggle={handleToggleChecklistItem}
+            onHashChange={handleChecklistHashChange}
+            onHashCommit={handleChecklistHashCommit}
+            onDelete={handleDeleteChecklistItem}
+          />
+          <div className="flex flex-col gap-2">
+            <Label className={FIELD_LABEL_CLASS}>Description</Label>
+            <KanbanMarkdownEditor
+              value={description}
+              onChange={setDescription}
+              disabled={loading}
+            />
+          </div>
+          <TaskAttachmentsSection
+            attachments={attachments}
+            attaching={uploadingAttachment}
+            loading={attachmentsLoading}
+            disabled={loading}
+            loadError={attachmentsLoadError}
+            error={attachmentError}
+            onAttachFile={() => fileInputRef.current?.click()}
+            onRemove={handleRemoveAttachment}
+          />
+          {error ? (
+            <p
+              role="alert"
+              className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]"
+            >
+              {error}
+            </p>
+          ) : null}
+          <div className="flex h-10 items-center justify-end gap-[10px]">
+            {task ? (
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={loading}
+                className={cn(
+                  ACTION_BUTTON_CLASS,
+                  "w-[108px] border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] px-3 text-[color:var(--cb-panel-danger-text)] hover:brightness-110",
+                )}
+              >
+                Delete task
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className={cn(
+                ACTION_BUTTON_CLASS,
+                "w-[82px] border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3 text-[color:var(--cb-w75)] hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)]",
+              )}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className={cn(
+                ACTION_BUTTON_CLASS,
+                "min-w-[74px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
+              )}
+            >
+              {task ? "Save" : "Create Task"}
+            </button>
+          </div>
+        </form>
       </DrawerContent>
     </Drawer>
   );

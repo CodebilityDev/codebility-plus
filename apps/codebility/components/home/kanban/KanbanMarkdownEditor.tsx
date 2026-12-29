@@ -200,7 +200,7 @@ function ToolbarButton({
       disabled={disabled}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[color:var(--cb-w60)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-40"
     >
       {children}
     </button>
@@ -495,22 +495,22 @@ export default function KanbanMarkdownEditor({
     <div
       aria-disabled={disabled}
       className={cn(
-        "overflow-hidden rounded-md border border-border bg-background text-foreground shadow-sm transition-colors focus-within:border-sky-500/60 dark:focus-within:border-cyan-400/50",
+        "overflow-hidden rounded-[var(--cb-panel-editor-radius)] border border-[color:var(--cb-panel-border-soft)] bg-transparent text-[color:var(--cb-white)] shadow-none transition-colors focus-within:border-[color:var(--cb-focus-border)] dark:focus-within:border-[color:var(--cb-focus-border)]",
         isDragging &&
-          "border-sky-500 ring-2 ring-sky-500/20 dark:border-cyan-400 dark:ring-cyan-400/20",
-        disabled && "opacity-70",
+          "border-[color:var(--cb-focus-border)] ring-2 ring-[color:var(--cb-focus-glow)]",
+        disabled && "opacity-60",
         className,
       )}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-2 py-1.5">
+      <div className="flex min-h-[49px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[color:var(--cb-panel-border-soft)] px-3 py-2">
         <div
           role="tablist"
           aria-label="Description view"
           aria-orientation="horizontal"
-          className="flex items-center gap-0.5 rounded-md bg-muted p-0.5"
+          className="flex items-center gap-1 rounded-[8px] bg-[color:var(--cb-panel-field-bg)] p-0.5"
         >
           {tabs.map((tab) => {
             const selected = mode === tab.mode;
@@ -527,10 +527,10 @@ export default function KanbanMarkdownEditor({
                 onClick={() => selectMode(tab.mode)}
                 onKeyDown={handleTabKeyDown}
                 className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                  "h-7 rounded-[6px] px-2.5 text-[12px] font-medium leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50",
                   selected
-                    ? "bg-background text-foreground shadow-sm ring-1 ring-border"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-[color:var(--cb-selected-fill)] text-[color:var(--cb-p200)]"
+                    : "text-[color:var(--cb-w60)] hover:text-[color:var(--cb-white)]",
                 )}
               >
                 {tab.label}
@@ -542,7 +542,7 @@ export default function KanbanMarkdownEditor({
           <div
             role="toolbar"
             aria-label="Markdown formatting"
-            className="flex flex-wrap items-center gap-0.5"
+            className="flex flex-wrap items-center gap-1"
           >
             <ToolbarButton
               label="Heading"
@@ -572,7 +572,7 @@ export default function KanbanMarkdownEditor({
             >
               <Strikethrough aria-hidden="true" className="h-4 w-4" />
             </ToolbarButton>
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[color:var(--cb-panel-border-soft)]" />
             <ToolbarButton
               label="Bullet list"
               disabled={disabled}
@@ -587,7 +587,7 @@ export default function KanbanMarkdownEditor({
             >
               <ListOrdered aria-hidden="true" className="h-4 w-4" />
             </ToolbarButton>
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[color:var(--cb-panel-border-soft)]" />
             <ToolbarButton
               label="Insert link"
               disabled={disabled}
@@ -624,7 +624,7 @@ export default function KanbanMarkdownEditor({
             aria-label="Task description in Markdown"
             placeholder="Write Markdown here. Type **bold**, *italic*, or - lists. Paste or drop an image to upload and insert it at your cursor."
             spellCheck
-            className="block min-h-[176px] w-full resize-y bg-transparent px-3 py-2.5 font-mono text-[13px] leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
+            className="block min-h-[102px] w-full resize-y bg-transparent px-4 py-3.5 font-mono text-[14px] leading-[22px] text-[color:var(--cb-w75)] placeholder:text-[color:var(--cb-w40)] focus:outline-none disabled:cursor-not-allowed"
           />
         </div>
       ) : (
@@ -632,24 +632,27 @@ export default function KanbanMarkdownEditor({
           id={previewPanelId}
           role="tabpanel"
           aria-labelledby={previewTabId}
-          className="min-h-[176px] px-3 py-2.5"
+          className="min-h-[102px] px-4 py-3.5"
         >
           {hasValue ? (
-            <TaskDescription content={value} />
+            <TaskDescription
+              content={value}
+              className="text-[14px] leading-[22px] text-[color:var(--cb-w75)] [&_a]:!text-[color:var(--cb-p200)]"
+            />
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-[13px] leading-5 text-[color:var(--cb-w40)]">
               Nothing to preview yet. Switch to Write and add a description.
             </p>
           )}
         </div>
       )}
       {uploadingCount > 0 || error ? (
-        <div className="space-y-1.5 border-t border-border px-3 py-2">
+        <div className="space-y-1.5 border-t border-[color:var(--cb-panel-border-soft)] px-4 py-2.5">
           {uploadingCount > 0 ? (
             <p
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 text-xs text-muted-foreground"
+              className="flex items-center gap-2 text-[12px] leading-4 text-[color:var(--cb-w60)]"
             >
               <Loader2
                 aria-hidden="true"
@@ -664,7 +667,7 @@ export default function KanbanMarkdownEditor({
             <div className="flex items-start justify-between gap-2">
               <p
                 role="alert"
-                className="min-w-0 break-words text-xs text-destructive"
+                className="min-w-0 break-words text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
               >
                 {error}
               </p>
@@ -673,7 +676,7 @@ export default function KanbanMarkdownEditor({
                 aria-label="Dismiss upload error"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setError(null)}
-                className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="shrink-0 rounded p-0.5 text-[color:var(--cb-w40)] transition-colors hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
               >
                 <X aria-hidden="true" className="h-3.5 w-3.5" />
               </button>

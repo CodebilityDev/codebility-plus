@@ -9,7 +9,6 @@ import { useAssigneeCandidates } from "@/hooks/home/kanban/use-assignee-candidat
 import type { AssigneeOption } from "@/types/home/kanban/kanban";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@codevs/ui/avatar";
-import { Button } from "@codevs/ui/button";
 import { Input } from "@codevs/ui/input";
 import {
   Popover,
@@ -123,17 +122,22 @@ export default function TaskAssigneePicker({
             onClick={() => remove(id)}
             disabled={disabled}
             aria-label={`Remove ${member.firstName} ${member.lastName}`}
-            className="group relative h-9 w-9 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-customBlue-100 disabled:pointer-events-none disabled:opacity-50"
+            className="group relative h-[var(--cb-panel-avatar-size)] w-[var(--cb-panel-avatar-size)] shrink-0 rounded-full border border-[color:var(--cb-panel-border-soft)] bg-[color:var(--cb-panel-field-bg)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
           >
-            <Avatar className="h-9 w-9">
+            <Avatar className="h-full w-full">
               <AvatarImage
                 src={member.imageUrl ?? undefined}
                 alt={`${member.firstName} ${member.lastName}`}
               />
-              <AvatarFallback>{initials(member)}</AvatarFallback>
+              <AvatarFallback className="bg-[color:var(--cb-glass-b)] text-[12px] font-medium uppercase text-[color:var(--cb-white)]">
+                {initials(member)}
+              </AvatarFallback>
             </Avatar>
-            <span className="absolute inset-0 hidden items-center justify-center rounded-full bg-black/50 group-hover:flex">
-              <X aria-hidden="true" className="h-4 w-4 text-white" />
+            <span className="absolute inset-0 hidden items-center justify-center rounded-full bg-[color:var(--cb-member-overlay)] group-hover:flex">
+              <X
+                aria-hidden="true"
+                className="h-4 w-4 text-[color:var(--cb-white)]"
+              />
             </span>
           </button>
         );
@@ -145,32 +149,35 @@ export default function TaskAssigneePicker({
         }}
       >
         <PopoverTrigger asChild>
-          <Button
+          <button
             type="button"
-            size="icon"
             disabled={disabled}
             aria-label={`Add ${label}`}
-            className="h-9 w-9 rounded-full"
+            className="inline-flex h-[var(--cb-panel-avatar-size)] w-[var(--cb-panel-avatar-size)] shrink-0 items-center justify-center rounded-full border border-[color:var(--cb-panel-border-soft)] bg-[color:var(--cb-panel-field-bg)] p-0 text-[color:var(--cb-w60)] transition-colors hover:border-[color:var(--cb-panel-field-border)] hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
           >
-            <Plus className="h-4 w-4" />
-          </Button>
+            <Plus aria-hidden="true" className="h-[18px] w-[18px]" />
+          </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-72 p-0">
-          <div className="border-b p-2">
+        <PopoverContent
+          align="start"
+          className="w-72 border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] p-0 text-[color:var(--cb-white)]"
+        >
+          <div className="border-b border-[color:var(--cb-panel-border-soft)] p-2">
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search by name or username"
               aria-label={`Search ${label}`}
+              className="h-9 rounded-[8px] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-3 py-0 text-[13px] leading-4 text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] focus-visible:ring-offset-0 lg:text-[13px]"
             />
           </div>
           <div className="max-h-64 overflow-y-auto p-1">
             {isLoading ? (
-              <p className="px-2 py-3 text-sm text-muted-foreground">
+              <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
                 Loading...
               </p>
             ) : candidates.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-muted-foreground">
+              <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
                 No users found
               </p>
             ) : (
@@ -186,20 +193,22 @@ export default function TaskAssigneePicker({
                         type="button"
                         onClick={() => toggle(candidate)}
                         disabled={isDisabled}
-                        className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+                        className="flex w-full items-center gap-3 rounded-[8px] px-2 py-2 text-left transition-colors hover:bg-[color:var(--cb-glass-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
                       >
-                        <Avatar className="h-8 w-8">
+                        <Avatar className="h-8 w-8 shrink-0">
                           <AvatarImage
                             src={candidate.imageUrl ?? undefined}
                             alt={`${candidate.firstName} ${candidate.lastName}`}
                           />
-                          <AvatarFallback>{initials(candidate)}</AvatarFallback>
+                          <AvatarFallback className="bg-[color:var(--cb-glass-b)] text-[11px] font-medium uppercase text-[color:var(--cb-white)]">
+                            {initials(candidate)}
+                          </AvatarFallback>
                         </Avatar>
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-sm font-medium text-foreground">
+                          <span className="truncate text-[13px] font-medium leading-5 text-[color:var(--cb-white)]">
                             {candidate.firstName} {candidate.lastName}
                           </span>
-                          <span className="truncate text-xs text-muted-foreground">
+                          <span className="truncate text-[12px] leading-4 text-[color:var(--cb-w40)]">
                             {candidate.displayPosition ??
                               candidate.username ??
                               ""}
@@ -208,7 +217,7 @@ export default function TaskAssigneePicker({
                         {isSelected ? (
                           <Check
                             aria-hidden="true"
-                            className="h-4 w-4 text-customBlue-100"
+                            className="h-4 w-4 shrink-0 text-[color:var(--cb-p200)]"
                           />
                         ) : null}
                       </button>
@@ -219,7 +228,10 @@ export default function TaskAssigneePicker({
             )}
           </div>
           {error ? (
-            <p role="alert" className="border-t p-2 text-sm text-destructive">
+            <p
+              role="alert"
+              className="border-t border-[color:var(--cb-panel-border-soft)] p-2 text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+            >
               {error}
             </p>
           ) : null}

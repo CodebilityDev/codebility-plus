@@ -89,9 +89,9 @@ const KanbanColumn = memo(function KanbanColumn({
     <div
       role="region"
       aria-label={`${column.name} column`}
-      className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] px-[13px] pb-[23px] pt-[13px] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
+      className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
     >
-      <div className="flex h-10 shrink-0 items-center justify-between gap-[10px] px-[6px] pb-3 pt-0.5">
+      <div className="flex h-[53px] shrink-0 items-center justify-between gap-[10px] px-[19px] pb-3 pt-[15px]">
         <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -159,39 +159,41 @@ const KanbanColumn = memo(function KanbanColumn({
       <div
         ref={setCardContentRef}
         className={cn(
-          "kanban-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto transition-colors",
+          "kanban-column-scrollbar flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto transition-colors",
           isOver && "bg-violet-500/[0.04] dark:bg-[color:var(--cb-glass)]",
         )}
       >
-        {taskIds.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
-            No issues
-          </div>
-        ) : (
-          <ul
-            className="relative w-full shrink-0 list-none"
-            style={{ height: virtualizer.getTotalSize() }}
-          >
-            {virtualItems.map((item) => {
-              const taskId = taskIds[item.index];
-              if (!taskId) {
-                return null;
-              }
-              return (
-                <KanbanTaskCard
-                  key={taskId}
-                  taskId={taskId}
-                  columnId={columnId}
-                  columnName={column.name}
-                  index={item.index}
-                  start={item.start}
-                  measureRef={virtualizer.measureElement}
-                  canManage={canManage}
-                />
-              );
-            })}
-          </ul>
-        )}
+        <div className="flex flex-1 flex-col px-[13px] pb-[23px]">
+          {taskIds.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
+              No issues
+            </div>
+          ) : (
+            <ul
+              className="relative w-full shrink-0 list-none"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualItems.map((item) => {
+                const taskId = taskIds[item.index];
+                if (!taskId) {
+                  return null;
+                }
+                return (
+                  <KanbanTaskCard
+                    key={taskId}
+                    taskId={taskId}
+                    columnId={columnId}
+                    columnName={column.name}
+                    index={item.index}
+                    start={item.start}
+                    measureRef={virtualizer.measureElement}
+                    canManage={canManage}
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );
