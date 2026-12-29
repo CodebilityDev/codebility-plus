@@ -5,6 +5,7 @@ import type {
   KanbanTask,
 } from "@/types/home/kanban/kanban";
 import type {
+  KanbanBoardPatch,
   CreateColumnPayload,
   CreateTaskPayload,
   KanbanMutationPayload,
@@ -370,6 +371,29 @@ function hasPendingMutationId(
   return mutationId !== undefined && Object.hasOwn(pendingMutations, mutationId);
 }
 
+export function isKanbanRemoteEventPending(
+  pendingMutations: KanbanPendingMutations,
+  event: KanbanRemoteEvent,
+): boolean {
+  const mutationId =
+    event.kind === "move" ? event.move.mutationId : event.mutationId;
+
+  if (hasPendingMutationId(pendingMutations, mutationId)) return true;
+
+  if (event.kind === "task") {
+    const taskId = event.eventType === "DELETE" ? event.taskId : event.task.id;
+    return getPendingTaskIds(pendingMutations).has(taskId);
+  }
+
+  if (event.kind === "column") {
+    const columnId =
+      event.eventType === "DELETE" ? event.columnId : event.column.id;
+    return getPendingColumnIds(pendingMutations).has(columnId);
+  }
+
+  return getPendingTaskIds(pendingMutations).has(event.move.taskId);
+}
+
 export function normalizeKanbanSnapshot(
   snapshot: KanbanBoardSnapshot,
 ): KanbanBoardState {
@@ -392,6 +416,53 @@ export function normalizeKanbanSnapshot(
     projectName: snapshot.projectName,
     sprintId: snapshot.sprintId,
     sprintName: snapshot.sprintName,
+    columnsById,
+    columnOrder: sortColumnIds(columnsById),
+    tasksById,
+    taskIdsByColumn: buildTaskIdsByColumn(columnsById, tasksById),
+  };
+}
+
+export function isKanbanBoardSnapshot(
+  data: KanbanBoardPatch | KanbanBoardSnapshot,
+): data is KanbanBoardSnapshot {
+  return "boardId" in data;
+}
+
+export function applyKanbanBoardPatch(
+  state: KanbanBoardState,
+  patch: KanbanBoardPatch | KanbanBoardSnapshot,
+): KanbanBoardState {
+  if (isKanbanBoardSnapshot(patch)) {
+    return normalizeKanbanSnapshot(patch);
+  }
+
+  const removedTaskIds = new Set(patch.removedTaskIds ?? []);
+  const removedColumnIds = new Set(patch.removedColumnIds ?? []);
+  const tasksById: Record<string, KanbanTask> = {};
+
+  for (const [id, task] of Object.entries(state.tasksById)) {
+    if (removedTaskIds.has(id) || removedColumnIds.has(task.columnId)) continue;
+    tasksById[id] = task;
+  }
+
+  for (const task of patch.tasks ?? []) {
+    tasksById[task.id] = task;
+  }
+
+  let columnsById = state.columnsById;
+
+  if (patch.columns || removedColumnIds.size > 0) {
+    const nextColumns = { ...state.columnsById };
+
+    for (const columnId of removedColumnIds) delete nextColumns[columnId];
+    for (const column of patch.columns ?? []) nextColumns[column.id] = column;
+
+    columnsById = nextColumns;
+  }
+
+  return {
+    ...state,
     columnsById,
     columnOrder: sortColumnIds(columnsById),
     tasksById,

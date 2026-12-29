@@ -36,7 +36,7 @@ This document covers the client-side mutation layer used by Kanban: the generic 
 
 ## Versioned Server Actions
 
-`actions/home/kanban/tasks.ts` exposes `moveTask`, `createTask`, `updateTask`, and `deleteTask`. `actions/home/kanban/columns.ts` exposes `createColumn`, `updateColumn`, and `deleteColumn`. Each is a thin `"use server"` function that accepts `OptimisticActionInput` and returns `OptimisticActionResult<KanbanBoardSnapshot, KanbanBoardSnapshot>`.
+`actions/home/kanban/tasks.ts` exposes `moveTask`, `createTask`, `updateTask`, and `deleteTask`. `actions/home/kanban/columns.ts` exposes `createColumn`, `updateColumn`, and `deleteColumn`. Each is a thin `"use server"` function that accepts `OptimisticActionInput` and returns `OptimisticActionResult<KanbanActionData, KanbanBoardSnapshot>`.
 
 - Zod validates the input, including `mutationId` and `baseVersion`.
 - Existing authorization helpers run before every write: `authorize("kanban")`, `requireTaskManager()`, and project access checks.
@@ -44,17 +44,20 @@ This document covers the client-side mutation layer used by Kanban: the generic 
 - Task updates and moves compare `tasks.version`. Task updates use `.eq("version", baseVersion)` in the update and treat zero affected rows as a conflict. Column rename and delete compare `updated_at`. A mismatch returns `{ ok: false, conflictData: freshSnapshot }`.
 - Creates accept client-generated UUIDs. A retry of an existing task or column on the same board is idempotent and returns the current snapshot; an id collision with another board is rejected.
 - Deletes are idempotent: an already missing task or column returns the current snapshot.
-- A successful write expires the board and Kanban project cache tags with `updateTag`, then returns a fresh full snapshot through `loadBoardSnapshot`. The full task detail fields and `version` are part of that snapshot.
-- Moves resolve position from `beforeTaskId` and `afterTaskId` against the current server ordering, not from a stale client index. Renumbering uses `POSITION_GAP` and `assignPositions`.
+- A successful write invalidates the board and Kanban project cache tags with `revalidateTag(tag, "max")`. Unlike `updateTag`, this does not make Next re-render the current route inside the action response, so the round trip stays small. The action returns a `KanbanBoardPatch` containing only the affected tasks or columns, including server versions, timestamps, and positions. The client applies that patch immediately through `applyKanbanBoardPatch`.
+- Full board snapshots are still returned for conflicts, failures with canonical state, and idempotent retries, where the client must reconcile against the complete board.
+- Independent Supabase queries run in parallel where possible: authorization and sprint resolution overlap, move task lookup overlaps with them, destination column checks and column task ordering run together, and `loadBoardSnapshot` fetches board, project, columns, and tasks in one parallel wave after the sprint lookup.
+- Moves resolve position from `beforeTaskId` and `afterTaskId` against the current server ordering, not from a stale client index. Renumbering uses `POSITION_GAP` and `assignPositions`; renumbered row updates run in parallel and their updated rows are returned in the patch.
 - `getKanbanSnapshot(sprintId)` in `actions/home/kanban/board.ts` is the read used by deferred revalidation.
 
-Shared action helpers live in `lib/home/kanban/mutation-context.ts`: board resolution, current-state success, conflict/failure snapshots, and cache invalidation.
+Shared action helpers live in `lib/home/kanban/mutation-context.ts`: board resolution, idempotent snapshot results, conflict/failure snapshots, and cache invalidation.
 
 ## Kanban adapter
 
 `utils/home/kanban/optimistic.ts` contains the pure helpers:
 
 - `normalizeKanbanSnapshot` converts a snapshot into indexed records and sorted column/task lists.
+- `applyKanbanBoardPatch` applies returned task rows, removed task ids, returned column rows, and removed column ids (including their tasks). It also accepts a full snapshot and normalizes it, which keeps conflict and idempotent responses on the same merge path.
 - `applyKanbanOptimisticUpdate` and `applyKanbanPreviewMove` are pure reducers for all seven mutation kinds. They recompute positions and ordering locally, including renumbering when a gap is exhausted.
 - `getKanbanEntityKey` uses operation-scoped keys (`task-move:<id>`, `task-update:<id>`, `task-create:<id>`, and so on). A move followed by an edit for the same task is therefore not merged into one payload, while repeated moves of that task do coalesce. Column operations use the same pattern.
 - `getKanbanScopeKey` returns `board:<boardId>`, serializing all writes for the board while leaving other boards independent.
@@ -65,6 +68,10 @@ Shared action helpers live in `lib/home/kanban/mutation-context.ts`: board resol
 `providers/home/kanban/KanbanStoreProvider.tsx` replaces the old Zustand store. It exposes `useKanbanStore(selector)`, `useKanbanStoreApi()`, and the stable `KanbanStoreApi` used by the board, drawers, column menu, and realtime bridge. Ephemeral UI state (`activeTaskId`, connection) stays in React state; board data goes through `useOptimisticSync`.
 
 Dragging uses `@dnd-kit`. Cards use `useDraggable` and `useDroppable` directly instead of `useSortable`/`SortableContext`, so no sortable measuring or derived-transform effect runs while the board re-renders. The `DragOverlay` follows the pointer and the hovered column is highlighted during the drag. Card order changes only when the drop handler enqueues the optimistic move, which derives before/after anchors from the current order. The board measures droppables with `MeasuringStrategy.BeforeDragging`; no droppable rectangles need to move mid-drag because card order is applied on drop. `KanbanMovePreview` and `applyKanbanPreviewMove` remain pure helpers for a future drag-over preview, but the current board does not mutate card order during drag-over.
+
+### Database triggers
+
+Task `version` is incremented by the `tasks_maintain_location` trigger on every update; move and edit actions rely on that value for conflict detection. Moving a task with an assignee, points, and a non-null `sidekick_ids` array into Done runs `award_task_points`. That function previously applied a regex directly to the `uuid` array elements, which raised PostgreSQL error `42883 operator does not exist: uuid ~* unknown`; migration `20261229_fix_award_task_points_sidekick_regex.sql` casts each element to text before the regex check and keeps the rest of the award logic unchanged.
 
 ## Rendering, caching, and loading
 
@@ -94,7 +101,7 @@ The queue mutex is per browser tab and per board. Two tabs or two users can stil
 
 ### Realtime and revalidation
 
-Supabase Realtime sends task changes, column changes filtered by `board_id`, and move broadcasts. Before subscribing, the realtime bridge awaits `supabase.auth.getSession()` and calls `supabase.realtime.setAuth(session.access_token)`. Without that step the channel can subscribe with the anon token: broadcasts still work, but RLS filters out every `postgres_changes` event. Pending entities ignore incoming task/column events, which avoids echo loops and local flicker. Once the queue is idle, one deferred `getKanbanSnapshot` read repairs any missed events or coalesced broadcasts. Unrelated task events are filtered by the column lookup so tasks from other boards do not enter the state. If the socket is offline, the badge shows Offline and a refresh or later mutation idle read resyncs.
+Supabase Realtime sends task changes, column changes filtered by `board_id`, and move broadcasts. Before subscribing, the realtime bridge awaits `supabase.auth.getSession()` and calls `supabase.realtime.setAuth(session.access_token)`. Without that step the channel can subscribe with the anon token: broadcasts still work, but RLS filters out every `postgres_changes` event. Pending entities ignore incoming task/column events, which avoids echo loops and local flicker. The provider tracks when an incoming event was suppressed because its entity was pending, or when the socket is not live. On queue idle, `getKanbanSnapshot` runs only in those cases, or when a success returns no data; ordinary local mutations are already committed from their returned patch or conflict snapshot. Snapshot results clear the missed-event flag because they are a fresh full board baseline. Unrelated task events are filtered by the column lookup so tasks from other boards do not enter the state. If the socket is offline, the badge shows Offline and a refresh or later mutation idle read resyncs.
 
 ## Checks
 

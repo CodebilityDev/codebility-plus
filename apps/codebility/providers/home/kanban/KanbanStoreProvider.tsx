@@ -32,6 +32,7 @@ import type {
   KanbanState,
 } from "@/types/home/kanban/kanban";
 import type {
+  KanbanActionData,
   KanbanMoveBroadcast,
   KanbanMutationPayload,
   KanbanMutationResult,
@@ -39,11 +40,13 @@ import type {
   TaskFields,
 } from "@/types/home/kanban/optimistic";
 import {
+  applyKanbanBoardPatch,
   applyKanbanOptimisticUpdate,
   getKanbanBaseVersion,
   getKanbanEntityKey,
   getKanbanScopeKey,
   getPendingTaskIds,
+  isKanbanRemoteEventPending,
   normalizeKanbanSnapshot,
   reconcileKanbanRemoteEvent,
 } from "@/utils/home/kanban/optimistic";
@@ -138,30 +141,66 @@ export function KanbanStoreProvider({
     [snapshot],
   );
   const { sprintId } = boardState;
+  const missedRemoteRef = useRef(false);
+  const needsRevalidateRef = useRef(false);
+  const connectionRef = useRef<KanbanConnection>("connecting");
 
   const optimistic = useOptimisticSync<
     KanbanBoardState,
     KanbanMutationPayload,
-    KanbanBoardSnapshot,
+    KanbanActionData,
     KanbanBoardSnapshot,
     KanbanRemoteEvent
   >({
     state: boardState,
     optimisticUpdate: applyKanbanOptimisticUpdate,
-    execute: executeKanbanMutation,
-    mergeSuccess: (_state, next) => normalizeKanbanSnapshot(next),
+    execute: async (input) => {
+      const result = await executeKanbanMutation(input);
+
+      if (result.ok) {
+        if (result.data === undefined) {
+          needsRevalidateRef.current = true;
+        } else {
+          missedRemoteRef.current = false;
+        }
+      } else if (result.conflictData !== undefined) {
+        missedRemoteRef.current = false;
+      }
+
+      return result;
+    },
+    mergeSuccess: (state, next) => applyKanbanBoardPatch(state, next),
     mergeConflict: (_state, next) => normalizeKanbanSnapshot(next),
     getEntityKey: getKanbanEntityKey,
     getScopeKey: getKanbanScopeKey,
     getBaseVersion: getKanbanBaseVersion,
     debounceMs: DEBOUNCE_MS,
-    reconcileRemoteEvent: reconcileKanbanRemoteEvent,
+    reconcileRemoteEvent: (state, event, pending) => {
+      if (isKanbanRemoteEventPending(pending, event)) {
+        missedRemoteRef.current = true;
+        return null;
+      }
+
+      return reconcileKanbanRemoteEvent(state, event, pending);
+    },
     revalidate: async () => {
       if (!sprintId) return null;
 
+      const shouldRevalidate =
+        missedRemoteRef.current ||
+        needsRevalidateRef.current ||
+        connectionRef.current !== "live";
+
+      if (!shouldRevalidate) return null;
+
       const next = await getKanbanSnapshot(sprintId);
 
-      return next ? normalizeKanbanSnapshot(next) : null;
+      if (!next) return null;
+
+      missedRemoteRef.current = false;
+      needsRevalidateRef.current = false;
+
+      return normalizeKanbanSnapshot(next);
     },
     onError: (message) => {
       toast.error(message);
@@ -283,6 +322,7 @@ export function KanbanStoreProvider({
         setActiveTaskId(taskId);
       },
       setConnection: (next) => {
+        connectionRef.current = next;
         setConnection(next);
       },
       applyRemoteEvent: (event) => {

@@ -16,6 +16,7 @@ import type {
   PendingMutations,
 } from "@/types/global/optimistic-sync";
 import {
+  applyKanbanBoardPatch,
   applyKanbanOptimisticUpdate,
   applyKanbanPreviewMove,
   getKanbanBaseVersion,
@@ -23,6 +24,8 @@ import {
   getKanbanScopeKey,
   getPendingColumnIds,
   getPendingTaskIds,
+  isKanbanBoardSnapshot,
+  isKanbanRemoteEventPending,
   normalizeKanbanSnapshot,
   reconcileKanbanRemoteEvent,
 } from "@/utils/home/kanban/optimistic";
@@ -1387,5 +1390,169 @@ describe("reconcileKanbanRemoteEvent", () => {
         PENDING,
       ),
     ).toBeNull();
+  });
+});
+
+describe("applyKanbanBoardPatch", () => {
+  it("replaces returned tasks and rebuilds column order", () => {
+    const state = baseState();
+    const next = applyKanbanBoardPatch(state, {
+      tasks: [
+        task("t2", "col-b", 1500, {
+          title: "Beta moved",
+          version: 5,
+          updatedAt: "2026-01-04T00:00:00.000Z",
+        }),
+        task("t4", "col-b", 1200, { version: 2 }),
+      ],
+    });
+
+    expect(next.taskIdsByColumn["col-a"]).toEqual(["t1", "t3"]);
+    expect(next.taskIdsByColumn["col-b"]).toEqual(["t4", "t2", "t5"]);
+    expect(next.tasksById.t2).toMatchObject({
+      title: "Beta moved",
+      version: 5,
+      position: 1500,
+    });
+    expect(next.tasksById.t4?.version).toBe(2);
+    expect(state.tasksById.t2?.title).toBe("Beta");
+  });
+
+  it("removes tasks and columns and adds returned columns", () => {
+    const state = baseState();
+    const next = applyKanbanBoardPatch(state, {
+      removedTaskIds: ["t4"],
+      removedColumnIds: ["col-b"],
+      columns: [
+        column("col-c", 500, { name: "Zero", updatedAt: null }),
+      ],
+    });
+
+    expect(next.columnOrder).toEqual(["col-c", "col-a", "col-empty"]);
+    expect(next.columnsById["col-b"]).toBeUndefined();
+    expect(next.columnsById["col-c"]?.name).toBe("Zero");
+    expect(next.tasksById.t4).toBeUndefined();
+    expect(next.tasksById.t5).toBeUndefined();
+    expect(next.taskIdsByColumn["col-b"]).toBeUndefined();
+    expect(next.taskIdsByColumn["col-c"]).toEqual([]);
+    expect(state.columnsById["col-b"]).toBeDefined();
+  });
+
+  it("accepts a full snapshot as canonical state", () => {
+    const state = baseState();
+    const canonical = snapshot(
+      [task("t9", "col-empty", 1000, { title: "Canonical", version: 7 })],
+      [
+        column("col-a", 1000, { name: "Todo" }),
+        column("col-b", 2000, { name: "Doing" }),
+        column("col-empty", 3000, { name: "Done" }),
+      ],
+    );
+
+    expect(isKanbanBoardSnapshot(canonical)).toBe(true);
+    expect(isKanbanBoardSnapshot({ tasks: [] })).toBe(false);
+
+    const next = applyKanbanBoardPatch(state, canonical);
+
+    expect(next).toEqual(normalizeKanbanSnapshot(canonical));
+    expect(next.taskIdsByColumn["col-empty"]).toEqual(["t9"]);
+    expect(next.tasksById.t1).toBeUndefined();
+  });
+});
+
+describe("isKanbanRemoteEventPending", () => {
+  const state = baseState();
+  const pending = pendingMap(
+    [
+      {
+        mutationId: "m-task",
+        payload: {
+          kind: "updateTask",
+          sprintId: "sprint-1",
+          taskId: "t1",
+          title: "Local",
+        },
+      },
+      {
+        mutationId: "m-column",
+        payload: {
+          kind: "deleteColumn",
+          sprintId: "sprint-1",
+          columnId: "col-a",
+        },
+      },
+    ],
+    state,
+  );
+
+  it("matches pending task and column entities", () => {
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "task",
+        eventType: "UPDATE",
+        task: task("t1", "col-a", 1000, { title: "Remote", version: 99 }),
+      }),
+    ).toBe(true);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "task",
+        eventType: "DELETE",
+        taskId: "t1",
+      }),
+    ).toBe(true);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "move",
+        move: {
+          taskId: "t1",
+          toColumnId: "col-b",
+          beforeTaskId: null,
+          afterTaskId: null,
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "column",
+        eventType: "DELETE",
+        columnId: "col-a",
+      }),
+    ).toBe(true);
+  });
+
+  it("ignores events for other entities and matches pending mutation ids", () => {
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "task",
+        eventType: "UPDATE",
+        task: task("t2", "col-a", 2000, { title: "Remote", version: 99 }),
+      }),
+    ).toBe(false);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "move",
+        move: {
+          taskId: "t2",
+          toColumnId: "col-b",
+          beforeTaskId: null,
+          afterTaskId: null,
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "column",
+        eventType: "UPDATE",
+        column: column("col-b", 2000, { name: "Remote" }),
+      }),
+    ).toBe(false);
+    expect(
+      isKanbanRemoteEventPending(pending, {
+        kind: "column",
+        eventType: "UPDATE",
+        column: column("col-b", 2000, { name: "Remote" }),
+        mutationId: "m-column",
+      }),
+    ).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import type { KanbanColumn, KanbanTask, KanbanBoardSnapshot } from "./kanban";
+import type { OptimisticActionResult } from "@/types/global/optimistic-sync";
 
 export interface MoveTaskPayload {
   kind: "moveTask";
@@ -71,7 +72,14 @@ export type KanbanMutationPayload =
   | UpdateColumnPayload
   | DeleteColumnPayload;
 
-export type KanbanActionData = KanbanBoardSnapshot;
+export interface KanbanBoardPatch {
+  tasks?: KanbanTask[];
+  removedTaskIds?: string[];
+  columns?: KanbanColumn[];
+  removedColumnIds?: string[];
+}
+
+export type KanbanActionData = KanbanBoardPatch | KanbanBoardSnapshot;
 
 export interface KanbanMovePreview {
   taskId: string;
@@ -114,6 +122,7 @@ export type KanbanRemoteEvent =
     }
   | { kind: "move"; move: KanbanMoveBroadcast };
 
-export type KanbanMutationResult =
-  | { ok: true; data?: KanbanActionData }
-  | { ok: false; conflictData?: KanbanActionData; error?: string };
+export type KanbanMutationResult = OptimisticActionResult<
+  KanbanActionData,
+  KanbanBoardSnapshot
+>;

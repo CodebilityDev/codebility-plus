@@ -1,11 +1,12 @@
 "use server";
 
-import type { OptimisticActionInput, OptimisticActionResult } from "@/types/global/optimistic-sync";
+import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type { Database } from "@/types/global/supabase";
-import type { KanbanBoardSnapshot, KanbanTask } from "@/types/home/kanban/kanban";
+import type { KanbanTask } from "@/types/home/kanban/kanban";
 import type {
   CreateTaskPayload,
   DeleteTaskPayload,
+  KanbanBoardPatch,
   MoveTaskPayload,
   UpdateTaskPayload,
 } from "@/types/home/kanban/optimistic";
@@ -26,6 +27,7 @@ import {
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
+import { toKanbanTask } from "@/utils/home/kanban/task";
 import { z } from "zod";
 
 const optionalTaskFields = {
@@ -95,6 +97,17 @@ function invalidInput(error: z.ZodError): KanbanActionResult {
     ok: false,
     error: error.issues[0]?.message ?? "Invalid task input.",
   };
+}
+
+function taskPatch(
+  rows: Parameters<typeof toKanbanTask>[0][],
+): KanbanBoardPatch {
+  const tasks = rows.flatMap((row) => {
+    const task = toKanbanTask(row);
+    return task ? [task] : [];
+  });
+
+  return { tasks };
 }
 
 async function existingTaskResult(
@@ -172,28 +185,30 @@ export async function getTaskDetail(taskId: string): Promise<KanbanTask | null> 
 
 export async function moveTask(
   input: OptimisticActionInput<MoveTaskPayload>,
-): Promise<OptimisticActionResult<KanbanBoardSnapshot, KanbanBoardSnapshot>> {
+): Promise<KanbanActionResult> {
   const parsed = moveTaskActionSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
-  await requireTaskManager();
-
   const supabase = await createClientServerComponent();
-  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  const [, context, taskResult] = await Promise.all([
+    authorize("kanban"),
+    resolveSprintBoard(supabase, payload.sprintId),
+    supabase
+      .from("tasks")
+      .select("id, kanban_column_id, position, version, is_archive")
+      .eq("id", payload.taskId)
+      .maybeSingle(),
+  ]);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
+  await requireTaskManager();
   await requireProjectAccess(context.projectId, "member");
 
-  const { data: task, error: taskError } = await supabase
-    .from("tasks")
-    .select("id, kanban_column_id, position, version, is_archive")
-    .eq("id", payload.taskId)
-    .maybeSingle();
+  if (taskResult.error) throw taskResult.error;
 
-  if (taskError) throw taskError;
+  const task = taskResult.data;
   if (!task) {
     return failureResult(supabase, payload.sprintId, "Task no longer exists.");
   }
@@ -205,18 +220,31 @@ export async function moveTask(
     );
   }
 
+  if (task.version !== baseVersion) {
+    return conflictResult(supabase, payload.sprintId);
+  }
+
   const sourceColumnId = task.kanban_column_id;
   const columnIds = [...new Set([sourceColumnId, payload.toColumnId])];
 
-  const { data: columnsRows, error: columnsError } = await supabase
-    .from("kanban_columns")
-    .select("id, board_id")
-    .in("id", columnIds);
+  const [columnsResult, columnTasksResult] = await Promise.all([
+    supabase
+      .from("kanban_columns")
+      .select("id, board_id")
+      .in("id", columnIds),
+    supabase
+      .from("tasks")
+      .select("id, kanban_column_id, position")
+      .in("kanban_column_id", columnIds)
+      .eq("is_archive", false)
+      .order("position", { ascending: true }),
+  ]);
 
-  if (columnsError) throw columnsError;
+  if (columnsResult.error) throw columnsResult.error;
+  if (columnTasksResult.error) throw columnTasksResult.error;
 
   const columnBoardById = new Map(
-    columnsRows.map((column) => [column.id, column.board_id]),
+    columnsResult.data.map((column) => [column.id, column.board_id]),
   );
 
   if (columnBoardById.get(sourceColumnId) !== context.boardId) {
@@ -231,18 +259,7 @@ export async function moveTask(
     );
   }
 
-  if (task.version !== baseVersion) {
-    return conflictResult(supabase, payload.sprintId);
-  }
-
-  const { data: columnTasks, error: columnTasksError } = await supabase
-    .from("tasks")
-    .select("id, kanban_column_id, position")
-    .in("kanban_column_id", columnIds)
-    .eq("is_archive", false)
-    .order("position", { ascending: true });
-
-  if (columnTasksError) throw columnTasksError;
+  const columnTasks = columnTasksResult.data;
 
   const columns = new Map<string, { id: string; position: number }[]>();
 
@@ -315,52 +332,75 @@ export async function moveTask(
     })
     .eq("id", payload.taskId)
     .eq("version", baseVersion)
-    .select("id");
+    .select(TASK_DETAIL_COLUMNS);
 
   if (moveError) throw moveError;
   if (movedRows.length === 0) {
     return conflictResult(supabase, payload.sprintId);
   }
 
-  for (const row of renumbered) {
-    const { error: renumberError } = await supabase
-      .from("tasks")
-      .update({ position: row.position, updated_at: updatedAt })
-      .eq("id", row.id)
-      .eq("kanban_column_id", payload.toColumnId)
-      .eq("is_archive", false);
+  const renumberedRows = await Promise.all(
+    renumbered.map(async (row) => {
+      const { data: updatedRows, error: renumberError } = await supabase
+        .from("tasks")
+        .update({ position: row.position, updated_at: updatedAt })
+        .eq("id", row.id)
+        .eq("kanban_column_id", payload.toColumnId)
+        .eq("is_archive", false)
+        .select(TASK_DETAIL_COLUMNS);
 
-    if (renumberError) throw renumberError;
-  }
+      if (renumberError) throw renumberError;
 
-  return completeMutation(supabase, payload.sprintId, context.projectId);
+      return updatedRows;
+    }),
+  );
+
+  return completeMutation(
+    context.projectId,
+    taskPatch([...movedRows, ...renumberedRows.flat()]),
+  );
 }
 
 export async function createTask(
   input: OptimisticActionInput<CreateTaskPayload>,
-): Promise<OptimisticActionResult<KanbanBoardSnapshot, KanbanBoardSnapshot>> {
+): Promise<KanbanActionResult> {
   const parsed = createTaskActionSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
 
   const { payload } = parsed.data;
 
-  await authorize("kanban");
-  await requireTaskManager();
-
   const supabase = await createClientServerComponent();
-  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  const [, context] = await Promise.all([
+    authorize("kanban"),
+    resolveSprintBoard(supabase, payload.sprintId),
+  ]);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
+  await requireTaskManager();
   await requireProjectAccess(context.projectId, "member");
 
-  const { data: column, error: columnError } = await supabase
-    .from("kanban_columns")
-    .select("id, board_id")
-    .eq("id", payload.columnId)
-    .maybeSingle();
+  const [columnResult, existingResult, lastTasksResult] = await Promise.all([
+    supabase
+      .from("kanban_columns")
+      .select("id, board_id")
+      .eq("id", payload.columnId)
+      .maybeSingle(),
+    existingTaskResult(
+      supabase,
+      context.boardId,
+      payload.sprintId,
+      payload.taskId,
+    ),
+    supabase
+      .from("tasks")
+      .select("position")
+      .eq("kanban_column_id", payload.columnId)
+      .order("position", { ascending: false })
+      .limit(1),
+  ]);
 
-  if (columnError) throw columnError;
-  if (column?.board_id !== context.boardId) {
+  if (columnResult.error) throw columnResult.error;
+  if (columnResult.data?.board_id !== context.boardId) {
     return failureResult(
       supabase,
       payload.sprintId,
@@ -368,25 +408,14 @@ export async function createTask(
     );
   }
 
-  const existingResult = await existingTaskResult(
-    supabase,
-    context.boardId,
-    payload.sprintId,
-    payload.taskId,
-  );
   if (existingResult) return existingResult;
 
-  const { data: lastTasks, error: lastTasksError } = await supabase
-    .from("tasks")
-    .select("position")
-    .eq("kanban_column_id", payload.columnId)
-    .order("position", { ascending: false })
-    .limit(1);
+  if (lastTasksResult.error) throw lastTasksResult.error;
 
-  if (lastTasksError) throw lastTasksError;
+  const lastTasks = lastTasksResult.data;
 
   const plan = resolvePosition(lastTasks[0]?.position ?? null, null);
-  const { error: insertError } = await supabase
+  const { data: created, error: insertError } = await supabase
     .from("tasks")
     .insert({
       id: payload.taskId,
@@ -404,7 +433,7 @@ export async function createTask(
       position: plan.position,
       updated_at: new Date().toISOString(),
     })
-    .select("id")
+    .select(TASK_DETAIL_COLUMNS)
     .single();
 
   if (insertError) {
@@ -420,24 +449,25 @@ export async function createTask(
     throw insertError;
   }
 
-  return completeMutation(supabase, payload.sprintId, context.projectId);
+  return completeMutation(context.projectId, taskPatch([created]));
 }
 
 export async function updateTask(
   input: OptimisticActionInput<UpdateTaskPayload>,
-): Promise<OptimisticActionResult<KanbanBoardSnapshot, KanbanBoardSnapshot>> {
+): Promise<KanbanActionResult> {
   const parsed = updateTaskActionSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
-  await requireTaskManager();
-
   const supabase = await createClientServerComponent();
-  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  const [, context] = await Promise.all([
+    authorize("kanban"),
+    resolveSprintBoard(supabase, payload.sprintId),
+  ]);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
+  await requireTaskManager();
   await requireProjectAccess(context.projectId, "member");
 
   const { data: task, error: taskError } = await supabase
@@ -488,31 +518,32 @@ export async function updateTask(
     .update(update)
     .eq("id", payload.taskId)
     .eq("version", baseVersion)
-    .select("id");
+    .select(TASK_DETAIL_COLUMNS);
 
   if (updateError) throw updateError;
   if (updated.length === 0) {
     return conflictResult(supabase, payload.sprintId);
   }
 
-  return completeMutation(supabase, payload.sprintId, context.projectId);
+  return completeMutation(context.projectId, taskPatch(updated));
 }
 
 export async function deleteTask(
   input: OptimisticActionInput<DeleteTaskPayload>,
-): Promise<OptimisticActionResult<KanbanBoardSnapshot, KanbanBoardSnapshot>> {
+): Promise<KanbanActionResult> {
   const parsed = deleteTaskActionSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error);
 
   const { baseVersion, payload } = parsed.data;
 
-  await authorize("kanban");
-  await requireTaskManager();
-
   const supabase = await createClientServerComponent();
-  const context = await resolveSprintBoard(supabase, payload.sprintId);
+  const [, context] = await Promise.all([
+    authorize("kanban"),
+    resolveSprintBoard(supabase, payload.sprintId),
+  ]);
   if (!context) return { ok: false, error: "Sprint board not found." };
 
+  await requireTaskManager();
   await requireProjectAccess(context.projectId, "member");
 
   const { data: task, error: taskError } = await supabase
@@ -556,5 +587,7 @@ export async function deleteTask(
     return conflictResult(supabase, payload.sprintId);
   }
 
-  return completeMutation(supabase, payload.sprintId, context.projectId);
+  return completeMutation(context.projectId, {
+    removedTaskIds: [payload.taskId],
+  });
 }

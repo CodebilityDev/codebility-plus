@@ -1,15 +1,16 @@
 import type { OptimisticActionResult } from "@/types/global/optimistic-sync";
 import type { Database } from "@/types/global/supabase";
 import type { KanbanBoardSnapshot } from "@/types/home/kanban/kanban";
+import type { KanbanBoardPatch } from "@/types/home/kanban/optimistic";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { updateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { CACHE_TAGS, kanbanBoardTag } from "@/lib/global/cache-tags";
 import { loadBoardSnapshot } from "@/lib/home/kanban/kanban-cached";
 
 export type KanbanClient = SupabaseClient<Database>;
 
 export type KanbanActionResult = OptimisticActionResult<
-  KanbanBoardSnapshot,
+  KanbanBoardPatch | KanbanBoardSnapshot,
   KanbanBoardSnapshot
 >;
 
@@ -31,19 +32,22 @@ export async function resolveSprintBoard(
   if (sprintError) throw sprintError;
   if (!sprint?.board_id) return null;
 
-  const { data: board, error: boardError } = await supabase
-    .from("kanban_boards")
-    .select("id, project_id")
-    .eq("id", sprint.board_id)
-    .maybeSingle();
+  let projectId = sprint.project_id;
 
-  if (boardError) throw boardError;
-  if (!board) return null;
+  if (!projectId) {
+    const { data: board, error: boardError } = await supabase
+      .from("kanban_boards")
+      .select("project_id")
+      .eq("id", sprint.board_id)
+      .maybeSingle();
 
-  const projectId = sprint.project_id ?? board.project_id;
+    if (boardError) throw boardError;
+    projectId = board?.project_id ?? null;
+  }
+
   if (!projectId) return null;
 
-  return { boardId: board.id, projectId };
+  return { boardId: sprint.board_id, projectId };
 }
 
 export async function currentStateResult(
@@ -80,13 +84,12 @@ export async function failureResult(
     : { ok: false, error };
 }
 
-export async function completeMutation(
-  supabase: KanbanClient,
-  sprintId: string,
+export function completeMutation(
   projectId: string,
-): Promise<KanbanActionResult> {
-  updateTag(kanbanBoardTag(projectId));
-  updateTag(CACHE_TAGS.kanbanProjects);
+  data: KanbanBoardPatch,
+): KanbanActionResult {
+  revalidateTag(kanbanBoardTag(projectId), "max");
+  revalidateTag(CACHE_TAGS.kanbanProjects, "max");
 
-  return currentStateResult(supabase, sprintId);
+  return { ok: true, data };
 }

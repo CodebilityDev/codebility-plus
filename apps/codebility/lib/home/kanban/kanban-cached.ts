@@ -149,58 +149,59 @@ export async function loadBoardSnapshot(
   if (sprintError) throw sprintError;
   if (!sprint?.board_id) return null;
 
-  const { data: board, error: boardError } = await supabase
-    .from("kanban_boards")
-    .select(BOARD_COLUMNS)
-    .eq("id", sprint.board_id)
-    .maybeSingle();
+  const projectPromise = sprint.project_id
+    ? supabase
+        .from("projects")
+        .select(PROJECT_COLUMNS)
+        .eq("id", sprint.project_id)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
 
-  if (boardError) throw boardError;
-  if (!board) return null;
+  const [boardResult, columnsResult, tasksResult, projectResult] =
+    await Promise.all([
+      supabase
+        .from("kanban_boards")
+        .select(BOARD_COLUMNS)
+        .eq("id", sprint.board_id)
+        .maybeSingle(),
+      supabase
+        .from("kanban_columns")
+        .select(COLUMN_COLUMNS)
+        .eq("board_id", sprint.board_id)
+        .order("position", { ascending: true }),
+      supabase
+        .from("tasks")
+        .select(TASK_DETAIL_COLUMNS)
+        .eq("board_id", sprint.board_id)
+        .eq("is_archive", false)
+        .order("position", { ascending: true }),
+      projectPromise,
+    ]);
 
+  if (boardResult.error) throw boardResult.error;
+  if (!boardResult.data) return null;
+  if (columnsResult.error) throw columnsResult.error;
+  if (tasksResult.error) throw tasksResult.error;
+  if (projectResult.error) throw projectResult.error;
+
+  const board = boardResult.data;
   const projectId = sprint.project_id ?? board.project_id;
   if (!projectId) return null;
 
-  const { data: project, error: projectError } = await supabase
-    .from("projects")
-    .select(PROJECT_COLUMNS)
-    .eq("id", projectId)
-    .maybeSingle();
+  let project = projectResult.data;
 
-  if (projectError) throw projectError;
-  if (!project) return null;
+  if (!project) {
+    const { data: fallbackProject, error: projectError } = await supabase
+      .from("projects")
+      .select(PROJECT_COLUMNS)
+      .eq("id", projectId)
+      .maybeSingle();
 
-  const { data: columns, error: columnsError } = await supabase
-    .from("kanban_columns")
-    .select(COLUMN_COLUMNS)
-    .eq("board_id", board.id)
-    .order("position", { ascending: true });
-
-  if (columnsError) throw columnsError;
-
-  const columnIds = columns.map((column) => column.id);
-
-  if (columnIds.length === 0) {
-    return {
-      boardId: board.id,
-      boardName: board.name,
-      projectId,
-      projectName: project.name,
-      sprintId: sprint.id,
-      sprintName: sprint.name,
-      columns: [],
-      tasks: [],
-    };
+    if (projectError) throw projectError;
+    project = fallbackProject;
   }
 
-  const { data: tasks, error: tasksError } = await supabase
-    .from("tasks")
-    .select(TASK_DETAIL_COLUMNS)
-    .in("kanban_column_id", columnIds)
-    .eq("is_archive", false)
-    .order("position", { ascending: true });
-
-  if (tasksError) throw tasksError;
+  if (!project) return null;
 
   return {
     boardId: board.id,
@@ -209,13 +210,13 @@ export async function loadBoardSnapshot(
     projectName: project.name,
     sprintId: sprint.id,
     sprintName: sprint.name,
-    columns: columns.map((column) => ({
+    columns: columnsResult.data.map((column) => ({
       id: column.id,
       name: column.name,
       position: column.position,
       updatedAt: column.updated_at,
     })),
-    tasks: tasks.flatMap((task) =>
+    tasks: tasksResult.data.flatMap((task) =>
       task.kanban_column_id
         ? [
             {
