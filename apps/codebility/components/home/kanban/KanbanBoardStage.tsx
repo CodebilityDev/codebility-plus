@@ -1,0 +1,49 @@
+"use client";
+
+import { Suspense } from "react";
+
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
+
+import ErrorBoundary from "@/components/global/feedback/ErrorBoundary";
+import SectionError from "@/components/global/feedback/SectionError";
+import KanbanBoardSkeleton from "@/components/home/kanban/KanbanBoardSkeleton";
+import { reportError } from "@/lib/global/error-reporting";
+
+const KanbanBoard = dynamic(
+  () => import("@/components/home/kanban/KanbanBoard"),
+  {
+    ssr: false,
+    loading: () => <KanbanBoardSkeleton />,
+  },
+);
+
+export default function KanbanBoardStage({
+  canManage,
+}: {
+  canManage: boolean;
+}) {
+  const pathname = usePathname();
+
+  return (
+    <ErrorBoundary
+      fallback={
+        <div className="px-4 py-4">
+          <SectionError title="The board could not load" />
+        </div>
+      }
+      onError={(error) => {
+        reportError(error, {
+          source: "section",
+          boundary: "KanbanBoardStage",
+          route: pathname,
+          section: "kanban-board",
+        });
+      }}
+    >
+      <Suspense fallback={<KanbanBoardSkeleton />}>
+        <KanbanBoard canManage={canManage} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}

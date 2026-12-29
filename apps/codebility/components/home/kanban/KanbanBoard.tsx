@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -30,7 +30,6 @@ import {
   COLUMN_STRIDE,
   useKanbanColumnVirtualizer,
 } from "@/hooks/home/kanban/use-kanban-column-virtualizer";
-import { useKanbanActions } from "@/hooks/home/kanban/use-kanban-actions";
 import {
   useKanbanStore,
   useKanbanStoreApi,
@@ -66,11 +65,7 @@ function createCollisionDetection(
 
 export default function KanbanBoard({ canManage }: { canManage: boolean }) {
   const columnOrder = useKanbanStore((state) => state.columnOrder);
-  const setActiveTask = useKanbanStore((state) => state.setActiveTask);
-  const moveTaskLocally = useKanbanStore((state) => state.moveTaskLocally);
-  const store = useKanbanStoreApi();
-  const { moveTask } = useKanbanActions(store);
-  const preview = useRef<string | null>(null);
+  const api = useKanbanStoreApi();
   const [dragColumns, setDragColumns] = useState<{
     active: string | null;
     over: string | null;
@@ -106,18 +101,16 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
     useKanbanColumnVirtualizer({ columnOrder, keepMountedIds });
 
   function handleDragStart(event: DragStartEvent) {
-    preview.current = null;
     const columnId: unknown = event.active.data.current?.columnId;
     setDragColumns({
       active: typeof columnId === "string" ? columnId : null,
       over: null,
     });
-    setActiveTask(String(event.active.id));
+    api.setActiveTask(String(event.active.id));
   }
 
   function handleDragOver(event: DragOverEvent) {
     const target = resolveTarget(event.over);
-    const sourceColumnId: unknown = event.active.data.current?.columnId;
     if (!target) {
       return;
     }
@@ -126,41 +119,21 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
         ? current
         : { ...current, over: target.columnId },
     );
-    if (target.columnId === sourceColumnId) {
-      return;
-    }
-    const taskId = String(event.active.id);
-    const state = store.getState();
-    const targetIds = state.taskIdsByColumn[target.columnId] ?? [];
-    const currentColumnId = state.tasksById[taskId]?.columnId;
-    if (
-      currentColumnId === target.columnId &&
-      targetIds.indexOf(taskId) === target.index
-    ) {
-      return;
-    }
-    const key = `${taskId}:${target.columnId}:${target.index}`;
-    if (preview.current === key) {
-      return;
-    }
-    preview.current = key;
-    moveTaskLocally(taskId, target.columnId, target.index);
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const taskId = String(event.active.id);
     const target = resolveTarget(event.over);
-    preview.current = null;
     setDragColumns({ active: null, over: null });
-    setActiveTask(null);
+    api.setActiveTask(null);
     if (!target) {
       return;
     }
-    const list = store.getState().taskIdsByColumn[target.columnId] ?? [];
+    const list = api.getState().taskIdsByColumn[target.columnId] ?? [];
     const rest = list.filter((id) => id !== taskId);
     const beforeTaskId = rest[target.index - 1] ?? null;
     const afterTaskId = rest[target.index] ?? null;
-    void moveTask({
+    void api.moveTask({
       taskId,
       toColumnId: target.columnId,
       targetIndex: target.index,
@@ -170,9 +143,8 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
   }
 
   function handleDragCancel() {
-    preview.current = null;
     setDragColumns({ active: null, over: null });
-    setActiveTask(null);
+    api.setActiveTask(null);
   }
 
   if (columnOrder.length === 0) {
@@ -191,7 +163,7 @@ export default function KanbanBoard({ canManage }: { canManage: boolean }) {
       id="kanban-board"
       sensors={sensors}
       collisionDetection={collisionDetection}
-      measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+      measuring={{ droppable: { strategy: MeasuringStrategy.BeforeDragging } }}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}

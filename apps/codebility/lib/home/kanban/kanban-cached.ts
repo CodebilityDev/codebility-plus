@@ -12,7 +12,7 @@ import {
   COLUMN_COLUMNS,
   PROJECT_COLUMNS,
   SPRINT_COLUMNS,
-  TASK_COLUMNS,
+  TASK_DETAIL_COLUMNS,
 } from "@/constants/home/kanban/kanban";
 import {
   CACHE_TAGS,
@@ -178,13 +178,25 @@ export async function loadBoardSnapshot(
 
   if (columnsError) throw columnsError;
 
+  const columnIds = columns.map((column) => column.id);
+
+  if (columnIds.length === 0) {
+    return {
+      boardId: board.id,
+      boardName: board.name,
+      projectId,
+      projectName: project.name,
+      sprintId: sprint.id,
+      sprintName: sprint.name,
+      columns: [],
+      tasks: [],
+    };
+  }
+
   const { data: tasks, error: tasksError } = await supabase
     .from("tasks")
-    .select(TASK_COLUMNS)
-    .in(
-      "kanban_column_id",
-      columns.map((column) => column.id),
-    )
+    .select(TASK_DETAIL_COLUMNS)
+    .in("kanban_column_id", columnIds)
     .eq("is_archive", false)
     .order("position", { ascending: true });
 
@@ -201,6 +213,7 @@ export async function loadBoardSnapshot(
       id: column.id,
       name: column.name,
       position: column.position,
+      updatedAt: column.updated_at,
     })),
     tasks: tasks.flatMap((task) =>
       task.kanban_column_id
@@ -208,19 +221,20 @@ export async function loadBoardSnapshot(
             {
               id: task.id,
               title: task.title,
-              description: null,
+              description: task.description,
               columnId: task.kanban_column_id,
               position: task.position,
               priority: task.priority,
-              codevId: null,
+              codevId: task.codev_id,
               dueDate: task.due_date,
               updatedAt: task.updated_at,
-              difficulty: null,
-              points: null,
-              type: null,
-              skillCategoryId: null,
-              deadline: null,
-              sidekickIds: [],
+              version: task.version,
+              difficulty: task.difficulty,
+              points: task.points,
+              type: task.type,
+              skillCategoryId: task.skill_category_id,
+              deadline: task.deadline,
+              sidekickIds: task.sidekick_ids ?? [],
             },
           ]
         : [],

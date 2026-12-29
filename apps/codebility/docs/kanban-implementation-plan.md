@@ -3,6 +3,8 @@
 A realtime kanban area under `/home/kanban`, written fresh, inside the current
 folder architecture.
 
+Note: the state and mutation sections below describe the original Zustand store and direct server-action hooks, which have been replaced by the optimistic queue and sync layer. See [optimistic-mutation-sync.md](optimistic-mutation-sync.md) for the current state, mutation, rollback, and realtime design.
+
 Read before writing:
 
 - `.cursor/skills/codebility-contribution-rules/SKILL.md`

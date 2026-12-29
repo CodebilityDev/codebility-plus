@@ -16,6 +16,7 @@ export function toKanbanTask(
     codevId: row.codev_id,
     dueDate: row.due_date,
     updatedAt: row.updated_at,
+    version: row.version,
     difficulty: row.difficulty,
     points: row.points,
     type: row.type,

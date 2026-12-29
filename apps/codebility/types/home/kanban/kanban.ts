@@ -33,6 +33,7 @@ export interface KanbanTask {
   codevId: string | null;
   dueDate: string | null;
   updatedAt: string | null;
+  version: number;
   difficulty: string | null;
   points: number | null;
   type: string | null;
@@ -45,6 +46,7 @@ export interface KanbanColumn {
   id: string;
   name: string;
   position: number;
+  updatedAt: string | null;
 }
 
 export interface KanbanBoardSnapshot {
@@ -82,13 +84,20 @@ export interface SkillCategoryOption {
 
 export type KanbanConnection = "connecting" | "live" | "offline";
 
-export interface KanbanState {
-  projectId: string | null;
-  boardId: string | null;
+export interface KanbanBoardState {
+  boardId: string;
+  boardName: string;
+  projectId: string;
+  projectName: string;
+  sprintId: string;
+  sprintName: string | null;
   columnsById: Record<string, KanbanColumn>;
   columnOrder: string[];
   tasksById: Record<string, KanbanTask>;
   taskIdsByColumn: Record<string, string[]>;
+}
+
+export interface KanbanState extends KanbanBoardState {
   activeTaskId: string | null;
   pending: Record<string, boolean>;
   connection: KanbanConnection;

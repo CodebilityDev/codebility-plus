@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import EmptyState from "@/components/global/feedback/EmptyState";
 import H1 from "@/components/global/layout/H1";
 import OverlayTrigger from "@/components/global/OverlayTrigger";
-import KanbanBoard from "@/components/home/kanban/KanbanBoard";
 import KanbanBoardPageSkeleton from "@/components/home/kanban/KanbanBoardPageSkeleton";
+import KanbanBoardStage from "@/components/home/kanban/KanbanBoardStage";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
 import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadge";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
@@ -86,7 +86,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
           </div>
         </div>
       </div>
-      <KanbanBoard canManage={canManage} />
+      <KanbanBoardStage canManage={canManage} />
     </KanbanStoreProvider>
   );
 }

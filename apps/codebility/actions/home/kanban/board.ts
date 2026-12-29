@@ -10,9 +10,15 @@ import {
   kanbanBoardTag,
   kanbanSprintsTag,
 } from "@/lib/global/cache-tags";
+import type { KanbanBoardSnapshot } from "@/types/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
-import { requireProjectAccessForEntities } from "@/lib/global/permissions";
+import {
+  requireProjectAccess,
+  requireProjectAccessForEntities,
+} from "@/lib/global/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
+import { loadBoardSnapshot } from "@/lib/home/kanban/kanban-cached";
+import { resolveSprintBoard } from "@/lib/home/kanban/mutation-context";
 import { POSITION_GAP } from "@/utils/home/kanban/position";
 import { z } from "zod";
 
@@ -69,4 +75,21 @@ export async function ensureBoardForSprint(
   updateTag(CACHE_TAGS.kanbanProjects);
 
   return { boardId: board.id };
+}
+
+export async function getKanbanSnapshot(
+  sprintId: string,
+): Promise<KanbanBoardSnapshot | null> {
+  const parsed = sprintIdSchema.safeParse(sprintId);
+  if (!parsed.success) return null;
+
+  await authorize("kanban");
+
+  const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, parsed.data);
+  if (!context) return null;
+
+  await requireProjectAccess(context.projectId, "member");
+
+  return loadBoardSnapshot(supabase, parsed.data);
 }

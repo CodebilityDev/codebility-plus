@@ -10,9 +10,9 @@ export default function KanbanRealtimeBridge({
   boardId: string;
   sprintId: string;
 }) {
-  const store = useKanbanStoreApi();
+  const api = useKanbanStoreApi();
 
-  useKanbanRealtime({ store, boardId, sprintId });
+  useKanbanRealtime({ api, boardId, sprintId });
 
   return null;
 }

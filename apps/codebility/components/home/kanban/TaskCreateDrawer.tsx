@@ -4,14 +4,8 @@ import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 
 import dynamic from "next/dynamic";
-import { toast } from "sonner";
 
-import {
-  createTask,
-  deleteTask,
-  getTaskDetail,
-  updateTask,
-} from "@/actions/home/kanban/tasks";
+import { getTaskDetail } from "@/actions/home/kanban/tasks";
 import { getTaskSkillCategories } from "@/actions/home/kanban/skill-categories";
 import { Button } from "@/components/global/ui/button";
 import TaskAssigneePicker from "@/components/home/kanban/TaskAssigneePicker";
@@ -27,7 +21,6 @@ import {
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanTask, SkillCategoryOption } from "@/types/home/kanban/kanban";
-import { POSITION_GAP } from "@/utils/home/kanban/position";
 
 import { Button as IconButton } from "@codevs/ui/button";
 import {
@@ -112,7 +105,7 @@ export default function TaskCreateDrawer({
   const isOpen = useModal((state) => state.isOpen);
   const onClose = useModal((state) => state.onClose);
   const onOpen = useModal((state) => state.onOpen);
-  const store = useKanbanStoreApi();
+  const api = useKanbanStoreApi();
   const columnId = useModal((state) => readId(state.data, "columnId"));
   const taskId = useModal((state) => readId(state.data, "taskId"));
   const task = useKanbanStore((state) =>
@@ -221,7 +214,7 @@ export default function TaskCreateDrawer({
     };
   }, [taskId, cachedDetail]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const trimmed = title.trim();
@@ -265,84 +258,14 @@ export default function TaskCreateDrawer({
     };
 
     if (task) {
-      const taskId = task.id;
-      const previous = store.getState().tasksById[taskId];
-
-      if (previous) {
-        store.getState().upsertTask({
-          ...previous,
-          title: trimmed,
-          description: description || null,
-          priority,
-          difficulty,
-          points: DIFFICULTY_POINTS[difficulty] ?? 0,
-          type,
-          skillCategoryId,
-          deadline: deadline || null,
-          codevId: codevId || null,
-          sidekickIds,
-        });
-      }
-
-      store.getState().setPending(taskId, true);
-
-      try {
-        await updateTask({ taskId, ...fields });
-        taskDetailCache.delete(taskId);
-        store.getState().setPending(taskId, false);
-      } catch (caught) {
-        store.getState().setPending(taskId, false);
-        if (previous) {
-          store.getState().upsertTask(previous);
-        }
-        toast.error(
-          caught instanceof Error ? caught.message : "Could not save the task.",
-        );
-      }
+      void api.updateTask(task.id, fields);
+      taskDetailCache.delete(task.id);
       return;
     }
 
     if (!columnId) return;
 
-    const tempId = `optimistic-${crypto.randomUUID()}`;
-    const position =
-      Object.values(store.getState().tasksById).reduce(
-        (highest, existing) =>
-          existing.columnId === columnId
-            ? Math.max(highest, existing.position)
-            : highest,
-        0,
-      ) + POSITION_GAP;
-
-    store.getState().upsertTask({
-      id: tempId,
-      columnId,
-      position,
-      title: trimmed,
-      description: description || null,
-      priority,
-      difficulty,
-      points: DIFFICULTY_POINTS[difficulty] ?? 0,
-      type,
-      skillCategoryId,
-      deadline: deadline || null,
-      codevId: codevId || null,
-      sidekickIds,
-      dueDate: null,
-      updatedAt: null,
-    });
-
-    try {
-      const created = await createTask({ columnId, ...fields });
-      const next = store.getState();
-      next.removeTask(tempId);
-      next.upsertTask(created);
-    } catch (caught) {
-      store.getState().removeTask(tempId);
-      toast.error(
-        caught instanceof Error ? caught.message : "Could not create the task.",
-      );
-    }
+    void api.createTask({ columnId, ...fields });
   }
 
   function handleDelete() {
@@ -351,25 +274,7 @@ export default function TaskCreateDrawer({
     const taskId = task.id;
 
     onOpen("deleteWarningModal", undefined, undefined, () => {
-      void (async () => {
-        const previous = store.getState().tasksById[taskId];
-
-        store.getState().removeTask(taskId);
-        store.getState().setPending(taskId, true);
-
-        try {
-          await deleteTask(taskId);
-          store.getState().setPending(taskId, false);
-        } catch (caught) {
-          store.getState().setPending(taskId, false);
-          if (previous) store.getState().upsertTask(previous);
-          toast.error(
-            caught instanceof Error
-              ? caught.message
-              : "Could not delete the task.",
-          );
-        }
-      })();
+      void api.deleteTask(taskId);
     });
   }
 
