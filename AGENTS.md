@@ -69,6 +69,7 @@ Import with the `@/` alias (`@/components/global/ui/button`), not `../` chains.
 9. Change the database only through a new migration in `supabase/migrations/`, named `YYYYMMDD_description.sql`. Never edit an applied migration.
 10. Every `useEffect`, `useLayoutEffect` and `useInsertionEffect` call must pass a non-empty inline dependency array. `codebility/no-effect-without-deps` in `apps/codebility/eslint.config.js` enforces this, including empty arrays. Prefer derived values, event handlers, callback refs, external stores or focused hooks over effects. `components/landing/services/ServicesFeatured.tsx` is effect-free; `codebility/no-use-effect` rejects any effect there, including ones with dependency arrays.
 11. Reuse existing hooks, components and utils. If a pattern is used more than once and no shared abstraction exists, extract a hook, component or util instead of copying it.
+12. Every change ships with Vitest tests. New functions, branches, bug fixes, server actions, hooks, and components require tests that exercise their behavior. A change without tests is incomplete. See Testing.
 
 ESLint (`codebility/route-scope` in `apps/codebility/eslint.config.js`) enforces rules 2 and 3, and fails on any non-routing file inside `app/`.
 
@@ -96,6 +97,36 @@ Skip steps 4 to 8 for a page every member can see.
 
 Delete `app/home/<feature>/` and every `<folder>/home/<feature>/` folder. Then remove its sidebar link, its `paths.ts` entry and its `routePermissionMap` entry. If a `global/` file was only there because of this feature, move it back to the one route that still uses it, or delete it if nothing does. Before you commit, search for the route string (`/home/reports`) and any `/api/` paths the feature used. Leave the database column and tables unless you're also writing a migration to drop them.
 
+## Testing
+
+Tests are required, not optional. Every new function, logic branch, server action, hook, bug fix, and component must include test cases in the same change. Pure presentational components still need a render or behavior test. A change without tests must not be pushed or marked complete.
+
+Vitest is the only test runner. Do not add Jest or a second test framework.
+
+Where tests live:
+
+- `actions/**/__tests__/*.test.ts`, `constants/**/__tests__/*.test.ts`, `lib/**/__tests__/*.test.ts`, and `utils/**/__tests__/*.test.ts` run in the Node environment.
+- `components/**/__tests__/*.test.tsx`, `hooks/**/__tests__/*.test.{ts,tsx}`, and `providers/**/__tests__/*.test.{ts,tsx}` run in jsdom with Testing Library.
+- Component tests that render React must use the `.test.tsx` extension. Non-rendering component helper tests may stay `.test.ts`.
+- Tests inside an `__tests__` folder belong to the parent route, so they can import the module they cover without disabling `codebility/route-scope`.
+- Component tests use `@testing-library/react` with the matchers from `@testing-library/jest-dom`. `vitest.setup.ts` cleans up rendered components after each test.
+
+What the tests must prove:
+
+- A bug fix includes a regression test that fails before the fix and passes after it.
+- Assert observable behavior and boundary cases, not just that code renders or a snapshot matches.
+- Server actions and hooks cover allowed and forbidden paths, validation, and failure behavior with external I/O mocked.
+- Components cover user-visible state changes, disabled or hidden actions, accessibility roles and labels, and important conditional rendering.
+- Tests are deterministic and isolated. Do not weaken assertions, skip tests, or delete existing coverage to make a change pass.
+
+Run the full suite before pushing:
+
+```bash
+pnpm --filter codebility test:unit
+```
+
+Run a focused suite while developing with `pnpm --filter codebility exec vitest run <path>` or keep it running with `pnpm --filter codebility test:watch`.
+
 ## Before you push
 
 From the repo root:
@@ -105,10 +136,14 @@ pnpm --filter codebility lint
 ```
 
 ```bash
+pnpm --filter codebility test:unit
+```
+
+```bash
 pnpm codebility:build
 ```
 
-CI runs both on every push and pull request to `dev`. The build type-checks the app, so a type error fails it. Lint fails on errors, including folder-layout violations. `pnpm --filter codebility typecheck` works on a fresh clone too, because both commands run `next typegen` first.
+CI runs lint, the full Vitest suite, the authorization coverage scan, and the build on every push and pull request. The build type-checks the app, so a type error fails it. Lint fails on errors, including folder-layout violations. `pnpm --filter codebility typecheck` works on a fresh clone too, because the lint and build commands run `next typegen` first.
 
 AI agents must also read `.cursor/skills/codebility-contribution-rules/SKILL.md`. It holds the rules a machine does not infer from this file, chiefly: write no comments, and reuse what already exists before adding a file.
 

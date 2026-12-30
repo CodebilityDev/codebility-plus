@@ -9,9 +9,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   turbo:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     env:
       # Non-sensitive environment variables
@@ -30,12 +38,14 @@ jobs:
       NEXT_PUBLIC_MESSENGER_WAITLIST: ${{ secrets.NEXT_PUBLIC_MESSENGER_WAITLIST }}
       NEXT_PUBLIC_DISCORD_LINK: ${{ secrets.NEXT_PUBLIC_DISCORD_LINK }}
       DB_SERVICE_ROLE: ${{ secrets.DB_SERVICE_ROLE }}
+      NEXT_TELEMETRY_DISABLED: "1"
+      TURBO_TELEMETRY_DISABLED: "1"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -44,14 +54,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'pnpm'
 
-      # Enhanced caching strategy
-      - name: Cache node_modules
-        uses: actions/cache@v4
+      - name: Restore node_modules cache
+        id: node-modules-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.pnpm-store
             node_modules
             apps/*/node_modules
             packages/*/node_modules
@@ -67,15 +75,33 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-turbo-
 
+      - name: Cache ESLint results
+        uses: actions/cache@v4
+        with:
+          path: apps/codebility/node_modules/.cache/.eslintcache
+          key: ${{ runner.os }}-eslint-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/codebility/package.json', 'apps/codebility/eslint.config.js', 'apps/codebility/tsconfig.json', 'tooling/eslint/**') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-eslint-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'apps/codebility/package.json', 'apps/codebility/eslint.config.js', 'apps/codebility/tsconfig.json', 'tooling/eslint/**') }}-
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Save node_modules cache
+        if: steps.node-modules-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
 
       # Fails on new lint errors and on folder-boundary violations (see AGENTS.md).
       - name: Lint Codebility
         run: pnpm --filter codebility lint
 
-      # Runs the unit tests that CI previously skipped, including the assistant suite.
-      - name: Unit tests
+      # Runs the full Vitest unit and component suite, including the assistant tests.
+      - name: Unit and component tests (Vitest)
         run: pnpm --filter codebility test:unit
 
       # Fails when a mutation in actions/ does not call authorize() or requireIdentity().

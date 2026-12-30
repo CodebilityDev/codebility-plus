@@ -20,6 +20,7 @@ Folder structure, contribution rules and the recipe for adding a page live in `A
 
 ### Code Quality
 - `pnpm --filter codebility lint` - Lint the Codebility app, including folder-boundary rules
+- `pnpm --filter codebility test:unit` - Run the full Vitest unit and component suite
 - `pnpm lint` - Run ESLint across all packages
 - `pnpm format` - Check Prettier formatting
 - `pnpm format:fix` - Auto-fix Prettier formatting
@@ -88,9 +89,10 @@ This is a Turborepo monorepo with pnpm workspaces containing multiple Next.js ap
 
 ### Testing and Type Safety
 - TypeScript strict mode (`noImplicitAny` is off in the Codebility app)
-- `next build` fails on type errors, and CI runs lint and build on every push and PR to `dev`
+- `next build` fails on type errors, and CI runs lint, unit and component tests, authorization coverage, and build on every push and pull request
 - Zod schemas for runtime validation; T3 env pattern for environment variables
-- No test runner is configured. Test changes manually in the dev server.
+- Vitest is the only test runner. Every new function, branch, bug fix, server action, hook, and component requires tests in the same change. See `AGENTS.md` and `.cursor/skills/codebility-contribution-rules/SKILL.md` for the mandatory testing rules.
+- Tests live in `__tests__` folders beside the code. Pure helpers, server actions, and constants run in Node; rendered React component tests use `.test.tsx` with Testing Library and jsdom.
 
 ### Package Naming Convention
 All shared packages must be prefixed with `@codevs/` (e.g., `@codevs/ui`, `@codevs/eslint-config`).

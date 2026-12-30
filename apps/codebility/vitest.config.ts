@@ -5,6 +5,11 @@ const root = new URL("./", import.meta.url).pathname
   .replace(/\/$/, "");
 
 export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+    },
+  },
   resolve: {
     alias: {
       "@": root,
@@ -12,20 +17,36 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "node",
-    testTimeout: 20_000,
-    include: [
-      "lib/global/assistant/tooling/__tests__/**/*.test.ts",
-      "lib/global/assistant/navigation/__tests__/**/*.test.ts",
-      "lib/global/assistant/guardrails/__tests__/**/*.test.ts",
-      "lib/global/assistant/fast-path/__tests__/**/*.test.ts",
-      "lib/global/assistant/__tests__/**/*.test.ts",
-      "lib/global/assistant/knowledge/__tests__/**/*.test.ts",
-      "components/global/assistant/__tests__/**/*.test.ts",
-      "components/global/assistant/slime/__tests__/**/*.test.ts",
-      "utils/**/__tests__/**/*.test.ts",
-      "lib/__tests__/**/*.test.ts",
-      "hooks/__tests__/**/*.test.ts",
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          testTimeout: 20_000,
+          include: [
+            "actions/**/__tests__/**/*.test.{ts,tsx}",
+            "components/**/__tests__/**/*.test.ts",
+            "constants/**/__tests__/**/*.test.{ts,tsx}",
+            "lib/**/__tests__/**/*.test.{ts,tsx}",
+            "utils/**/__tests__/**/*.test.{ts,tsx}",
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          testTimeout: 20_000,
+          setupFiles: ["./vitest.setup.ts"],
+          include: [
+            "components/**/__tests__/**/*.test.tsx",
+            "hooks/**/__tests__/**/*.test.{ts,tsx}",
+            "providers/**/__tests__/**/*.test.{ts,tsx}",
+          ],
+        },
+      },
     ],
   },
 });

@@ -25,7 +25,14 @@ function routeOf(segments) {
       .map((s) => s.replace(/^\((.*)\)$/, "$1"))
       .join("/");
   }
-  if (FOLDERS.has(top)) return rest[0] === "global" ? "" : rest.slice(0, -1).join("/");
+  if (FOLDERS.has(top)) {
+    return rest[0] === "global"
+      ? ""
+      : rest
+          .slice(0, -1)
+          .filter((segment) => segment !== "__tests__")
+          .join("/");
+  }
   return null;
 }
 
