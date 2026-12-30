@@ -176,7 +176,11 @@ describe("KanbanMobileBoard", () => {
     onOpenMock.mockReset();
     confirmDeleteColumnMock.mockReset();
     loadMoreTasksMock.mockReset();
-    useKanbanMobileUiStore.setState({ searchQuery: "" });
+    useKanbanMobileUiStore.setState({
+      searchQuery: "",
+      selectedColumnId: null,
+      mobileCreateAction: null,
+    });
   });
 
   it("shows whole-column totals, selects one column, and opens the column menu", () => {
@@ -191,11 +195,14 @@ describe("KanbanMobileBoard", () => {
     fireEvent.click(screen.getByRole("tab", { name: /In Progress/ }));
     expect(screen.getByTestId("kanban-column")).toHaveAttribute("data-column-id", "doing");
     expect(screen.getByRole("tab", { name: /In Progress/ })).toHaveAttribute("aria-selected", "true");
+    expect(useKanbanMobileUiStore.getState().selectedColumnId).toBe("doing");
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "Add task" }));
-    expect(onOpenMock).toHaveBeenLastCalledWith("taskCreateDrawer", {
-      columnId: "doing",
-    });
+    expect(
+      screen.queryByRole("menuitem", { name: "Add task" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Add column" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit column" }));
     expect(onOpenMock).toHaveBeenLastCalledWith("columnCreateDrawer", {
@@ -205,11 +212,6 @@ describe("KanbanMobileBoard", () => {
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete column" }));
     expect(confirmDeleteColumnMock).toHaveBeenCalledWith("doing");
-
-    fireEvent.click(screen.getByRole("menuitem", { name: "Add column" }));
-    expect(onOpenMock).toHaveBeenLastCalledWith("columnCreateDrawer", {
-      boardId: "board-1",
-    });
   });
 
   it("filters loaded tasks with search and priority, and clears both", () => {
@@ -265,6 +267,6 @@ describe("KanbanMobileBoard", () => {
     expect(screen.getByTestId("members-sheet")).toHaveAttribute("data-open", "false");
     fireEvent.click(screen.getByRole("button", { name: "Project members" }));
     expect(screen.getByTestId("members-sheet")).toHaveAttribute("data-open", "true");
-    expect(screen.queryByRole("button", { name: "Board and column options" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Column options" })).not.toBeInTheDocument();
   });
 });

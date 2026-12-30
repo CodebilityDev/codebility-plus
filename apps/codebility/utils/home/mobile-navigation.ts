@@ -18,6 +18,7 @@ export const getMobilePageTitle = (pathname: string) => {
   if (path === "/home") return "Home";
   if (path === "/home/kanban") return "Kanban";
   if (isKanbanBoardDetailPath(path)) return "Codebility Board";
+  if (path.startsWith("/home/kanban/")) return "Sprints";
   if (path === "/home/applicants") return "Applicants";
   if (path === "/home/projects") return "Projects";
   if (path === "/home/members") return "Members";

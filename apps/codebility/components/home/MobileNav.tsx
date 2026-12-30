@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Home,
   Menu,
+  Plus,
   Search,
   Settings,
   X,
@@ -18,6 +19,7 @@ import AccountSessionMenu from "@/components/home/AccountSessionMenu";
 import SidebarNav, { sidebarIconMap } from "@/components/home/SidebarNav";
 import SidebarUtilityLinks from "@/components/home/SidebarUtilityLinks";
 import { menuItems } from "@/constants/home/home";
+import { useModal } from "@/hooks/global/use-modal";
 import useHideSidebarOnResize from "@/hooks/home/useHideSidebarOnResize";
 import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 import type { CurrentUserProfile } from "@/types/global/current-user";
@@ -40,6 +42,7 @@ import {
 
 const ICON_BUTTON_CLASS =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-gray-700 transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-ring)] dark:text-gray-100 dark:hover:bg-gray-900";
+const PRIMARY_BOTTOM_ROUTES = ["/home", "/home/kanban", "/home/projects"];
 
 function MobileTopBar({ pathname }: { pathname: string }) {
   const router = useRouter();
@@ -205,21 +208,32 @@ const MobileNav = ({
 }) => {
   const pathname = usePathname();
   const { isSheetOpen, setIsSheetOpen } = useHideSidebarOnResize();
+  const onOpen = useModal((state) => state.onOpen);
+  const mobileCreateAction = useKanbanMobileUiStore(
+    (state) => state.mobileCreateAction,
+  );
   const normalizedPath = normalizeMobilePath(pathname);
   const closeSheet = () => setIsSheetOpen(false);
 
+  const sidebarLinks = sidebarData.flatMap((section) => section.links);
   const bottomLinks = [
-    ...sidebarData.flatMap((section) =>
-      section.links.map((link) => ({
-        href: link.route,
-        label: link.label,
-        Icon: sidebarIconMap[link.route] ?? Home,
-        isActive:
-          link.route === "/home"
-            ? normalizedPath === link.route
-            : normalizedPath.startsWith(link.route),
-      })),
-    ),
+    ...PRIMARY_BOTTOM_ROUTES.flatMap((route) => {
+      const link = sidebarLinks.find((entry) => entry.route === route);
+
+      return link
+        ? [
+            {
+              href: link.route,
+              label: link.label,
+              Icon: sidebarIconMap[link.route] ?? Home,
+              isActive:
+                link.route === "/home"
+                  ? normalizedPath === link.route
+                  : normalizedPath.startsWith(link.route),
+            },
+          ]
+        : [];
+    }),
     ...menuItems.map((item) => ({
       href: item.href,
       label: item.label,
@@ -229,6 +243,31 @@ const MobileNav = ({
         normalizedPath.startsWith(`${item.href}/`),
     })),
   ];
+  const projectsIndex = bottomLinks.findIndex(
+    (link) => link.href === "/home/projects",
+  );
+  const splitIndex = projectsIndex >= 0 ? projectsIndex : 2;
+  const leftBottomLinks = bottomLinks.slice(0, splitIndex);
+  const rightBottomLinks = bottomLinks.slice(splitIndex);
+  const navItems = [
+    ...leftBottomLinks.map((link) => ({ kind: "link" as const, link })),
+    ...(mobileCreateAction ? [{ kind: "create" as const }] : []),
+    ...rightBottomLinks.map((link) => ({ kind: "link" as const, link })),
+  ];
+
+  function handleCreate() {
+    if (!mobileCreateAction) return;
+
+    if (mobileCreateAction.kind === "sprint") {
+      onOpen("sprintCreateDrawer", {
+        projectId: mobileCreateAction.projectId,
+        canCreate: true,
+      });
+      return;
+    }
+
+    onOpen("quickCreateDrawer");
+  }
 
   return (
     <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
@@ -283,26 +322,58 @@ const MobileNav = ({
         className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200/50 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-gray-800/50 dark:bg-gray-950/95 lg:hidden"
       >
         <ul className="flex h-16 items-stretch" role="list">
-          {bottomLinks.map(({ href, label, Icon, isActive }) => (
-            <li key={href} className="min-w-0 flex-1">
-              <Link
-                href={href}
-                aria-current={isActive ? "page" : undefined}
-                aria-label={`Navigate to ${label}${isActive ? " (current page)" : ""}`}
-                className={cn(
-                  "flex h-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden px-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--cb-ring)]",
-                  isActive
-                    ? "text-[#1d1131] dark:text-[#d8b4fe]"
-                    : "text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white",
-                )}
-              >
-                <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                <span className="max-w-full truncate text-[10px] font-medium leading-none">
-                  {label}
-                </span>
-              </Link>
-            </li>
-          ))}
+          {navItems.map((item) => {
+            if (item.kind === "create") {
+              const createLabel =
+                mobileCreateAction?.kind === "sprint"
+                  ? "Create sprint"
+                  : "Add task or column";
+
+              return (
+                <li
+                  key="create"
+                  className="flex w-16 shrink-0 items-center justify-center"
+                >
+                  <button
+                    type="button"
+                    onClick={handleCreate}
+                    aria-label={createLabel}
+                    aria-haspopup="dialog"
+                    className="flex h-11 w-11 -translate-y-1 items-center justify-center rounded-full bg-[color:var(--cb-violet)] text-[color:var(--cb-on-action)] shadow-[0_8px_20px_rgb(151_71_255/0.35)] transition-colors hover:bg-[color:var(--cb-violet-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:ring-offset-gray-950"
+                  >
+                    <Plus
+                      aria-hidden="true"
+                      className="h-6 w-6"
+                      strokeWidth={2.2}
+                    />
+                  </button>
+                </li>
+              );
+            }
+
+            const { href, label, Icon, isActive } = item.link;
+
+            return (
+              <li key={href} className="min-w-0 flex-1">
+                <Link
+                  href={href}
+                  aria-current={isActive ? "page" : undefined}
+                  aria-label={`Navigate to ${label}${isActive ? " (current page)" : ""}`}
+                  className={cn(
+                    "flex h-full min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden px-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--cb-ring)]",
+                    isActive
+                      ? "text-[#1d1131] dark:text-[#d8b4fe]"
+                      : "text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white",
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span className="max-w-full truncate text-[10px] font-medium leading-none">
+                    {label}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </nav>
     </Sheet>

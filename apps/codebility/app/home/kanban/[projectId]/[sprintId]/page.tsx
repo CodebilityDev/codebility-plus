@@ -9,6 +9,7 @@ import KanbanBoardPageSkeleton from "@/components/home/kanban/KanbanBoardPageSke
 import KanbanBoardStage from "@/components/home/kanban/KanbanBoardStage";
 import KanbanBoardSummary from "@/components/home/kanban/KanbanBoardSummary";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
+import KanbanMobileCreateAction from "@/components/home/kanban/KanbanMobileCreateAction";
 import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadge";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanRealtimeBridge from "@/components/home/kanban/KanbanRealtimeBridge";
@@ -128,6 +129,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
 
   return (
     <KanbanStoreProvider snapshot={board} userId={identity.userId}>
+      <KanbanMobileCreateAction kind="board" enabled={canManage} />
       <KanbanRealtimeBridge boardId={board.boardId} sprintId={board.sprintId} />
       <KanbanOverlays
         canManage={canManage}

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import EmptyState from "@/components/global/feedback/EmptyState";
 import H1 from "@/components/global/layout/H1";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
+import KanbanMobileCreateAction from "@/components/home/kanban/KanbanMobileCreateAction";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanSprintCreateButton from "@/components/home/kanban/KanbanSprintCreateButton";
 import KanbanSprintsPageSkeleton from "@/components/home/kanban/KanbanSprintsPageSkeleton";
@@ -61,6 +62,11 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
 
   return (
     <div className="flex flex-col gap-6">
+      <KanbanMobileCreateAction
+        kind="sprint"
+        projectId={projectId}
+        enabled={canCreate}
+      />
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <H1 className="mb-1 text-2xl font-bold tracking-tight">{title}</H1>
