@@ -450,11 +450,31 @@ describe("applyKanbanOptimisticUpdate createTask", () => {
       cardColor: "default",
       labels: [],
       ticketCode: null,
+      checklistTotal: 0,
+      checklistDone: 0,
       assignee: null,
     });
     expect(next.tasksById["t-new"]?.sidekickIds).not.toBe(sidekickIds);
     expect(next.taskIdsByColumn["col-b"]).toEqual(["t4", "t5", "t-new"]);
     expect(state.tasksById["t-new"]).toBeUndefined();
+  });
+
+  it("tracks checklist progress on optimistic task creation", () => {
+    const state = baseState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "createTask",
+      sprintId: "sprint-1",
+      taskId: "t-checklist",
+      columnId: "col-b",
+      title: "Task with subtasks",
+      checklistItems: [
+        { label: "Done item", done: true },
+        { label: "Open item" },
+      ],
+    });
+
+    expect(next.tasksById["t-checklist"]?.checklistTotal).toBe(2);
+    expect(next.tasksById["t-checklist"]?.checklistDone).toBe(1);
   });
 
   it("inserts into an empty column and ignores duplicates or missing columns", () => {
@@ -1246,6 +1266,48 @@ describe("reconcileKanbanRemoteEvent", () => {
     expect(updated?.tasksById.t1?.ticketCode).toBe("CBP-145");
   });
 
+  it("preserves assignee avatars and checklist progress on remote task updates", () => {
+    const assignee = {
+      id: "codev-1",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      imageUrl: null,
+      displayPosition: null,
+    };
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [
+          task("t1", "col-a", 1000, {
+            codevId: "codev-1",
+            assignee,
+            checklistTotal: 5,
+            checklistDone: 3,
+          }),
+        ],
+        [column("col-a", 1000, { name: "Todo" })],
+      ),
+    );
+    const updated = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "task",
+        eventType: "UPDATE",
+        task: task("t1", "col-a", 1000, {
+          title: "Remote title",
+          version: 2,
+          codevId: "codev-1",
+          assignee: null,
+        }),
+      },
+      PENDING,
+    );
+
+    expect(updated?.tasksById.t1?.title).toBe("Remote title");
+    expect(updated?.tasksById.t1?.assignee).toEqual(assignee);
+    expect(updated?.tasksById.t1?.checklistTotal).toBe(5);
+    expect(updated?.tasksById.t1?.checklistDone).toBe(3);
+  });
+
   it("rejects stale task versions and unknown task deletes", () => {
     const state = baseState();
 
@@ -1581,6 +1643,44 @@ describe("applyKanbanBoardPatch", () => {
 
     expect(next.tasksById.t1?.title).toBe("Updated");
     expect(next.tasksById.t1?.ticketCode).toBe("CBP-145");
+  });
+
+  it("preserves assignee avatars and checklist progress when patches omit them", () => {
+    const assignee = {
+      id: "codev-1",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      imageUrl: null,
+      displayPosition: null,
+    };
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [
+          task("t1", "col-a", 1000, {
+            codevId: "codev-1",
+            assignee,
+            checklistTotal: 4,
+            checklistDone: 1,
+          }),
+        ],
+        [column("col-a", 1000, { name: "Todo" })],
+      ),
+    );
+    const next = applyKanbanBoardPatch(state, {
+      tasks: [
+        task("t1", "col-a", 1000, {
+          title: "Updated",
+          version: 2,
+          codevId: "codev-1",
+          assignee: null,
+        }),
+      ],
+    });
+
+    expect(next.tasksById.t1?.title).toBe("Updated");
+    expect(next.tasksById.t1?.assignee).toEqual(assignee);
+    expect(next.tasksById.t1?.checklistTotal).toBe(4);
+    expect(next.tasksById.t1?.checklistDone).toBe(1);
   });
 
   it("accepts a full snapshot as canonical state", () => {

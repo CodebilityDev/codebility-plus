@@ -183,7 +183,8 @@ async function hydrateTaskRows(
     ),
   ];
 
-  const [ticketCodesResult, assigneesResult] = await Promise.all([
+  const [ticketCodesResult, assigneesResult, checklistProgressResult] =
+    await Promise.all([
     taskIds.length > 0
       ? supabase
           .from("task_ticket_codes")
@@ -196,10 +197,17 @@ async function hydrateTaskRows(
           .select("id, first_name, last_name, image_url, display_position")
           .in("id", assigneeIds)
       : null,
+      taskIds.length > 0
+        ? supabase
+            .from("task_checklist_items")
+            .select("task_id, done")
+            .in("task_id", taskIds)
+        : null,
   ]);
 
   if (ticketCodesResult?.error) throw ticketCodesResult.error;
   if (assigneesResult?.error) throw assigneesResult.error;
+  if (checklistProgressResult?.error) throw checklistProgressResult.error;
 
   const ticketCodeByTaskId = new Map<string, string>();
 
@@ -219,6 +227,24 @@ async function hydrateTaskRows(
       imageUrl: row.image_url,
       displayPosition: row.display_position,
     });
+  }
+
+  const checklistProgressByTaskId = new Map<
+    string,
+    { done: number; total: number }
+  >();
+
+  for (const row of checklistProgressResult?.data ?? []) {
+    if (!row.task_id) continue;
+
+    const current = checklistProgressByTaskId.get(row.task_id) ?? {
+      done: 0,
+      total: 0,
+    };
+
+    current.total += 1;
+    if (row.done) current.done += 1;
+    checklistProgressByTaskId.set(row.task_id, current);
   }
 
   return rows.flatMap((task) =>
@@ -247,6 +273,8 @@ async function hydrateTaskRows(
             cardColor: normalizeTaskCardColor(task.card_color),
             labels: task.labels,
             ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
+            checklistTotal: checklistProgressByTaskId.get(task.id)?.total ?? 0,
+            checklistDone: checklistProgressByTaskId.get(task.id)?.done ?? 0,
             assignee: task.codev_id
               ? (assigneeById.get(task.codev_id) ?? null)
               : null,

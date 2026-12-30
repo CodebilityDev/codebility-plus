@@ -108,6 +108,8 @@ interface KanbanTaskCardFaceProps {
   assignee?: KanbanTaskAssignee | null;
   codevId?: string | null;
   cardColor?: TaskCardColor | null;
+  checklistTotal?: number;
+  checklistDone?: number;
   pending?: boolean;
   dragging?: boolean;
 }
@@ -120,6 +122,8 @@ export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
   assignee = null,
   codevId = null,
   cardColor = null,
+  checklistTotal = 0,
+  checklistDone = 0,
   pending = false,
   dragging = false,
 }: KanbanTaskCardFaceProps) {
@@ -131,6 +135,13 @@ export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
   const hasPoints = points !== null;
   const showAvatar = Boolean(assignee ?? codevId);
   const hasFooter = hasPoints || showAvatar;
+  const hasChecklist = checklistTotal > 0;
+  const checklistPercent = hasChecklist
+    ? Math.round(
+        (Math.min(Math.max(checklistDone, 0), checklistTotal) / checklistTotal) *
+          100,
+      )
+    : 0;
 
   return (
     <div
@@ -162,6 +173,30 @@ export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
           {title}
         </p>
       </div>
+      {hasChecklist ? (
+        <div className="flex w-full flex-col gap-1.5 pb-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] leading-[14px] text-[color:var(--cb-w60)]">
+            <span>Subtasks</span>
+            <span className="tabular-nums text-[color:var(--cb-w75)]">
+              {checklistDone}/{checklistTotal}
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Subtask progress"
+            aria-valuemin={0}
+            aria-valuemax={checklistTotal}
+            aria-valuenow={Math.min(Math.max(checklistDone, 0), checklistTotal)}
+            aria-valuetext={`${checklistDone} of ${checklistTotal} subtasks complete`}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--cb-glass-hover)]"
+          >
+            <div
+              className="h-full rounded-full bg-[color:var(--cb-violet)] transition-[width] duration-300"
+              style={{ width: `${checklistPercent}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
       {hasFooter ? (
         <div className="flex h-[22px] w-full items-center justify-between gap-2">
           {hasPoints ? (
@@ -296,6 +331,8 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         assignee={task.assignee ?? null}
         codevId={task.codevId ?? null}
         cardColor={task.cardColor}
+        checklistTotal={task.checklistTotal ?? 0}
+        checklistDone={task.checklistDone ?? 0}
         pending={pending}
       />
     </li>

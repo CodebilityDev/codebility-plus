@@ -308,6 +308,7 @@ function applyCreateTask(
 
   const columnTasks = tasksInColumn(state.tasksById, payload.columnId);
   const lastTask = columnTasks[columnTasks.length - 1];
+  const checklistItems = payload.checklistItems ?? [];
   const task: KanbanTask = {
     id: payload.taskId,
     title: payload.title,
@@ -331,6 +332,8 @@ function applyCreateTask(
     cardColor: normalizeTaskCardColor(payload.cardColor),
     labels: [],
     ticketCode: null,
+    checklistTotal: checklistItems.length,
+    checklistDone: checklistItems.filter((item) => item.done).length,
     assignee: null,
   };
 
@@ -668,7 +671,15 @@ export function applyKanbanBoardPatch(
     if (!existing && patch.allowNewTasks !== true) continue;
 
     tasksById[task.id] = existing
-      ? { ...task, ticketCode: task.ticketCode ?? existing.ticketCode }
+      ? {
+          ...task,
+          ticketCode: task.ticketCode ?? existing.ticketCode,
+          assignee:
+            task.assignee ??
+            (existing.codevId === task.codevId ? existing.assignee : null),
+          checklistTotal: task.checklistTotal ?? existing.checklistTotal,
+          checklistDone: task.checklistDone ?? existing.checklistDone,
+        }
       : task;
   }
 
@@ -881,6 +892,13 @@ export function reconcileKanbanRemoteEvent(
     const nextTask = {
       ...event.task,
       ticketCode: event.task.ticketCode ?? existing?.ticketCode ?? null,
+      assignee:
+        event.task.assignee ??
+        (existing?.codevId === event.task.codevId ? existing.assignee : null),
+      checklistTotal:
+        event.task.checklistTotal ?? existing?.checklistTotal ?? 0,
+      checklistDone:
+        event.task.checklistDone ?? existing?.checklistDone ?? 0,
     };
 
     return withTasks(current, {
