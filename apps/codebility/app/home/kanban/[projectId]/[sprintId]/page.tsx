@@ -19,6 +19,7 @@ import {
   getProjectAccess,
 } from "@/lib/global/permissions";
 import { getSessionIdentity } from "@/lib/global/session";
+import { readProxyAccess } from "@/lib/global/read-proxy-access";
 import { getBoard } from "@/lib/home/kanban/kanban-cached";
 import { KanbanStoreProvider } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanBoardPageProps } from "@/types/home/kanban/kanban";
@@ -92,10 +93,13 @@ export default function KanbanBoardPage({ params }: KanbanBoardPageProps) {
 
 async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
   const { projectId, sprintId } = await params;
-  const [accessibleProjectIds, identity, projectAccess] = await Promise.all([
+  const homeAccess = await readProxyAccess();
+  const earlyBoard = homeAccess?.hasFullAccess
+    ? getBoard(sprintId, projectId)
+    : null;
+  const [accessibleProjectIds, identity] = await Promise.all([
     getAccessibleProjectIds(),
     getSessionIdentity(),
-    getProjectAccess(projectId),
   ]);
   const hasFullAccess = identity.access.hasFullAccess;
 
@@ -103,7 +107,12 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
     redirect(pathsConfig.app.home);
   }
 
-  const board = await getBoard(sprintId, projectId);
+  const [projectAccess, board] = await Promise.all([
+    hasFullAccess
+      ? Promise.resolve({ isMember: true, role: null, isTeamLeader: false })
+      : getProjectAccess(projectId),
+    earlyBoard ?? getBoard(sprintId, projectId),
+  ]);
 
   if (!board) {
     return (
