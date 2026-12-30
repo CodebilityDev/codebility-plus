@@ -375,6 +375,16 @@ export default function TaskCreateDrawer({
     });
   }, [assignees, attachments, checklist, loadError, loading, taskId]);
 
+  useEffect(() => {
+    if (!taskId || loading || loadError) return;
+
+    api.applyChecklistProgress(
+      taskId,
+      checklist.filter((item) => item.done).length,
+      checklist.length,
+    );
+  }, [api, checklist, loadError, loading, taskId]);
+
   function restoreChecklistItem(
     entry: KanbanChecklistItem | undefined,
     index: number,

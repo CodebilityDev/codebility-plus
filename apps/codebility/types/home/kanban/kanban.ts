@@ -90,6 +90,8 @@ export interface KanbanTask {
   cardColor?: TaskCardColor;
   labels: string[];
   ticketCode: string | null;
+  checklistTotal?: number;
+  checklistDone?: number;
   assignee: KanbanTaskAssignee | null;
 }
 

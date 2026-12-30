@@ -65,6 +65,9 @@ export default function TaskChecklistSection({
   const hashRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const doneCount = items.filter((item) => item.done).length;
+  const totalCount = items.length;
+  const progressPercent =
+    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
 
   function markBusy(itemId: string, busy: boolean) {
     setBusyIds((previous) => {
@@ -172,6 +175,27 @@ export default function TaskChecklistSection({
           </span>
         )}
       </div>
+      {loading ? null : totalCount > 0 ? (
+        <div className="flex items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label="Checklist progress"
+            aria-valuemin={0}
+            aria-valuemax={totalCount}
+            aria-valuenow={doneCount}
+            aria-valuetext={`${doneCount} of ${totalCount} subtasks complete`}
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color:var(--cb-panel-field-border)]"
+          >
+            <div
+              className="h-full rounded-full bg-[color:var(--cb-violet)] transition-[width] duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          <span className="w-8 shrink-0 text-right text-[11px] leading-4 tabular-nums text-[color:var(--cb-w40)]">
+            {progressPercent}%
+          </span>
+        </div>
+      ) : null}
       {loading ? (
         <div
           role="status"

@@ -29,6 +29,8 @@ export default function KanbanDragOverlay() {
             assignee={activeTask.assignee ?? null}
             codevId={activeTask.codevId ?? null}
             cardColor={activeTask.cardColor}
+            checklistTotal={activeTask.checklistTotal ?? 0}
+            checklistDone={activeTask.checklistDone ?? 0}
             dragging
           />
         </div>

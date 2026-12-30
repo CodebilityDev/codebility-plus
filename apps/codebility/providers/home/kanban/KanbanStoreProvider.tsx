@@ -115,6 +115,7 @@ export interface KanbanStoreApi {
   ) => Promise<KanbanMutationResult>;
   deleteColumn: (columnId: string) => Promise<KanbanMutationResult>;
   applyTaskPatch: (patch: KanbanBoardPatch) => void;
+  applyChecklistProgress: (taskId: string, done: number, total: number) => void;
   loadMoreTasks: (columnId: string) => Promise<number>;
   setConnection: (connection: KanbanConnection) => void;
   applyRemoteEvent: (event: KanbanRemoteEvent) => void;
@@ -495,6 +496,30 @@ export function KanbanStoreProvider({
           return applyKanbanBoardPatch(current, { ...patch, tasks });
         });
       },
+      applyChecklistProgress: (taskId, done, total) => {
+        const checklistTotal = Math.max(0, total);
+        const checklistDone = Math.max(0, Math.min(done, checklistTotal));
+
+        optimisticRef.current.setAuthoritativeState((current) => {
+          const existing = current.tasksById[taskId];
+
+          if (
+            !existing ||
+            (existing.checklistDone === checklistDone &&
+              existing.checklistTotal === checklistTotal)
+          ) {
+            return current;
+          }
+
+          return {
+            ...current,
+            tasksById: {
+              ...current.tasksById,
+              [taskId]: { ...existing, checklistDone, checklistTotal },
+            },
+          };
+        });
+      },
       loadMoreTasks: async (columnId) => {
         if (loadingColumnPagesRef.current.has(columnId)) return 0;
 
@@ -577,6 +602,13 @@ export function KanbanStoreProvider({
       },
       applyRemoteEvent: (event) => {
         const current = stateRef.current;
+        const taskEvent =
+          event.kind === "task" && event.eventType !== "DELETE"
+            ? event.task
+            : null;
+        const existingTask = taskEvent
+          ? current.tasksById[taskEvent.id]
+          : undefined;
         const unknownTask =
           event.kind === "task"
             ? !current.tasksById[
@@ -585,10 +617,15 @@ export function KanbanStoreProvider({
             : event.kind === "move"
               ? !current.tasksById[event.move.taskId]
               : false;
+        const assigneeChanged = Boolean(
+          taskEvent &&
+            existingTask &&
+            existingTask.codevId !== taskEvent.codevId,
+        );
 
         optimisticRef.current.applyRemoteEvent(event);
 
-        if (unknownTask) scheduleRemoteRefresh();
+        if (unknownTask || assigneeChanged) scheduleRemoteRefresh();
       },
       setBroadcastMove: (broadcast) => {
         broadcastRef.current = broadcast;

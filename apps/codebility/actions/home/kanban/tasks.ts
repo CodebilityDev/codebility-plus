@@ -157,15 +157,51 @@ function invalidInput(error: z.ZodError): KanbanActionResult {
   };
 }
 
-function taskPatch(
+async function taskPatch(
+  supabase: KanbanClient,
   rows: Parameters<typeof toKanbanTask>[0][],
-): KanbanBoardPatch {
+): Promise<KanbanBoardPatch> {
   const tasks = rows.flatMap((row) => {
     const task = toKanbanTask(row);
     return task ? [task] : [];
   });
+  const assigneeIds = [
+    ...new Set(
+      tasks
+        .map((task) => task.codevId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
 
-  return { tasks };
+  if (assigneeIds.length === 0) return { tasks };
+
+  const { data, error } = await supabase
+    .from("codev")
+    .select("id, first_name, last_name, image_url, display_position")
+    .in("id", assigneeIds);
+
+  if (error) throw error;
+
+  const assigneeById = new Map(
+    data.map((row) => [
+      row.id,
+      {
+        id: row.id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        imageUrl: row.image_url,
+        displayPosition: row.display_position,
+      },
+    ]),
+  );
+
+  return {
+    tasks: tasks.map((task) =>
+      task.codevId
+        ? { ...task, assignee: assigneeById.get(task.codevId) ?? null }
+        : task,
+    ),
+  };
 }
 
 async function existingTaskResult(
@@ -399,7 +435,7 @@ export async function moveTask(
 
   return completeMutation(
     context.projectId,
-    taskPatch([...movedRows, ...renumberedRows.flat()]),
+    await taskPatch(supabase, [...movedRows, ...renumberedRows.flat()]),
   );
 }
 
@@ -565,10 +601,15 @@ export async function createTask(
     },
   });
 
-  const createdPatch = taskPatch([created]);
+  const createdPatch = await taskPatch(supabase, [created]);
   const createdTasks = createdPatch.tasks?.map((task) =>
     task.id === payload.taskId
-      ? { ...task, ticketCode: ticketCodeResult.data?.ticket_code ?? null }
+      ? {
+          ...task,
+          ticketCode: ticketCodeResult.data?.ticket_code ?? null,
+          checklistTotal: checklistItems.length,
+          checklistDone: checklistItems.filter((item) => item.done).length,
+        }
       : task,
   );
 
@@ -705,7 +746,10 @@ export async function updateTask(
     newValue: { title: updatedTitle },
   });
 
-  return completeMutation(context.projectId, taskPatch(updated));
+  return completeMutation(
+    context.projectId,
+    await taskPatch(supabase, updated),
+  );
 }
 
 export async function deleteTask(
@@ -886,7 +930,7 @@ export async function assignTaskToSelf(input: { taskId: string }): Promise<
     },
   });
 
-  completeMutation(task.project_id, taskPatch([updatedRow]));
+  completeMutation(task.project_id, await taskPatch(supabase, [updatedRow]));
 
   return { ok: true, task: { ...updatedTask, assignee }, assignee };
 }
