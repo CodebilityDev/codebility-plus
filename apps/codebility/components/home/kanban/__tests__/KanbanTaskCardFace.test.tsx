@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { KanbanTaskCardFace } from "@/components/home/kanban/KanbanTaskCard";
 import type { KanbanTaskAssignee } from "@/types/home/kanban/kanban";
@@ -61,5 +61,25 @@ describe("KanbanTaskCardFace", () => {
     expect(
       screen.getByRole("img", { name: "Assigned" }),
     ).toBeInTheDocument();
+  });
+
+  it("renders the mobile task actions button and stops the card click", () => {
+    const onOpenActions = vi.fn();
+
+    render(
+      <div onClick={onOpenActions}>
+        <KanbanTaskCardFace
+          title="Actions task"
+          columnName="Todo"
+          onOpenActions={onOpenActions}
+        />
+      </div>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Task actions for Actions task" }),
+    );
+
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
   });
 });

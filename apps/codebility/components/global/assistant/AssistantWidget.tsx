@@ -32,6 +32,7 @@ import type {
   AssistantSlimeExpression,
   AssistantSlimeState,
 } from "@/components/global/assistant/AssistantSlime";
+import { getAssistantLauncherPositionClass } from "@/components/global/assistant/assistant-launcher-position";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { useMenuOpen } from "@/components/global/assistant/use-menu-open";
 import { useAssistantIdentity } from "@/hooks/global/useAssistantIdentity";
@@ -118,7 +119,11 @@ function getServerOnlineSnapshot() {
   return true;
 }
 
-export function AssistantWidget() {
+export function AssistantWidget({
+  mobileBottomOffset = false,
+}: {
+  mobileBottomOffset?: boolean;
+} = {}) {
   const { userId } = useAssistantIdentity();
   const pathname = usePathname();
   const mode: AssistantVariant = userId ? "member" : "public";
@@ -281,7 +286,7 @@ export function AssistantWidget() {
     [],
   );
 
-  const closePanel = React.useCallback(() => setOpen(false), []);
+  const closePanel = React.useCallback(() => setOpen(false), [setOpen]);
 
   const openAssistant = React.useCallback(
     (restoreFocus: HTMLElement | null) => {
@@ -293,7 +298,7 @@ export function AssistantWidget() {
       restoreFocusRef.current = restoreFocus;
       setOpen(true);
     },
-    [],
+    [setOpen],
   );
 
   const handleNudgeOpen = React.useCallback(() => {
@@ -400,7 +405,8 @@ export function AssistantWidget() {
       ) : null}
       <div
         className={cn(
-          "fixed bottom-[var(--cb-space-24)] right-0 z-[60] mobile:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] mobile:right-0",
+          "fixed bottom-[var(--cb-space-24)] right-0 z-[60] mobile:right-0",
+          getAssistantLauncherPositionClass(mobileBottomOffset),
           theme.status,
         )}
       >

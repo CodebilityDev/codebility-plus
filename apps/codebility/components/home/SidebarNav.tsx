@@ -8,7 +8,7 @@ import type { ElementType } from "react";
 import { cn } from "@/utils/global/cn";
 import type { Sidebar } from "@/types/home/home";
 
-const iconMap: Record<string, ElementType> = {
+export const sidebarIconMap: Record<string, ElementType> = {
   "/home": Home,
   "/home/kanban": Kanban,
   "/home/applicants": Inbox,
@@ -75,7 +75,7 @@ export default function SidebarNav({
                   link.route === "/home"
                     ? pathname === link.route
                     : pathname.startsWith(link.route);
-                const Icon = iconMap[link.route] ?? Home;
+                const Icon = sidebarIconMap[link.route] ?? Home;
 
                 return (
                   <li key={link.route} className="w-full">

@@ -12,7 +12,7 @@ export default function KanbanBoardSkeleton() {
       {COLUMN_CARDS.map((cards, columnIndex) => (
         <div
           key={columnIndex}
-          className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] px-[13px] pb-[23px] pt-[13px] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
+          className="flex h-full w-full shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] px-[13px] pb-[23px] pt-[13px] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)] lg:w-[var(--cb-board-column-width)]"
         >
           <div className="flex h-10 shrink-0 items-center justify-between gap-[10px] px-[6px] pb-3 pt-0.5">
             <div className="flex items-center gap-2">

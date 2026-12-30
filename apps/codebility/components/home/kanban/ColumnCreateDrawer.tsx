@@ -122,7 +122,7 @@ export default function ColumnCreateDrawer() {
                     style={{
                       background: getColumnColorSwatchBackground(option.id),
                     }}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border border-[color:var(--cb-panel-field-border)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] data-[selected=true]:border-[color:var(--cb-white)] data-[selected=true]:ring-2 data-[selected=true]:ring-[color:var(--cb-focus-border)] data-[selected=true]:ring-offset-2 data-[selected=true]:ring-offset-[color:var(--cb-panel-bg)]"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border border-gray-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] data-[selected=true]:border-[color:var(--cb-white)] data-[selected=true]:ring-2 data-[selected=true]:ring-[color:var(--cb-focus-border)] data-[selected=true]:ring-offset-2 data-[selected=true]:ring-offset-white dark:border-[color:var(--cb-panel-field-border)] dark:data-[selected=true]:ring-offset-[color:var(--cb-panel-bg)]"
                     data-selected={selected}
                   >
                     {selected ? (
@@ -135,7 +135,7 @@ export default function ColumnCreateDrawer() {
                 );
               })}
             </div>
-            <span className="text-[12px] leading-4 text-[color:var(--cb-w60)]">
+            <span className="text-[12px] leading-4 text-gray-500 dark:text-[color:var(--cb-w60)]">
               {getColumnColorLabel(color)}
             </span>
           </div>

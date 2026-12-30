@@ -359,6 +359,12 @@ body {
   scrollbar-color: rgba(148, 163, 184, 0.2) transparent;
 }
 
+@media (max-width: 1023.98px) {
+  .kanban-mobile-board-page {
+    height: calc(100dvh - 3.5rem - 4rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+
 .kanban-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.2);
   border-radius: 10px;

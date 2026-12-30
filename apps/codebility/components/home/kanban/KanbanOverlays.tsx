@@ -29,6 +29,11 @@ const ColumnCreateDrawer = dynamic(
   { ssr: false, loading: () => null },
 );
 
+const TaskActionsDrawer = dynamic(
+  () => import("@/components/home/kanban/TaskActionsDrawer"),
+  { ssr: false, loading: () => null },
+);
+
 function LazyDrawer({ children }: { children: ReactNode }) {
   const onClose = useModal((state) => state.onClose);
   const pathname = usePathname();
@@ -90,6 +95,14 @@ export default function KanbanOverlays({
       <ModalSlot type="columnCreateDrawer">
         <LazyDrawer>
           <ColumnCreateDrawer />
+        </LazyDrawer>
+      </ModalSlot>
+      <ModalSlot type="taskActionsDrawer">
+        <LazyDrawer>
+          <TaskActionsDrawer
+            canManage={canManage}
+            currentUserId={currentUserId}
+          />
         </LazyDrawer>
       </ModalSlot>
     </>

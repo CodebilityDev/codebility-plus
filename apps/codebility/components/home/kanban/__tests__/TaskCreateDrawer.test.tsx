@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
   InputHTMLAttributes,
   LabelHTMLAttributes,
@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { KanbanTask, TaskPanelData } from "@/types/home/kanban/kanban";
 import { clearTaskPanelCache } from "@/utils/home/kanban/task-panel-cache";
 
-const { getTaskPanelDataMock, modal, store } = vi.hoisted(() => {
+const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
   const task: KanbanTask = {
     id: "task-1",
     title: "Existing task",
@@ -43,6 +43,7 @@ const { getTaskPanelDataMock, modal, store } = vi.hoisted(() => {
 
   return {
     getTaskPanelDataMock: vi.fn(),
+    moveTaskMock: vi.fn(),
     modal: {
       isOpen: true,
       data: { taskId: "task-1" },
@@ -61,7 +62,16 @@ const { getTaskPanelDataMock, modal, store } = vi.hoisted(() => {
             updatedAt: null,
             color: "default",
           },
+          "column-2": {
+            id: "column-2",
+            name: "In Progress",
+            position: 2000,
+            updatedAt: null,
+            color: "blue",
+          },
         },
+        columnOrder: ["column-1", "column-2"],
+        taskIdsByColumn: { "column-1": ["task-1"], "column-2": ["task-9"] },
         projectId: "project-1",
       },
     },
@@ -97,11 +107,12 @@ vi.mock("@/hooks/global/use-modal", () => ({
 
 vi.mock("@/providers/home/kanban/KanbanStoreProvider", () => {
   const api = {
+    getState: () => store.state,
     updateTask: vi.fn(),
     applyChecklistProgress: vi.fn(),
     applyTaskPatch: vi.fn(),
     deleteTask: vi.fn(),
-    moveTask: vi.fn(),
+    moveTask: moveTaskMock,
   };
 
   return {
@@ -158,13 +169,80 @@ vi.mock("@codevs/ui/label", () => ({
   Label: (props: LabelHTMLAttributes<HTMLLabelElement>) => <label {...props} />,
 }));
 
-vi.mock("@codevs/ui/select", () => ({
-  Select: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  SelectContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  SelectItem: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  SelectValue: () => null,
-}));
+vi.mock("@codevs/ui/select", async () => {
+  const React = await import("react");
+
+  function SelectItem({
+    children,
+    value,
+  }: {
+    children?: ReactNode;
+    value: string;
+  }) {
+    return <option value={value}>{children}</option>;
+  }
+
+  function collectItems(
+    nodes: ReactNode,
+    items: React.ReactElement<{ children?: ReactNode; value?: string }>[],
+  ) {
+    React.Children.forEach(nodes, (node) => {
+      if (
+        !React.isValidElement<{ children?: ReactNode; value?: string }>(node)
+      ) {
+        return;
+      }
+      if (node.type === SelectItem) {
+        items.push(node);
+        return;
+      }
+      if (node.props.children !== undefined) {
+        collectItems(node.props.children, items);
+      }
+    });
+  }
+
+  return {
+    Select: ({
+      children,
+      value,
+      onValueChange,
+      disabled,
+    }: {
+      children?: ReactNode;
+      value?: string;
+      onValueChange?: (value: string) => void;
+      disabled?: boolean;
+    }) => {
+      const items: React.ReactElement<{
+        children?: ReactNode;
+        value?: string;
+      }>[] = [];
+      collectItems(children, items);
+
+      return (
+        <select
+          value={value ?? ""}
+          disabled={disabled}
+          onChange={(event) => onValueChange?.(event.target.value)}
+        >
+          {items.map((item) => (
+            <SelectItem
+              key={String(item.props.value)}
+              value={String(item.props.value)}
+            >
+              {item.props.children}
+            </SelectItem>
+          ))}
+        </select>
+      );
+    },
+    SelectContent: () => null,
+    SelectItem,
+    SelectTrigger: () => null,
+    SelectValue: () => null,
+  };
+});
 
 import TaskCreateDrawer from "@/components/home/kanban/TaskCreateDrawer";
 
@@ -182,6 +260,8 @@ describe("TaskCreateDrawer", () => {
   beforeEach(() => {
     clearTaskPanelCache();
     getTaskPanelDataMock.mockReset();
+    moveTaskMock.mockReset();
+    moveTaskMock.mockResolvedValue({ ok: true });
   });
 
   it("opens the existing task form immediately while details load", async () => {
@@ -227,5 +307,33 @@ describe("TaskCreateDrawer", () => {
       screen.queryByTestId("task-editor-skeleton"),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("moves the task to the top of another column from the panel", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const columnSelect = screen
+      .getAllByRole("combobox")
+      .find((select) =>
+        within(select).queryByRole("option", { name: "In Progress" }),
+      );
+
+    expect(columnSelect).toBeDefined();
+
+    if (!columnSelect) throw new Error("Column select not found");
+
+    fireEvent.change(columnSelect, { target: { value: "column-2" } });
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledWith({
+        taskId: "task-1",
+        toColumnId: "column-2",
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: "task-9",
+      });
+    });
   });
 });

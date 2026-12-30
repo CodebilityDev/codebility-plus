@@ -195,6 +195,8 @@ export default function TaskCreateDrawer({
     taskId ? state.tasksById[taskId] : undefined,
   );
   const projectId = useKanbanStore((state) => state.projectId);
+  const columnOrder = useKanbanStore((state) => state.columnOrder);
+  const columnsById = useKanbanStore((state) => state.columnsById);
   const resolvedColumnId = task ? task.columnId : columnId;
   const columnName = useKanbanStore((state) =>
     resolvedColumnId ? state.columnsById[resolvedColumnId]?.name : undefined,
@@ -276,6 +278,7 @@ export default function TaskCreateDrawer({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [movingColumn, setMovingColumn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -807,6 +810,38 @@ export default function TaskCreateDrawer({
     }
   }
 
+  async function handleColumnChange(nextColumnId: string) {
+    if (!task || !canEditTask || movingColumn) return;
+    if (!nextColumnId || nextColumnId === task.columnId) return;
+
+    setError(null);
+    setMovingColumn(true);
+
+    const firstTaskId =
+      api.getState().taskIdsByColumn[nextColumnId]?.[0] ?? null;
+
+    try {
+      const result = await api.moveTask({
+        taskId: task.id,
+        toColumnId: nextColumnId,
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: firstTaskId,
+      });
+
+      if (!result.ok) {
+        setError(result.error ?? "Could not move the task. Try again.");
+        return;
+      }
+
+      invalidateTaskPanel(task.id);
+    } catch {
+      setError("Could not move the task. Try again.");
+    } finally {
+      setMovingColumn(false);
+    }
+  }
+
   function retryLoad() {
     invalidateTaskPanel(cacheKey);
     setLoadError(null);
@@ -837,7 +872,7 @@ export default function TaskCreateDrawer({
           disabled={loading || uploadingAttachment || !canEditTask}
           onChange={(event) => void handleAttachmentFiles(event)}
         />
-        <DrawerHeader className="mx-7 mt-7 !flex h-[30px] shrink-0 flex-row items-center justify-between !gap-4 !p-0 !text-left">
+        <DrawerHeader className="mx-4 mt-4 !flex h-[30px] shrink-0 flex-row items-center justify-between !gap-4 !p-0 !text-left sm:mx-7 sm:mt-7">
           <div className="flex min-w-0 items-center gap-2">
             <DrawerTitle className="truncate !text-[20px] font-semibold !leading-[25px] tracking-tight text-[color:var(--cb-white)]">
               {task ? "Edit Task" : "Add New Task"}
@@ -847,7 +882,7 @@ export default function TaskCreateDrawer({
             <button
               type="button"
               aria-label="Close"
-              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[color:var(--cb-panel-field-border)] bg-transparent text-[color:var(--cb-w60)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--cb-panel-field-border)] bg-transparent text-[color:var(--cb-w60)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] sm:h-[30px] sm:w-[30px]"
             >
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -857,7 +892,7 @@ export default function TaskCreateDrawer({
           onSubmit={handleSubmit}
           noValidate
           aria-busy={loading}
-          className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-7 pb-0 pt-6"
+          className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-4 pb-0 pt-5 sm:px-7 sm:pt-6"
         >
           <DrawerDescription className="flex h-8 w-[299px] max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
             <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
@@ -897,6 +932,41 @@ export default function TaskCreateDrawer({
           ) : (
             <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {task ? (
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label htmlFor="task-column" className={FIELD_LABEL_CLASS}>
+                  Column
+                </Label>
+                <Select
+                  value={task.columnId}
+                  onValueChange={(next) => void handleColumnChange(next)}
+                  disabled={!canEditTask || loading || movingColumn}
+                >
+                  <SelectTrigger
+                    id="task-column"
+                    className={SELECT_TRIGGER_CLASS}
+                  >
+                    <SelectValue placeholder="Select column" />
+                  </SelectTrigger>
+                  <SelectContent className={SELECT_CONTENT_CLASS}>
+                    {columnOrder.map((id) => {
+                      const column = columnsById[id];
+                      if (!column) return null;
+
+                      return (
+                        <SelectItem
+                          key={id}
+                          value={id}
+                          className={SELECT_ITEM_CLASS}
+                        >
+                          {column.name}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="flex flex-col gap-2">
               <Label htmlFor="task-title" className={FIELD_LABEL_CLASS}>
                 Task Title <span className={REQUIRED_MARK_CLASS}>*</span>
@@ -1233,7 +1303,7 @@ export default function TaskCreateDrawer({
           />
             </>
           )}
-          <div className="sticky bottom-0 z-10 -mx-7 mt-auto flex shrink-0 items-center justify-end gap-[10px] bg-[color:var(--cb-panel-bg)] px-7 pb-[22px] pt-3">
+          <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex shrink-0 flex-wrap items-center justify-end gap-[10px] bg-[color:var(--cb-panel-bg)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:-mx-7 sm:flex-nowrap sm:px-7 sm:pb-[22px]">
             {task && canManage ? (
               <button
                 type="button"
@@ -1284,7 +1354,9 @@ export default function TaskCreateDrawer({
             {canEditTask ? (
               <button
                 type="submit"
-                disabled={loading || Boolean(loadError) || assigning}
+                disabled={
+                  loading || Boolean(loadError) || assigning || movingColumn
+                }
                 className={cn(
                   ACTION_BUTTON_CLASS,
                   "min-w-[74px] border-transparent bg-[color:var(--cb-violet)] px-[15px] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
