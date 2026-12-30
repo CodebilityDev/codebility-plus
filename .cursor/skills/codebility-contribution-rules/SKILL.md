@@ -126,6 +126,23 @@ Verify both sides of every candidate:
 - After the trigger, the component renders and behaves normally.
 - A failed chunk load has a visible fallback or retry path when the feature is important.
 
+## 9. Tests are mandatory
+
+A change is incomplete without tests. Every new function, logic branch, server action, hook, bug fix, and component must ship with Vitest test cases in the same change. Pure presentational components still need a render or behavior test. Do not mark work complete, open a PR, or push with tests pending.
+
+Vitest is the only test runner. Do not add Jest or another framework.
+
+- Pure functions, helpers, server actions, and constants: `__tests__/<name>.test.ts` beside the code, running in the Node project.
+- Rendered React components: `components/<route>/__tests__/<Name>.test.tsx` using `@testing-library/react`; they run in the jsdom project. Hooks and providers tests run in jsdom too.
+- Non-rendering component helper tests may stay `.test.ts` and run in Node.
+- Tests belong to the parent route, so they can import the route module directly without disabling `codebility/route-scope`.
+- Bug fixes need a regression test that fails before the fix and passes after it.
+- Test observable behavior, edge cases, validation, allowed and forbidden paths, and accessibility labels or roles. Do not settle for snapshot-only tests or rendering smoke tests.
+- Mock external I/O and timers. Tests must be deterministic, isolated, and clean up after themselves.
+- Never skip, delete, or weaken existing assertions to make a change pass.
+
+Run the full suite with `pnpm.cmd --filter codebility test:unit`. Use `pnpm.cmd --filter codebility test:watch` or a focused `vitest run <path>` while developing.
+
 ## What review catches
 
 Comments and folder boundaries are mechanical. These are not, and they come back
@@ -143,10 +160,12 @@ as review comments:
 - console-only error handling
 - a heavy below-the-fold module still statically imported into the initial chunk
 - a lazy component with no loading fallback or no post-load verification
+- a change with no tests, skipped tests, or assertions weakened to get green
 
 ## Before you push
 
     pnpm.cmd --filter codebility lint
+    pnpm.cmd --filter codebility test:unit
     pnpm.cmd codebility:build
 
 For a new fetch path or error boundary, exercise the failure path once, not only the healthy path. For a lazy component, verify the initial payload and the loaded state. Check the browser console and the dev server output before calling the change complete.
