@@ -20,6 +20,10 @@ import {
   useKanbanStore,
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
+import {
+  getColumnColorBackground,
+  normalizeColumnColor,
+} from "@/constants/home/kanban/column-colors";
 
 const NO_TASKS: string[] = [];
 const CARD_GAP = 10;
@@ -142,11 +146,14 @@ const KanbanColumn = memo(function KanbanColumn({
   const virtualItems = virtualizer.getVirtualItems();
   const dotClass =
     KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(column.name)];
+  const columnColor = normalizeColumnColor(column.color);
 
   return (
     <div
       role="region"
       aria-label={`${column.name} column`}
+      data-column-color={columnColor}
+      style={{ backgroundImage: getColumnColorBackground(columnColor) }}
       className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
     >
       <div className="flex h-[53px] shrink-0 items-center justify-between gap-[10px] px-[19px] pb-3 pt-[15px]">

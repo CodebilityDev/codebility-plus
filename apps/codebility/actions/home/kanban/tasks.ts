@@ -517,6 +517,14 @@ export async function createTask(
     throw insertError;
   }
 
+  const ticketCodeResult = await supabase
+    .from("task_ticket_codes")
+    .select("ticket_code")
+    .eq("task_id", payload.taskId)
+    .maybeSingle();
+
+  if (ticketCodeResult.error) throw ticketCodeResult.error;
+
   if (checklistItems.length > 0) {
     const { error: checklistError } = await supabase
       .from("task_checklist_items")
@@ -557,8 +565,16 @@ export async function createTask(
     },
   });
 
+  const createdPatch = taskPatch([created]);
+  const createdTasks = createdPatch.tasks?.map((task) =>
+    task.id === payload.taskId
+      ? { ...task, ticketCode: ticketCodeResult.data?.ticket_code ?? null }
+      : task,
+  );
+
   return completeMutation(context.projectId, {
-    ...taskPatch([created]),
+    ...createdPatch,
+    tasks: createdTasks,
     allowNewTasks: true,
   });
 }

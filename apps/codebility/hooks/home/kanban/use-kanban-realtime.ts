@@ -5,6 +5,7 @@ import { REALTIME_SUBSCRIBE_STATES } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { createClientClientComponent } from "@/lib/global/supabase-client";
+import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
 import type { KanbanStoreApi } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { Database } from "@/types/global/supabase";
 import type { KanbanRemoteEvent } from "@/types/home/kanban/optimistic";
@@ -138,6 +139,7 @@ export function useKanbanRealtime({
                   name: payload.new.name,
                   position: payload.new.position,
                   updatedAt: payload.new.updated_at ?? null,
+                  color: normalizeColumnColor(payload.new.color),
                 },
               },
               channelGeneration,

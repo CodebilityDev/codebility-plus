@@ -27,6 +27,7 @@ import {
   resolvePosition,
 } from "@/utils/home/kanban/position";
 import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
+import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
 
 type KanbanPendingMutations = PendingMutations<
   KanbanMutationPayload,
@@ -462,6 +463,7 @@ function applyCreateColumn(
     name: payload.name,
     position: (lastColumn?.position ?? 0) + POSITION_GAP,
     updatedAt: null,
+    color: normalizeColumnColor(payload.color),
   };
   const columnsById = { ...state.columnsById, [column.id]: column };
 
@@ -477,11 +479,23 @@ function applyUpdateColumn(
 ): KanbanBoardState {
   const existing = state.columnsById[payload.columnId];
 
-  if (!existing || existing.name === payload.name) return state;
+  if (!existing) return state;
+
+  const nextColor =
+    payload.color === undefined
+      ? normalizeColumnColor(existing.color)
+      : normalizeColumnColor(payload.color);
+
+  if (
+    existing.name === payload.name &&
+    normalizeColumnColor(existing.color) === nextColor
+  ) {
+    return state;
+  }
 
   const columnsById = {
     ...state.columnsById,
-    [existing.id]: { ...existing, name: payload.name },
+    [existing.id]: { ...existing, name: payload.name, color: nextColor },
   };
 
   return { ...state, columnsById };
@@ -562,7 +576,10 @@ export function normalizeKanbanSnapshot(
   const columnsById: Record<string, KanbanColumn> = {};
 
   for (const column of [...snapshot.columns].sort(compareByPosition)) {
-    columnsById[column.id] = column;
+    columnsById[column.id] = {
+      ...column,
+      color: normalizeColumnColor(column.color),
+    };
   }
 
   const tasksById: Record<string, KanbanTask> = {};
@@ -646,9 +663,13 @@ export function applyKanbanBoardPatch(
   }
 
   for (const task of patch.tasks ?? []) {
-    if (!state.tasksById[task.id] && patch.allowNewTasks !== true) continue;
+    const existing = state.tasksById[task.id];
 
-    tasksById[task.id] = task;
+    if (!existing && patch.allowNewTasks !== true) continue;
+
+    tasksById[task.id] = existing
+      ? { ...task, ticketCode: task.ticketCode ?? existing.ticketCode }
+      : task;
   }
 
   let columnsById = state.columnsById;
@@ -857,9 +878,14 @@ export function reconcileKanbanRemoteEvent(
     if (event.eventType === "UPDATE" && !existing) return null;
     if (existing && existing.version >= event.task.version) return null;
 
+    const nextTask = {
+      ...event.task,
+      ticketCode: event.task.ticketCode ?? existing?.ticketCode ?? null,
+    };
+
     return withTasks(current, {
       ...current.tasksById,
-      [event.task.id]: event.task,
+      [event.task.id]: nextTask,
     });
   }
 
@@ -875,13 +901,17 @@ export function reconcileKanbanRemoteEvent(
       return next === current ? null : next;
     }
 
-    const existing = current.columnsById[event.column.id];
+    const incomingColumn = {
+      ...event.column,
+      color: normalizeColumnColor(event.column.color),
+    };
+    const existing = current.columnsById[incomingColumn.id];
 
-    if (existing && isStaleColumn(existing, event.column)) return null;
+    if (existing && isStaleColumn(existing, incomingColumn)) return null;
 
     const columnsById = {
       ...current.columnsById,
-      [event.column.id]: event.column,
+      [incomingColumn.id]: incomingColumn,
     };
 
     return withTasks(

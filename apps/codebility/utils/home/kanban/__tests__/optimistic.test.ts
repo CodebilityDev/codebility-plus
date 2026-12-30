@@ -82,6 +82,7 @@ function column(
     name: `Column ${id}`,
     position,
     updatedAt: "2026-01-01T00:00:00.000Z",
+    color: "default",
     ...overrides,
   };
 }
@@ -235,6 +236,21 @@ describe("normalizeKanbanSnapshot", () => {
       "t-a",
       "t-b",
     ]);
+  });
+
+  it("normalizes column colors and defaults unknown values", () => {
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [],
+        [
+          column("col-blue", 1000, { color: "blue" }),
+          column("col-unknown", 2000, { color: "neon" as never }),
+        ],
+      ),
+    );
+
+    expect(state.columnsById["col-blue"]?.color).toBe("blue");
+    expect(state.columnsById["col-unknown"]?.color).toBe("default");
   });
 });
 
@@ -572,6 +588,7 @@ describe("column optimistic updates", () => {
       name: "New",
       position: 4000,
       updatedAt: null,
+      color: "default",
     });
     expect(next.columnOrder).toEqual([
       "col-a",
@@ -618,6 +635,7 @@ describe("column optimistic updates", () => {
       name: "Backlog",
       position: 1000,
       updatedAt: "2026-01-01T00:00:00.000Z",
+      color: "default",
     });
     expect(next.columnOrder).toEqual(state.columnOrder);
     expect(
@@ -636,6 +654,43 @@ describe("column optimistic updates", () => {
         name: "Nope",
       }),
     ).toBe(state);
+  });
+
+  it("creates and updates column colors without changing other fields", () => {
+    const state = baseState();
+    const created = applyKanbanOptimisticUpdate(state, {
+      kind: "createColumn",
+      sprintId: "sprint-1",
+      columnId: "col-new",
+      name: "Colored",
+      color: "teal",
+    });
+
+    expect(created.columnsById["col-new"]?.color).toBe("teal");
+
+    const updated = applyKanbanOptimisticUpdate(state, {
+      kind: "updateColumn",
+      sprintId: "sprint-1",
+      columnId: "col-a",
+      name: "Todo",
+      color: "rose",
+    });
+
+    expect(updated.columnsById["col-a"]).toMatchObject({
+      name: "Todo",
+      position: 1000,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      color: "rose",
+    });
+    expect(
+      applyKanbanOptimisticUpdate(updated, {
+        kind: "updateColumn",
+        sprintId: "sprint-1",
+        columnId: "col-a",
+        name: "Todo",
+        color: "rose",
+      }),
+    ).toBe(updated);
   });
 
   it("deletes a column with its tasks and ignores missing columns", () => {
@@ -1166,6 +1221,31 @@ describe("reconcileKanbanRemoteEvent", () => {
     expect(state.tasksById.t2?.columnId).toBe("col-a");
   });
 
+  it("preserves ticket codes on remote task updates", () => {
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [task("t1", "col-a", 1000, { ticketCode: "CBP-145" })],
+        [column("col-a", 1000, { name: "Todo" })],
+      ),
+    );
+    const updated = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "task",
+        eventType: "UPDATE",
+        task: task("t1", "col-a", 1000, {
+          title: "Remote title",
+          version: 2,
+          ticketCode: null,
+        }),
+      },
+      PENDING,
+    );
+
+    expect(updated?.tasksById.t1?.title).toBe("Remote title");
+    expect(updated?.tasksById.t1?.ticketCode).toBe("CBP-145");
+  });
+
   it("rejects stale task versions and unknown task deletes", () => {
     const state = baseState();
 
@@ -1480,6 +1560,27 @@ describe("applyKanbanBoardPatch", () => {
     expect(next.taskIdsByColumn["col-b"]).toBeUndefined();
     expect(next.taskIdsByColumn["col-c"]).toEqual([]);
     expect(state.columnsById["col-b"]).toBeDefined();
+  });
+
+  it("preserves existing ticket codes when a patch task has none", () => {
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [task("t1", "col-a", 1000, { ticketCode: "CBP-145" })],
+        [column("col-a", 1000, { name: "Todo" })],
+      ),
+    );
+    const next = applyKanbanBoardPatch(state, {
+      tasks: [
+        task("t1", "col-a", 1000, {
+          title: "Updated",
+          version: 2,
+          ticketCode: null,
+        }),
+      ],
+    });
+
+    expect(next.tasksById.t1?.title).toBe("Updated");
+    expect(next.tasksById.t1?.ticketCode).toBe("CBP-145");
   });
 
   it("accepts a full snapshot as canonical state", () => {

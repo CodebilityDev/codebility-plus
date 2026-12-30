@@ -28,6 +28,8 @@ const SERVER_QUEUE_SNAPSHOT: MutationQueueSnapshot = {
   isIdle: true,
 };
 
+const QUEUE_DISPOSE_GRACE_MS = 1000;
+
 function getServerQueueSnapshot(): MutationQueueSnapshot {
   return SERVER_QUEUE_SNAPSHOT;
 }
@@ -249,8 +251,8 @@ export function useOptimisticSync<
       }
       disposeTimerRef.current = setTimeout(() => {
         disposeTimerRef.current = null;
-        queue.dispose();
-      }, 0);
+        if (!activeRef.current) queue.dispose();
+      }, QUEUE_DISPOSE_GRACE_MS);
     };
   }, [queue]);
 
