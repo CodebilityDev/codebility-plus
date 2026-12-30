@@ -3,6 +3,8 @@ import type {
   KanbanBoardState,
   KanbanColumn,
   KanbanTask,
+  KanbanTaskCursor,
+  KanbanTaskTotals,
 } from "@/types/home/kanban/kanban";
 import type {
   KanbanBoardPatch,
@@ -24,6 +26,7 @@ import {
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
+import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 
 type KanbanPendingMutations = PendingMutations<
   KanbanMutationPayload,
@@ -79,6 +82,77 @@ function buildTaskIdsByColumn(
   return taskIdsByColumn;
 }
 
+function taskPoints(task: KanbanTask): number {
+  return task.points ?? 0;
+}
+
+function loadedTotalsByColumn(
+  tasksById: Record<string, KanbanTask>,
+): Record<string, KanbanTaskTotals> {
+  const totals: Record<string, KanbanTaskTotals> = {};
+
+  for (const task of Object.values(tasksById)) {
+    const entry = totals[task.columnId] ?? { cards: 0, points: 0 };
+
+    entry.cards += 1;
+    entry.points += taskPoints(task);
+    totals[task.columnId] = entry;
+  }
+
+  return totals;
+}
+
+function adjustTotalsForTasks(
+  state: KanbanBoardState,
+  tasksById: Record<string, KanbanTask>,
+): Record<string, KanbanTaskTotals> {
+  const before = loadedTotalsByColumn(state.tasksById);
+  const after = loadedTotalsByColumn(tasksById);
+  const next: Record<string, KanbanTaskTotals> = {};
+
+  for (const columnId of Object.keys(state.columnsById)) {
+    const current = state.taskTotalsByColumn[columnId] ?? {
+      cards: 0,
+      points: 0,
+    };
+
+    next[columnId] = {
+      cards:
+        current.cards +
+        (after[columnId]?.cards ?? 0) -
+        (before[columnId]?.cards ?? 0),
+      points:
+        current.points +
+        (after[columnId]?.points ?? 0) -
+        (before[columnId]?.points ?? 0),
+    };
+  }
+
+  return next;
+}
+
+function cursorsForColumns(
+  state: KanbanBoardState,
+): Record<string, KanbanTaskCursor | null> {
+  const columnIds = Object.keys(state.columnsById);
+  const current = state.nextTaskCursorByColumn;
+
+  if (
+    columnIds.every((id) => Object.hasOwn(current, id)) &&
+    Object.keys(current).length === columnIds.length
+  ) {
+    return current;
+  }
+
+  const next: Record<string, KanbanTaskCursor | null> = {};
+
+  for (const columnId of columnIds) {
+    next[columnId] = current[columnId] ?? null;
+  }
+
+  return next;
+}
+
 function withTasks(
   state: KanbanBoardState,
   tasksById: Record<string, KanbanTask>,
@@ -87,6 +161,8 @@ function withTasks(
     ...state,
     tasksById,
     taskIdsByColumn: buildTaskIdsByColumn(state.columnsById, tasksById),
+    taskTotalsByColumn: adjustTotalsForTasks(state, tasksById),
+    nextTaskCursorByColumn: cursorsForColumns(state),
   };
 }
 
@@ -112,16 +188,19 @@ function moveTask(
   const rawIndex = getTargetIndex(rest);
   const index = Math.min(Math.max(rawIndex, 0), rest.length);
   const currentIndex = currentColumn.findIndex((entry) => entry.id === taskId);
+  const sourceColumnId = task.columnId;
 
-  if (task.columnId === toColumnId && currentIndex === index) return state;
+  if (sourceColumnId === toColumnId && currentIndex === index) return state;
 
   const previous = rest[index - 1]?.position ?? null;
   const next = rest[index]?.position ?? null;
   const plan = resolvePosition(previous, next);
   const tasksById: Record<string, KanbanTask> = { ...state.tasksById };
+  const restIds = rest.map((entry) => entry.id);
+  let destinationIds: string[];
 
   if (plan.renumber) {
-    const orderedIds = rest.map((entry) => entry.id);
+    const orderedIds = [...restIds];
 
     orderedIds.splice(index, 0, taskId);
 
@@ -136,15 +215,70 @@ function moveTask(
         position: row.position,
       };
     }
+
+    destinationIds = orderedIds;
   } else {
     tasksById[taskId] = {
       ...task,
       columnId: toColumnId,
       position: plan.position,
     };
+    destinationIds = [...restIds];
+    destinationIds.splice(index, 0, taskId);
   }
 
-  return withTasks(state, tasksById);
+  const taskIdsByColumn = {
+    ...state.taskIdsByColumn,
+    [toColumnId]: destinationIds,
+  };
+
+  if (sourceColumnId !== toColumnId) {
+    const sourceIds =
+      state.taskIdsByColumn[sourceColumnId] ??
+      tasksInColumn(state.tasksById, sourceColumnId).map((entry) => entry.id);
+
+    taskIdsByColumn[sourceColumnId] = sourceIds.filter((id) => id !== taskId);
+  }
+
+  const taskTotalsByColumn =
+    sourceColumnId === toColumnId
+      ? state.taskTotalsByColumn
+      : moveTaskTotals(state, sourceColumnId, toColumnId, task);
+
+  return {
+    ...state,
+    tasksById,
+    taskIdsByColumn,
+    taskTotalsByColumn,
+  };
+}
+
+function moveTaskTotals(
+  state: KanbanBoardState,
+  sourceColumnId: string,
+  destinationColumnId: string,
+  task: KanbanTask,
+): Record<string, KanbanTaskTotals> {
+  const source = state.taskTotalsByColumn[sourceColumnId] ?? {
+    cards: 0,
+    points: 0,
+  };
+  const destination = state.taskTotalsByColumn[destinationColumnId] ?? {
+    cards: 0,
+    points: 0,
+  };
+
+  return {
+    ...state.taskTotalsByColumn,
+    [sourceColumnId]: {
+      cards: source.cards - 1,
+      points: source.points - taskPoints(task),
+    },
+    [destinationColumnId]: {
+      cards: destination.cards + 1,
+      points: destination.points + taskPoints(task),
+    },
+  };
 }
 
 function moveTaskByAnchors(
@@ -193,6 +327,7 @@ function applyCreateTask(
       payload.sidekickIds === undefined ? [] : [...payload.sidekickIds],
     prLink: payload.prLink ?? null,
     taskVariant: payload.taskVariant ?? "regular",
+    cardColor: normalizeTaskCardColor(payload.cardColor),
     labels: [],
     ticketCode: null,
     assignee: null,
@@ -284,6 +419,15 @@ function applyUpdateTask(
 
   if (payload.prLink !== undefined && payload.prLink !== existing.prLink) {
     next.prLink = payload.prLink;
+    changed = true;
+  }
+
+  if (
+    payload.cardColor !== undefined &&
+    normalizeTaskCardColor(payload.cardColor) !==
+      normalizeTaskCardColor(existing.cardColor)
+  ) {
+    next.cardColor = normalizeTaskCardColor(payload.cardColor);
     changed = true;
   }
 
@@ -427,6 +571,41 @@ export function normalizeKanbanSnapshot(
     tasksById[task.id] = task;
   }
 
+  const taskIdsByColumn = buildTaskIdsByColumn(columnsById, tasksById);
+  const taskTotalsByColumn: Record<string, KanbanTaskTotals> = {};
+  const nextTaskCursorByColumn: Record<string, KanbanTaskCursor | null> = {};
+
+  for (const columnId of Object.keys(columnsById)) {
+    const loadedTasks = (taskIdsByColumn[columnId] ?? [])
+      .map((id) => tasksById[id])
+      .filter((task): task is KanbanTask => task !== undefined);
+    const providedTotals = snapshot.taskTotalsByColumn?.[columnId];
+    const totals = providedTotals
+      ? { ...providedTotals }
+      : {
+          cards: loadedTasks.length,
+          points: loadedTasks.reduce((sum, task) => sum + taskPoints(task), 0),
+        };
+
+    taskTotalsByColumn[columnId] = totals;
+
+    if (
+      snapshot.nextTaskCursorByColumn &&
+      Object.hasOwn(snapshot.nextTaskCursorByColumn, columnId)
+    ) {
+      nextTaskCursorByColumn[columnId] =
+        snapshot.nextTaskCursorByColumn[columnId] ?? null;
+      continue;
+    }
+
+    const lastTask = loadedTasks[loadedTasks.length - 1];
+
+    nextTaskCursorByColumn[columnId] =
+      totals.cards > loadedTasks.length && lastTask
+        ? { position: lastTask.position, id: lastTask.id }
+        : null;
+  }
+
   return {
     boardId: snapshot.boardId,
     boardName: snapshot.boardName,
@@ -437,7 +616,9 @@ export function normalizeKanbanSnapshot(
     columnsById,
     columnOrder: sortColumnIds(columnsById),
     tasksById,
-    taskIdsByColumn: buildTaskIdsByColumn(columnsById, tasksById),
+    taskIdsByColumn,
+    taskTotalsByColumn,
+    nextTaskCursorByColumn,
   };
 }
 
@@ -465,6 +646,8 @@ export function applyKanbanBoardPatch(
   }
 
   for (const task of patch.tasks ?? []) {
+    if (!state.tasksById[task.id] && patch.allowNewTasks !== true) continue;
+
     tasksById[task.id] = task;
   }
 
@@ -479,12 +662,53 @@ export function applyKanbanBoardPatch(
     columnsById = nextColumns;
   }
 
+  return withTasks(
+    {
+      ...state,
+      columnsById,
+      columnOrder: sortColumnIds(columnsById),
+    },
+    tasksById,
+  );
+}
+
+export function appendKanbanColumnPage(
+  state: KanbanBoardState,
+  columnId: string,
+  page: {
+    tasks: KanbanTask[];
+    nextCursor: KanbanTaskCursor | null;
+    totals: KanbanTaskTotals;
+  },
+): KanbanBoardState {
+  if (!state.columnsById[columnId]) return state;
+
+  const tasksById: Record<string, KanbanTask> = { ...state.tasksById };
+
+  for (const task of page.tasks) {
+    tasksById[task.id] = task;
+  }
+
+  const columnTaskIds = Object.values(tasksById)
+    .filter((task) => task.columnId === columnId)
+    .sort(compareByPosition)
+    .map((task) => task.id);
+
   return {
     ...state,
-    columnsById,
-    columnOrder: sortColumnIds(columnsById),
     tasksById,
-    taskIdsByColumn: buildTaskIdsByColumn(columnsById, tasksById),
+    taskIdsByColumn: {
+      ...state.taskIdsByColumn,
+      [columnId]: columnTaskIds,
+    },
+    taskTotalsByColumn: {
+      ...state.taskTotalsByColumn,
+      [columnId]: { ...page.totals },
+    },
+    nextTaskCursorByColumn: {
+      ...state.nextTaskCursorByColumn,
+      [columnId]: page.nextCursor,
+    },
   };
 }
 
@@ -630,6 +854,7 @@ export function reconcileKanbanRemoteEvent(
 
     const existing = current.tasksById[event.task.id];
 
+    if (event.eventType === "UPDATE" && !existing) return null;
     if (existing && existing.version >= event.task.version) return null;
 
     return withTasks(current, {

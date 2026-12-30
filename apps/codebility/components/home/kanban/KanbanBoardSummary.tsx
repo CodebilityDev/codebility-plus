@@ -17,8 +17,9 @@ interface BoardMetric {
 export default function KanbanBoardSummary() {
   const columnsById = useKanbanStore((state) => state.columnsById);
   const columnOrder = useKanbanStore((state) => state.columnOrder);
-  const taskIdsByColumn = useKanbanStore((state) => state.taskIdsByColumn);
-  const tasksById = useKanbanStore((state) => state.tasksById);
+  const taskTotalsByColumn = useKanbanStore(
+    (state) => state.taskTotalsByColumn,
+  );
 
   let committed = 0;
   let accepted = 0;
@@ -28,15 +29,10 @@ export default function KanbanBoardSummary() {
     if (!column) continue;
 
     const isDone = isCompletedColumnName(column.name);
+    const points = taskTotalsByColumn[columnId]?.points ?? 0;
 
-    for (const taskId of taskIdsByColumn[columnId] ?? []) {
-      const task = tasksById[taskId];
-      if (!task) continue;
-
-      const points = task.points ?? 0;
-      committed += points;
-      if (isDone) accepted += points;
-    }
+    committed += points;
+    if (isDone) accepted += points;
   }
 
   const remaining = Math.max(0, committed - accepted);

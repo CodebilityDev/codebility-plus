@@ -4722,6 +4722,7 @@ export interface Database {
         Row: {
           approved_at: string | null
           board_id: string | null
+          card_color: string
           codev_id: string | null
           created_at: string
           created_by: string | null
@@ -4752,6 +4753,7 @@ export interface Database {
         Insert: {
           approved_at?: string | null
           board_id?: string | null
+          card_color?: string
           codev_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -4782,6 +4784,7 @@ export interface Database {
         Update: {
           approved_at?: string | null
           board_id?: string | null
+          card_color?: string
           codev_id?: string | null
           created_at?: string
           created_by?: string | null

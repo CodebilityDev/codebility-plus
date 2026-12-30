@@ -264,11 +264,14 @@ export function useOptimisticSync<
   const enqueue = useCallback(
     async (
       payload: TPayload,
+      options?: { mutationId?: string },
     ): Promise<OptimisticActionResult<TData, TConflict>> => {
       const latestConfig = configRef.current;
-      const mutationId = latestConfig.createMutationId
-        ? latestConfig.createMutationId()
-        : crypto.randomUUID();
+      const mutationId =
+        options?.mutationId ??
+        (latestConfig.createMutationId
+          ? latestConfig.createMutationId()
+          : crypto.randomUUID());
       const rollbackSnapshot = authoritativeRef.current;
       const entityKey = latestConfig.getEntityKey(payload);
       const scopeKey =

@@ -136,7 +136,7 @@ export async function getTaskPanelData(
   const { data: taskRow, error: taskError } = await admin
     .from("tasks")
     .select(
-      "id, title, description, kanban_column_id, position, priority, codev_id, due_date, updated_at, version, difficulty, points, type, skill_category_id, deadline, sidekick_ids, is_archive, pr_link, task_variant, labels, project_id",
+      "id, title, description, kanban_column_id, position, priority, codev_id, due_date, updated_at, version, difficulty, points, type, skill_category_id, deadline, sidekick_ids, is_archive, pr_link, task_variant, labels, card_color, project_id",
     )
     .eq("id", id)
     .eq("is_archive", false)

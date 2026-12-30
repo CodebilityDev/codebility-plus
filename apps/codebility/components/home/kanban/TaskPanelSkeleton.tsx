@@ -1,5 +1,7 @@
 import { cn } from "@codevs/ui";
 
+import { TASK_CARD_COLORS } from "@/constants/home/kanban/card-colors";
+
 const LABEL_WIDTHS = [
   "w-16",
   "w-36",
@@ -76,6 +78,12 @@ export default function TaskPanelSkeleton() {
             )}
           </div>
         ))}
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Bar className="h-4 w-16" />
+          {TASK_CARD_COLORS.map((option) => (
+            <Bar key={option.id} className="h-7 w-7 rounded-[9px]" />
+          ))}
+        </div>
       </div>
       <div className="flex flex-col gap-2">
         <Bar className="h-4 w-20" />

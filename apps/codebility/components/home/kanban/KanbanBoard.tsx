@@ -112,7 +112,6 @@ export default function KanbanBoard({
       active: typeof columnId === "string" ? columnId : null,
       over: null,
     });
-    api.setActiveTask(String(event.active.id));
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -131,7 +130,6 @@ export default function KanbanBoard({
     const taskId = String(event.active.id);
     const target = resolveTarget(event.over);
     setDragColumns({ active: null, over: null });
-    api.setActiveTask(null);
     if (!target) {
       return;
     }
@@ -150,7 +148,6 @@ export default function KanbanBoard({
 
   function handleDragCancel() {
     setDragColumns({ active: null, over: null });
-    api.setActiveTask(null);
   }
 
   if (columnOrder.length === 0) {

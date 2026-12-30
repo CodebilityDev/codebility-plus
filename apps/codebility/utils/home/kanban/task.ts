@@ -1,5 +1,6 @@
 import type { Database } from "@/types/global/supabase";
 import type { KanbanTask } from "@/types/home/kanban/kanban";
+import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 
 type KanbanTaskRow = Pick<
   Database["public"]["Tables"]["tasks"]["Row"],
@@ -22,6 +23,7 @@ type KanbanTaskRow = Pick<
   | "sidekick_ids"
   | "pr_link"
   | "task_variant"
+  | "card_color"
 > & {
   labels: string[] | null;
 };
@@ -48,6 +50,7 @@ export function toKanbanTask(row: KanbanTaskRow): KanbanTask | null {
     sidekickIds: row.sidekick_ids ?? [],
     prLink: row.pr_link,
     taskVariant: row.task_variant === "developer" ? "developer" : "regular",
+    cardColor: normalizeTaskCardColor(row.card_color),
     labels: row.labels ?? [],
     ticketCode: null,
     assignee: null,

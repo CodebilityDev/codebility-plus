@@ -6,6 +6,10 @@ export interface OptimisticActionInput<TPayload> {
   payload: TPayload;
 }
 
+export interface OptimisticEnqueueOptions {
+  mutationId?: string;
+}
+
 export type OptimisticActionResult<TData, TConflict = TData> =
   | { ok: true; data?: TData }
   | { ok: false; conflictData?: TConflict; error?: string };
@@ -123,6 +127,7 @@ export interface UseOptimisticSyncResult<
   authoritativeState: TState;
   enqueue: (
     payload: TPayload,
+    options?: OptimisticEnqueueOptions,
   ) => Promise<OptimisticActionResult<TData, TConflict>>;
   flush: () => Promise<void>;
   applyRemoteEvent: (event: TRemoteEvent) => void;

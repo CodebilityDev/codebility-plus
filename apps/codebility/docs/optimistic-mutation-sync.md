@@ -83,9 +83,13 @@ Task `version` is incremented by the `tasks_maintain_location` trigger on every 
 
 ## Edge cases and limits
 
-### Tab close or unload
+### Tab close, reload, and offline durability
 
-There is no persistent outbox. Debounced intents, queued mutations, and an in-flight request live in memory and are not replayed after a reload; a request that has already reached the server may still commit. On return the cached board and the deferred `getKanbanSnapshot` read show the committed server state. If offline durability is needed later, persist pending payloads and mutation ids (the server already supports create/delete idempotency) and flush them on reconnect.
+The board uses IndexedDB as a local cache and outbox. `hooks/home/kanban/use-kanban-persistence.ts` stores a record in the `codebility-kanban` database, `boards` store, keyed by `${userId}:${sprintId}`. Each record holds the last server-confirmed `KanbanBoardState` plus the pending mutation payloads and their mutation ids. Cache writes are debounced by 250ms and failures are ignored so storage problems never break the board. `utils/home/kanban/kanban-cache.ts` builds and validates records.
+
+When the browser goes offline, mutations wait for the `online` event instead of calling their Server Action. The optimistic overlay remains visible, the badge reads `Offline · queued`, and the pending payloads are written to IndexedDB. On reconnect the queue dispatches in order. If the page closes or reloads before then, the provider restores pending payloads from IndexedDB on mount, re-applies them optimistically, and replays them with their original mutation ids. Tests cover the offline queue, queued move persistence, reload replay, and reconnect reconciliation.
+
+A mutation that already reached the server before the tab closed can still commit. Create is idempotent by task or column id; moves, updates, and deletes are version-checked and return a canonical conflict snapshot when another client changed the row first. A cold page load while the browser has no network still requires an app shell from a service worker or browser cache, which is not part of this layer. IndexedDB keeps an already-loaded board consistent and restores queued edits once the page and network are available.
 
 ### Partial rollback
 
@@ -101,12 +105,13 @@ The queue mutex is per browser tab and per board. Two tabs or two users can stil
 
 ### Realtime and revalidation
 
-Supabase Realtime sends task changes, column changes filtered by `board_id`, and move broadcasts. Before subscribing, the realtime bridge awaits `supabase.auth.getSession()` and calls `supabase.realtime.setAuth(session.access_token)`. Without that step the channel can subscribe with the anon token: broadcasts still work, but RLS filters out every `postgres_changes` event. Pending entities ignore incoming task/column events, which avoids echo loops and local flicker. The provider tracks when an incoming event was suppressed because its entity was pending, or when the socket is not live. On queue idle, `getKanbanSnapshot` runs only in those cases, or when a success returns no data; ordinary local mutations are already committed from their returned patch or conflict snapshot. Snapshot results clear the missed-event flag because they are a fresh full board baseline. Unrelated task events are filtered by the column lookup so tasks from other boards do not enter the state. If the socket is offline, the badge shows Offline and a refresh or later mutation idle read resyncs.
+Supabase Realtime sends task changes, column changes filtered by `board_id`, and move broadcasts. Before subscribing, the realtime bridge awaits `supabase.auth.getSession()` and calls `supabase.realtime.setAuth(session.access_token)`. Without that step the channel can subscribe with the anon token: broadcasts still work, but RLS filters out every `postgres_changes` event. The channel is rebuilt on browser `online` and `offline` events and retried after channel errors while the browser is online, with generation guards so stale channel callbacks are ignored. Pending entities ignore incoming task/column events, which avoids echo loops and local flicker. The provider tracks when an incoming event was suppressed because its entity was pending, or when the socket is not live. It also marks missed events when the browser or socket disconnects. On queue idle, `getKanbanSnapshot` runs in those cases, or when a success returns no data; ordinary local mutations are already committed from their returned patch or conflict snapshot. When the channel returns to live after a disconnect, the provider also schedules a snapshot refresh, so changes broadcast while disconnected are merged. Snapshot results clear the missed-event flags because they are a fresh full board baseline. Unrelated task events are filtered by the column lookup so tasks from other boards do not enter the state.
 
 ## Checks
 
 - Queue unit tests: `apps/codebility/lib/__tests__/optimistic-queue.test.ts`.
 - Kanban reducer, version, and reconciliation tests: `apps/codebility/utils/home/kanban/__tests__/optimistic.test.ts`.
+- Kanban cache record helpers: `apps/codebility/utils/home/kanban/__tests__/kanban-cache.test.ts`.
 - `pnpm --filter codebility typecheck`.
 - `pnpm --filter codebility lint`.
 - `pnpm codebility:build` (Kanban routes remain Partial Prerender).

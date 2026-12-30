@@ -1,7 +1,11 @@
 import type { Database } from "@/types/global/supabase";
 import type {
   KanbanBoardSnapshot,
+  KanbanColumnPage,
+  KanbanTask,
   KanbanTaskAssignee,
+  KanbanTaskCursor,
+  KanbanTaskTotals,
   ProjectListItem,
   SprintListItem,
   SprintSummary,
@@ -22,6 +26,7 @@ import {
 } from "@/lib/global/cache-tags";
 import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
+import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 
 type KanbanClient = SupabaseClient<Database>;
 
@@ -137,78 +142,41 @@ export async function getBoard(
   return loadBoardSnapshot(await createClientServerComponent(), sprintId);
 }
 
-export async function loadBoardSnapshot(
+type KanbanTaskRow = Pick<
+  Database["public"]["Tables"]["tasks"]["Row"],
+  | "id"
+  | "title"
+  | "description"
+  | "kanban_column_id"
+  | "position"
+  | "priority"
+  | "codev_id"
+  | "due_date"
+  | "updated_at"
+  | "version"
+  | "difficulty"
+  | "points"
+  | "type"
+  | "skill_category_id"
+  | "deadline"
+  | "sidekick_ids"
+  | "pr_link"
+  | "task_variant"
+  | "labels"
+  | "card_color"
+>;
+
+const TASKS_PER_COLUMN = 15;
+
+async function hydrateTaskRows(
   supabase: KanbanClient,
-  sprintId: string,
-): Promise<KanbanBoardSnapshot | null> {
-  const { data: sprint, error: sprintError } = await supabase
-    .from("kanban_sprints")
-    .select(SPRINT_COLUMNS)
-    .eq("id", sprintId)
-    .maybeSingle();
-
-  if (sprintError) throw sprintError;
-  if (!sprint?.board_id) return null;
-
-  const projectPromise = sprint.project_id
-    ? supabase
-        .from("projects")
-        .select(PROJECT_COLUMNS)
-        .eq("id", sprint.project_id)
-        .maybeSingle()
-    : Promise.resolve({ data: null, error: null });
-
-  const [boardResult, columnsResult, tasksResult, projectResult] =
-    await Promise.all([
-      supabase
-        .from("kanban_boards")
-        .select(BOARD_COLUMNS)
-        .eq("id", sprint.board_id)
-        .maybeSingle(),
-      supabase
-        .from("kanban_columns")
-        .select(COLUMN_COLUMNS)
-        .eq("board_id", sprint.board_id)
-        .order("position", { ascending: true }),
-      supabase
-        .from("tasks")
-        .select(TASK_DETAIL_COLUMNS)
-        .eq("board_id", sprint.board_id)
-        .eq("is_archive", false)
-        .order("position", { ascending: true }),
-      projectPromise,
-    ]);
-
-  if (boardResult.error) throw boardResult.error;
-  if (!boardResult.data) return null;
-  if (columnsResult.error) throw columnsResult.error;
-  if (tasksResult.error) throw tasksResult.error;
-  if (projectResult.error) throw projectResult.error;
-
-  const board = boardResult.data;
-  const projectId = sprint.project_id ?? board.project_id;
-  if (!projectId) return null;
-
-  let project = projectResult.data;
-
-  if (!project) {
-    const { data: fallbackProject, error: projectError } = await supabase
-      .from("projects")
-      .select(PROJECT_COLUMNS)
-      .eq("id", projectId)
-      .maybeSingle();
-
-    if (projectError) throw projectError;
-    project = fallbackProject;
-  }
-
-  if (!project) return null;
-
-  const taskRows = tasksResult.data.filter((task) => task.kanban_column_id);
-  const taskIds = taskRows.map((task) => task.id);
+  taskRows: KanbanTaskRow[],
+): Promise<KanbanTask[]> {
+  const rows = taskRows.filter((task) => task.kanban_column_id);
+  const taskIds = rows.map((task) => task.id);
   const assigneeIds = [
     ...new Set(
-      taskRows
+      rows
         .map((task) => task.codev_id)
         .filter((id): id is string => id !== null),
     ),
@@ -252,6 +220,149 @@ export async function loadBoardSnapshot(
     });
   }
 
+  return rows.flatMap((task) =>
+    task.kanban_column_id
+      ? [
+          {
+            id: task.id,
+            title: task.title,
+            description: task.description,
+            columnId: task.kanban_column_id,
+            position: task.position,
+            priority: task.priority,
+            codevId: task.codev_id,
+            dueDate: task.due_date,
+            updatedAt: task.updated_at,
+            version: task.version,
+            difficulty: task.difficulty,
+            points: task.points,
+            type: task.type,
+            skillCategoryId: task.skill_category_id,
+            deadline: task.deadline,
+            sidekickIds: task.sidekick_ids ?? [],
+            prLink: task.pr_link ?? null,
+            taskVariant:
+              task.task_variant === "developer" ? "developer" : "regular",
+            cardColor: normalizeTaskCardColor(task.card_color),
+            labels: task.labels,
+            ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
+            assignee: task.codev_id
+              ? (assigneeById.get(task.codev_id) ?? null)
+              : null,
+          },
+        ]
+      : [],
+  );
+}
+
+export async function loadBoardSnapshot(
+  supabase: KanbanClient,
+  sprintId: string,
+): Promise<KanbanBoardSnapshot | null> {
+  const { data: sprint, error: sprintError } = await supabase
+    .from("kanban_sprints")
+    .select(SPRINT_COLUMNS)
+    .eq("id", sprintId)
+    .maybeSingle();
+
+  if (sprintError) throw sprintError;
+  if (!sprint?.board_id) return null;
+
+  const projectPromise = sprint.project_id
+    ? supabase
+        .from("projects")
+        .select(PROJECT_COLUMNS)
+        .eq("id", sprint.project_id)
+        .maybeSingle()
+    : Promise.resolve({ data: null, error: null });
+
+  const [boardResult, columnsResult, projectResult] = await Promise.all([
+    supabase
+      .from("kanban_boards")
+      .select(BOARD_COLUMNS)
+      .eq("id", sprint.board_id)
+      .maybeSingle(),
+    supabase
+      .from("kanban_columns")
+      .select(COLUMN_COLUMNS)
+      .eq("board_id", sprint.board_id)
+      .order("position", { ascending: true }),
+    projectPromise,
+  ]);
+
+  if (boardResult.error) throw boardResult.error;
+  if (!boardResult.data) return null;
+  if (columnsResult.error) throw columnsResult.error;
+  if (projectResult.error) throw projectResult.error;
+
+  const board = boardResult.data;
+  const projectId = sprint.project_id ?? board.project_id;
+  if (!projectId) return null;
+
+  let project = projectResult.data;
+
+  if (!project) {
+    const { data: fallbackProject, error: projectError } = await supabase
+      .from("projects")
+      .select(PROJECT_COLUMNS)
+      .eq("id", projectId)
+      .maybeSingle();
+
+    if (projectError) throw projectError;
+    project = fallbackProject;
+  }
+
+  if (!project) return null;
+
+  const columns = columnsResult.data.map((column) => ({
+    id: column.id,
+    name: column.name,
+    position: column.position,
+    updatedAt: column.updated_at,
+  }));
+  const columnIds = columns.map((column) => column.id);
+  const [totalsByColumn, pageResults] = await Promise.all([
+    columnIds.length > 0
+      ? loadTaskTotalsByColumn(supabase, columnIds)
+      : Promise.resolve(new Map<string, { cards: number; points: number }>()),
+    Promise.all(
+      columnIds.map((columnId) =>
+        supabase
+          .from("tasks")
+          .select(TASK_DETAIL_COLUMNS)
+          .eq("kanban_column_id", columnId)
+          .eq("is_archive", false)
+          .order("position", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(TASKS_PER_COLUMN),
+      ),
+    ),
+  ]);
+
+  for (const result of pageResults) {
+    if (result.error) throw result.error;
+  }
+
+  const pageRowsByColumn = new Map(
+    columnIds.map((columnId, index) => [columnId, pageResults[index]?.data ?? []]),
+  );
+  const allRows = [...pageRowsByColumn.values()].flat();
+  const tasks = await hydrateTaskRows(supabase, allRows);
+  const taskTotalsByColumn: Record<string, KanbanTaskTotals> = {};
+  const nextTaskCursorByColumn: Record<string, KanbanTaskCursor | null> = {};
+
+  for (const column of columns) {
+    const totals = totalsByColumn.get(column.id) ?? { cards: 0, points: 0 };
+    const rows = pageRowsByColumn.get(column.id) ?? [];
+    const lastRow = rows[rows.length - 1];
+
+    taskTotalsByColumn[column.id] = totals;
+    nextTaskCursorByColumn[column.id] =
+      rows.length >= TASKS_PER_COLUMN && lastRow && totals.cards > rows.length
+        ? { position: lastRow.position, id: lastRow.id }
+        : null;
+  }
+
   return {
     boardId: board.id,
     boardName: board.name,
@@ -261,42 +372,51 @@ export async function loadBoardSnapshot(
     sprintName: sprint.name,
     sprintStartAt: sprint.start_at,
     sprintEndAt: sprint.end_at,
-    columns: columnsResult.data.map((column) => ({
-      id: column.id,
-      name: column.name,
-      position: column.position,
-      updatedAt: column.updated_at,
-    })),
-    tasks: taskRows.flatMap((task) =>
-      task.kanban_column_id
-        ? [
-            {
-              id: task.id,
-              title: task.title,
-              description: task.description,
-              columnId: task.kanban_column_id,
-              position: task.position,
-              priority: task.priority,
-              codevId: task.codev_id,
-              dueDate: task.due_date,
-              updatedAt: task.updated_at,
-              version: task.version,
-              difficulty: task.difficulty,
-              points: task.points,
-              type: task.type,
-              skillCategoryId: task.skill_category_id,
-              deadline: task.deadline,
-              sidekickIds: task.sidekick_ids ?? [],
-              prLink: task.pr_link ?? null,
-              taskVariant: task.task_variant === "developer" ? "developer" : "regular",
-              labels: task.labels,
-              ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
-              assignee: task.codev_id
-                ? (assigneeById.get(task.codev_id) ?? null)
-                : null,
-            },
-          ]
-        : [],
-    ),
+    columns,
+    tasks,
+    taskTotalsByColumn,
+    nextTaskCursorByColumn,
+  };
+}
+
+export async function loadKanbanColumnPage(
+  supabase: KanbanClient,
+  columnId: string,
+  cursor: KanbanTaskCursor | null,
+): Promise<KanbanColumnPage> {
+  let query = supabase
+    .from("tasks")
+    .select(TASK_DETAIL_COLUMNS)
+    .eq("kanban_column_id", columnId)
+    .eq("is_archive", false);
+
+  if (cursor) {
+    const position = String(cursor.position);
+    query = query.or(
+      "position.gt." + position + ",and(position.eq." + position + ",id.gt." + cursor.id + ")",
+    );
+  }
+
+  const [rowsResult, totalsByColumn] = await Promise.all([
+    query
+      .order("position", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(TASKS_PER_COLUMN),
+    loadTaskTotalsByColumn(supabase, [columnId]),
+  ]);
+
+  if (rowsResult.error) throw rowsResult.error;
+
+  const rows = rowsResult.data;
+  const tasks = await hydrateTaskRows(supabase, rows);
+  const lastRow = rows[rows.length - 1];
+
+  return {
+    tasks,
+    nextCursor:
+      rows.length >= TASKS_PER_COLUMN && lastRow
+        ? { position: lastRow.position, id: lastRow.id }
+        : null,
+    totals: totalsByColumn.get(columnId) ?? { cards: 0, points: 0 },
   };
 }

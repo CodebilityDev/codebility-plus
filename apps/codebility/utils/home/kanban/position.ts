@@ -1,4 +1,5 @@
 export const POSITION_GAP = 1000;
+export const MIN_POSITION_GAP = 0.000001;
 
 interface PositionPlan {
   position: number;
@@ -10,7 +11,7 @@ export function resolvePosition(
   next: number | null,
 ): PositionPlan {
   if (prev !== null && next !== null) {
-    return next > prev
+    return next - prev > MIN_POSITION_GAP
       ? { position: (prev + next) / 2, renumber: false }
       : { position: 0, renumber: true };
   }

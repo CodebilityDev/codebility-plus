@@ -127,7 +127,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
     : "Columns show points against sprint capacity.";
 
   return (
-    <KanbanStoreProvider snapshot={board}>
+    <KanbanStoreProvider snapshot={board} userId={identity.userId}>
       <KanbanRealtimeBridge boardId={board.boardId} sprintId={board.sprintId} />
       <KanbanOverlays
         canManage={canManage}

@@ -40,18 +40,51 @@ export function useKanbanRealtime({
       return;
     }
 
-    api.setConnection("connecting");
-
     const client = supabase;
     let active = true;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let generation = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const apply = (event: KanbanRemoteEvent) => {
-      if (!active) return;
+    const clearRetry = () => {
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const removeChannel = () => {
+      api.setBroadcastMove(null);
+      const current = channel;
+      channel = null;
+
+      if (current) {
+        void client.removeChannel(current);
+      }
+    };
+
+    const apply = (event: KanbanRemoteEvent, channelGeneration: number) => {
+      if (!active || channelGeneration !== generation) return;
       api.applyRemoteEvent(event);
     };
 
-    async function connect() {
+    function scheduleRetry(channelGeneration: number) {
+      if (!active || channelGeneration !== generation || retryTimer !== null) {
+        return;
+      }
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+
+        if (active) startConnection();
+      }, 3000);
+    }
+
+    async function connect(channelGeneration: number) {
       try {
         const { data } = await client.auth.getSession();
 
@@ -59,14 +92,17 @@ export function useKanbanRealtime({
           await client.realtime.setAuth(data.session.access_token);
         }
       } catch {
-        if (active) api.setConnection("offline");
+        if (active && channelGeneration === generation) {
+          api.setConnection("offline");
+          scheduleRetry(channelGeneration);
+        }
         return;
       }
 
-      if (!active) return;
+      if (!active || channelGeneration !== generation) return;
 
-      channel = client
-        .channel(`kanban-board-${boardId}`)
+      const nextChannel = client
+        .channel(`kanban-board-${boardId}-${channelGeneration}`)
         .on<ColumnRow>(
           "postgres_changes",
           {
@@ -78,11 +114,14 @@ export function useKanbanRealtime({
           (payload) => {
             if (payload.eventType === "DELETE") {
               if (typeof payload.old.id === "string") {
-                apply({
-                  kind: "column",
-                  eventType: "DELETE",
-                  columnId: payload.old.id,
-                });
+                apply(
+                  {
+                    kind: "column",
+                    eventType: "DELETE",
+                    columnId: payload.old.id,
+                  },
+                  channelGeneration,
+                );
               }
 
               return;
@@ -90,21 +129,29 @@ export function useKanbanRealtime({
 
             if (!payload.new.id) return;
 
-            apply({
-              kind: "column",
-              eventType: payload.eventType === "INSERT" ? "INSERT" : "UPDATE",
-              column: {
-                id: payload.new.id,
-                name: payload.new.name,
-                position: payload.new.position,
-                updatedAt: payload.new.updated_at ?? null,
+            apply(
+              {
+                kind: "column",
+                eventType: payload.eventType === "INSERT" ? "INSERT" : "UPDATE",
+                column: {
+                  id: payload.new.id,
+                  name: payload.new.name,
+                  position: payload.new.position,
+                  updatedAt: payload.new.updated_at ?? null,
+                },
               },
-            });
+              channelGeneration,
+            );
           },
         )
         .on<TaskRow>(
           "postgres_changes",
-          { event: "*", schema: "public", table: "tasks" },
+          {
+            event: "*",
+            schema: "public",
+            table: "tasks",
+            filter: `board_id=eq.${boardId}`,
+          },
           (payload) => {
             if (payload.eventType === "DELETE") {
               const taskId = payload.old.id;
@@ -114,7 +161,10 @@ export function useKanbanRealtime({
 
               if (columnId && !api.getState().columnsById[columnId]) return;
 
-              apply({ kind: "task", eventType: "DELETE", taskId });
+              apply(
+                { kind: "task", eventType: "DELETE", taskId },
+                channelGeneration,
+              );
 
               return;
             }
@@ -125,11 +175,14 @@ export function useKanbanRealtime({
 
             if (!api.getState().columnsById[task.columnId]) return;
 
-            apply({
-              kind: "task",
-              eventType: payload.eventType === "INSERT" ? "INSERT" : "UPDATE",
-              task,
-            });
+            apply(
+              {
+                kind: "task",
+                eventType: payload.eventType === "INSERT" ? "INSERT" : "UPDATE",
+                task,
+              },
+              channelGeneration,
+            );
           },
         )
         .on("broadcast", { event: "move" }, ({ payload }) => {
@@ -137,31 +190,65 @@ export function useKanbanRealtime({
 
           if (!move.success) return;
 
-          apply({ kind: "move", move: move.data });
+          apply({ kind: "move", move: move.data }, channelGeneration);
         })
         .subscribe((status) => {
-          if (!active) return;
+          if (!active || channelGeneration !== generation) return;
 
           if (status !== REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
             api.setConnection("offline");
+            scheduleRetry(channelGeneration);
             return;
           }
 
           api.setConnection("live");
           api.setBroadcastMove((move) => {
-            void channel?.send({ type: "broadcast", event: "move", payload: move });
+            void nextChannel.send({
+              type: "broadcast",
+              event: "move",
+              payload: move,
+            });
           });
         });
+
+      channel = nextChannel;
     }
 
-    void connect();
+    function startConnection() {
+      generation += 1;
+      const channelGeneration = generation;
+
+      clearRetry();
+      removeChannel();
+      api.setConnection("connecting");
+      void connect(channelGeneration);
+    }
+
+    function handleOnline() {
+      if (active) startConnection();
+    }
+
+    function handleOffline() {
+      if (!active) return;
+
+      generation += 1;
+      clearRetry();
+      removeChannel();
+      api.setConnection("offline");
+    }
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    startConnection();
 
     return () => {
       active = false;
-      api.setBroadcastMove(null);
-      if (channel) {
-        void client.removeChannel(channel);
-      }
+      generation += 1;
+      clearRetry();
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      removeChannel();
     };
   }, [api, boardId, sprintId]);
 }

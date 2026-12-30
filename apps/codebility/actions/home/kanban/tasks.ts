@@ -39,6 +39,10 @@ import {
 } from "@/lib/global/kanban-task-assets";
 import { TASK_DETAIL_COLUMNS } from "@/constants/home/kanban/kanban";
 import {
+  DEFAULT_TASK_CARD_COLOR,
+  TASK_CARD_COLOR_IDS,
+} from "@/constants/home/kanban/card-colors";
+import {
   assignPositions,
   POSITION_GAP,
   resolveIndex,
@@ -92,6 +96,7 @@ const optionalTaskFields = {
   codevId: z.string().min(1).optional(),
   sidekickIds: z.array(z.string().min(1)).optional(),
   taskVariant: z.enum(["regular", "developer"]).optional(),
+  cardColor: z.enum(TASK_CARD_COLOR_IDS).optional(),
   prLink: prLinkSchema.optional(),
 };
 
@@ -492,6 +497,7 @@ export async function createTask(
       sidekick_ids: payload.sidekickIds,
       position: plan.position,
       task_variant: taskVariant,
+      card_color: payload.cardColor ?? DEFAULT_TASK_CARD_COLOR,
       pr_link: prLink,
       updated_at: new Date().toISOString(),
     })
@@ -551,7 +557,10 @@ export async function createTask(
     },
   });
 
-  return completeMutation(context.projectId, taskPatch([created]));
+  return completeMutation(context.projectId, {
+    ...taskPatch([created]),
+    allowNewTasks: true,
+  });
 }
 
 export async function updateTask(
@@ -574,7 +583,7 @@ export async function updateTask(
   const { data: task, error: taskError } = await supabase
     .from("tasks")
     .select(
-      "id, title, kanban_column_id, version, is_archive, codev_id, sidekick_ids",
+      "id, title, kanban_column_id, version, is_archive, codev_id, sidekick_ids, card_color",
     )
     .eq("id", payload.taskId)
     .maybeSingle();
@@ -613,6 +622,10 @@ export async function updateTask(
         throw new Error("Forbidden: only admins and project leads can change assignees");
       }
     }
+
+    if (payload.cardColor !== undefined && payload.cardColor !== task.card_color) {
+      throw new Error("Forbidden: only admins and project leads can change card color");
+    }
   }
 
   if (task.version !== baseVersion) {
@@ -637,6 +650,9 @@ export async function updateTask(
   if (payload.sidekickIds !== undefined) update.sidekick_ids = payload.sidekickIds;
   if (payload.taskVariant !== undefined) {
     update.task_variant = payload.taskVariant;
+  }
+  if (payload.cardColor !== undefined) {
+    update.card_color = payload.cardColor;
   }
   if (payload.prLink !== undefined) {
     update.pr_link = normalizeOptionalText(payload.prLink);
