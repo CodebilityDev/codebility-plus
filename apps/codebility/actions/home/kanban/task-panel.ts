@@ -18,6 +18,7 @@ import type {
   SkillCategoryOption,
   TaskPanelData,
 } from "@/types/home/kanban/kanban";
+import { descriptionToDraft } from "@/utils/home/kanban/task-description";
 import { toKanbanTask } from "@/utils/home/kanban/task";
 
 const taskIdSchema = z.string().trim().min(1).nullable();
@@ -148,6 +149,8 @@ export async function getTaskPanelData(
   const task = toKanbanTask(taskRow);
 
   if (!task) return null;
+
+  task.description = descriptionToDraft(taskRow.description);
 
   let projectId = taskRow.project_id;
 

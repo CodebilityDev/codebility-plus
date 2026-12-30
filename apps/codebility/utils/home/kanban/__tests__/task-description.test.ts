@@ -1,7 +1,7 @@
-/* eslint-disable codebility/route-scope */
 import { describe, expect, it } from "vitest";
 
 import {
+  descriptionToDraft,
   extractDescriptionImageUrls,
   isHtmlDescription,
   legacyHtmlToMarkdown,
@@ -331,5 +331,16 @@ describe("extractDescriptionImageUrls", () => {
         '<p><img src="https://example.com/a.png"><img src="data:image/png;base64,AAAA"><img src="data:image/svg+xml,x"></p>',
       ),
     ).toEqual(["https://example.com/a.png", "data:image/png;base64,AAAA"]);
+  });
+});
+
+describe("descriptionToDraft", () => {
+  it("converts legacy HTML once and leaves markdown or empty values unchanged", () => {
+    expect(descriptionToDraft("<p>Hello <strong>world</strong></p>")).toBe(
+      "Hello **world**",
+    );
+    expect(descriptionToDraft("## Already markdown")).toBe("## Already markdown");
+    expect(descriptionToDraft(null)).toBe("");
+    expect(descriptionToDraft(undefined)).toBe("");
   });
 });

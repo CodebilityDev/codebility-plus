@@ -55,10 +55,7 @@ import type {
   TaskVariant,
 } from "@/types/home/kanban/kanban";
 import type { TaskFields } from "@/types/home/kanban/optimistic";
-import {
-  isHtmlDescription,
-  legacyHtmlToMarkdown,
-} from "@/utils/home/kanban/task-description";
+import { descriptionToDraft } from "@/utils/home/kanban/task-description";
 import {
   clearTaskPanelRequest,
   getCachedTaskPanel,
@@ -129,11 +126,6 @@ function toDateInput(value: string | null): string {
 
 function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function descriptionToDraft(value: string | null | undefined): string {
-  if (!value) return "";
-  return isHtmlDescription(value) ? legacyHtmlToMarkdown(value) : value;
 }
 
 function taskBaselineFields(task: KanbanTask): TaskFields {
@@ -214,8 +206,9 @@ export default function TaskCreateDrawer({
     getCachedTaskPanel(cacheKey, task?.updatedAt),
   );
   const cachedTask = cachedPanel?.task ?? task;
+  const hasStoredTaskRef = useRef(Boolean(task));
   const baselineRef = useRef<TaskFields | null>(
-    cachedTask ? taskBaselineFields(cachedTask) : null,
+    cachedPanel?.task ? taskBaselineFields(cachedPanel.task) : null,
   );
   const [title, setTitle] = useState(() => cachedTask?.title ?? "");
   const [priority, setPriority] = useState(() => cachedTask?.priority ?? "");
@@ -240,8 +233,8 @@ export default function TaskCreateDrawer({
     normalizeTaskCardColor(cachedTask?.cardColor),
   );
   const [prLink, setPrLink] = useState(() => cachedTask?.prLink ?? "");
-  const [description, setDescription] = useState(() =>
-    descriptionToDraft(cachedTask?.description),
+  const [description, setDescription] = useState(
+    () => cachedPanel?.task?.description ?? "",
   );
   const [skillCategories, setSkillCategories] = useState<SkillCategoryOption[]>(
     () => cachedPanel?.skillCategories ?? [],
@@ -264,9 +257,12 @@ export default function TaskCreateDrawer({
   const [attachments, setAttachments] = useState<KanbanAttachmentItem[]>(
     () => cachedPanel?.attachments ?? [],
   );
-  const [assignees, setAssignees] = useState<AssigneeOption[]>(
-    () => cachedPanel?.assignees ?? [],
-  );
+  const [assignees, setAssignees] = useState<AssigneeOption[]>(() => {
+    if (cachedPanel) return cachedPanel.assignees;
+    return task?.assignee
+      ? [{ ...task.assignee, username: null }]
+      : [];
+  });
   const isAssigned = currentUserId
     ? task
       ? task.codevId === currentUserId ||
@@ -310,19 +306,22 @@ export default function TaskCreateDrawer({
         setCachedTaskPanel(cacheKey, data);
 
         if (data.task) {
-          setTitle(data.task.title);
-          setPriority(data.task.priority ?? "");
-          setDifficulty(data.task.difficulty ?? "");
-          setType(data.task.type ?? "");
-          setSkillCategoryId(data.task.skillCategoryId ?? "");
-          setDeadline(toDateInput(data.task.deadline));
-          setCodevId(data.task.codevId ?? "");
-          setSidekickIds(data.task.sidekickIds);
-          setTaskVariant(data.task.taskVariant);
-          setCardColor(normalizeTaskCardColor(data.task.cardColor));
-          setPrLink(data.task.prLink ?? "");
-          setDescription(descriptionToDraft(data.task.description));
+          setDescription(data.task.description ?? "");
           baselineRef.current = taskBaselineFields(data.task);
+
+          if (!hasStoredTaskRef.current) {
+            setTitle(data.task.title);
+            setPriority(data.task.priority ?? "");
+            setDifficulty(data.task.difficulty ?? "");
+            setType(data.task.type ?? "");
+            setSkillCategoryId(data.task.skillCategoryId ?? "");
+            setDeadline(toDateInput(data.task.deadline));
+            setCodevId(data.task.codevId ?? "");
+            setSidekickIds(data.task.sidekickIds);
+            setTaskVariant(data.task.taskVariant);
+            setCardColor(normalizeTaskCardColor(data.task.cardColor));
+            setPrLink(data.task.prLink ?? "");
+          }
         }
 
         setSkillCategories(data.skillCategories);
@@ -875,7 +874,7 @@ export default function TaskCreateDrawer({
               {error}
             </p>
           ) : null}
-          {loading ? (
+          {loading && !task ? (
             <TaskPanelSkeleton />
           ) : loadError ? (
             <div
@@ -1021,7 +1020,7 @@ export default function TaskCreateDrawer({
               <Select
                 value={skillCategoryId}
                 onValueChange={setSkillCategoryId}
-                disabled={!canEditTask}
+                disabled={!canEditTask || loading}
               >
                 <SelectTrigger
                   id="task-skill-category"
@@ -1180,7 +1179,7 @@ export default function TaskCreateDrawer({
                 value={codevId ? [codevId] : []}
                 initialAssignees={assignees}
                 onChange={(ids) => setCodevId(ids[0] ?? "")}
-                disabled={!canManage}
+                disabled={!canManage || loading}
               />
             </div>
             <div className="flex flex-col gap-2">
@@ -1196,13 +1195,14 @@ export default function TaskCreateDrawer({
                 value={sidekickIds}
                 initialAssignees={assignees}
                 onChange={setSidekickIds}
-                disabled={!canManage}
+                disabled={!canManage || loading}
               />
             </div>
           </div>
           <TaskChecklistSection
             items={checklist}
             taskVariant={taskVariant}
+            loading={loading}
             disabled={!canEditTask}
             onAdd={handleAddChecklistItem}
             onToggle={handleToggleChecklistItem}
@@ -1212,16 +1212,21 @@ export default function TaskCreateDrawer({
           />
           <div className="flex flex-col gap-2">
             <Label className={FIELD_LABEL_CLASS}>Description</Label>
-            <KanbanMarkdownEditor
-              value={description}
-              onChange={setDescription}
-              disabled={!canEditTask}
-            />
+            {loading ? (
+              <TaskPanelEditorSkeleton />
+            ) : (
+              <KanbanMarkdownEditor
+                value={description}
+                onChange={setDescription}
+                disabled={!canEditTask}
+              />
+            )}
           </div>
           <TaskAttachmentsSection
             attachments={attachments}
             attaching={uploadingAttachment}
-            disabled={!canEditTask}
+            loading={loading}
+            disabled={!canEditTask || loading}
             error={attachmentError}
             onAttachFile={() => fileInputRef.current?.click()}
             onRemove={handleRemoveAttachment}
