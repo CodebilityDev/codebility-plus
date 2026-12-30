@@ -164,6 +164,22 @@ export interface TaskPanelData {
   skillCategories: SkillCategoryOption[];
 }
 
+export interface KanbanTaskFilters {
+  search: string;
+  assigneeId: string | null;
+  priority: string | null;
+  difficulty: string | null;
+  type: string | null;
+  skillCategoryId: string | null;
+}
+
+export type KanbanFilterField = Exclude<keyof KanbanTaskFilters, "search">;
+
+export interface KanbanFilterOptions {
+  assignees: AssigneeOption[];
+  skillCategories: SkillCategoryOption[];
+}
+
 export type KanbanConnection = "connecting" | "live" | "offline";
 
 export interface KanbanBoardState {
@@ -185,4 +201,6 @@ export interface KanbanState extends KanbanBoardState {
   pending: Record<string, boolean>;
   connection: KanbanConnection;
   syncing: boolean;
+  filters: KanbanTaskFilters;
+  filtering: boolean;
 }

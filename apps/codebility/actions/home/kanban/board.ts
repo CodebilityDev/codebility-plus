@@ -13,6 +13,7 @@ import {
 import type {
   KanbanBoardSnapshot,
   KanbanColumnPage,
+  KanbanTaskFilters,
 } from "@/types/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
 import { requireProjectAccess } from "@/lib/global/permissions";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import {
+  kanbanTaskFiltersSchema,
   loadBoardSnapshot,
   loadKanbanColumnPage,
 } from "@/lib/home/kanban/kanban-cached";
@@ -39,6 +41,7 @@ const columnPageInputSchema = z.object({
       id: z.string().uuid(),
     })
     .nullable(),
+  filters: kanbanTaskFiltersSchema.optional(),
 });
 
 export async function ensureBoardForSprint(
@@ -118,6 +121,7 @@ export async function getKanbanColumnPage(input: {
   sprintId: string;
   columnId: string;
   cursor: { position: number; id: string } | null;
+  filters?: KanbanTaskFilters;
 }): Promise<KanbanColumnPage | null> {
   const parsed = columnPageInputSchema.safeParse(input);
 
@@ -141,5 +145,10 @@ export async function getKanbanColumnPage(input: {
   if (error) throw error;
   if (column?.board_id !== context.boardId) return null;
 
-  return loadKanbanColumnPage(supabase, parsed.data.columnId, parsed.data.cursor);
+  return loadKanbanColumnPage(
+    supabase,
+    parsed.data.columnId,
+    parsed.data.cursor,
+    parsed.data.filters,
+  );
 }

@@ -39,6 +39,11 @@ const KanbanQuickCreateDrawer = dynamic(
   { ssr: false, loading: () => null },
 );
 
+const KanbanFiltersDrawer = dynamic(
+  () => import("@/components/home/kanban/KanbanFiltersDrawer"),
+  { ssr: false, loading: () => null },
+);
+
 function LazyDrawer({ children }: { children: ReactNode }) {
   const onClose = useModal((state) => state.onClose);
   const pathname = usePathname();
@@ -113,6 +118,11 @@ export default function KanbanOverlays({
       <ModalSlot type="quickCreateDrawer">
         <LazyDrawer>
           <KanbanQuickCreateDrawer canManage={canManage} />
+        </LazyDrawer>
+      </ModalSlot>
+      <ModalSlot type="kanbanFiltersDrawer">
+        <LazyDrawer>
+          <KanbanFiltersDrawer />
         </LazyDrawer>
       </ModalSlot>
     </>

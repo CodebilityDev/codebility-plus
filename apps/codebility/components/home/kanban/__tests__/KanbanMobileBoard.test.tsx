@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KanbanTask } from "@/types/home/kanban/kanban";
 import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 
-const { state, onOpenMock, confirmDeleteColumnMock, loadMoreTasksMock } =
+const { state, onOpenMock, confirmDeleteColumnMock, clearFiltersMock } =
   vi.hoisted(() => {
   function makeTask(overrides: Partial<KanbanTask> & { id: string }): KanbanTask {
     return {
@@ -42,7 +42,7 @@ const { state, onOpenMock, confirmDeleteColumnMock, loadMoreTasksMock } =
   return {
     onOpenMock: vi.fn(),
     confirmDeleteColumnMock: vi.fn(),
-    loadMoreTasksMock: vi.fn(),
+    clearFiltersMock: vi.fn(),
     state: {
       columnOrder: ["todo", "doing", "done"],
       columnsById: {
@@ -59,6 +59,15 @@ const { state, onOpenMock, confirmDeleteColumnMock, loadMoreTasksMock } =
       },
       boardId: "board-1",
       projectId: "project-1",
+      filters: {
+        search: "",
+        assigneeId: null as string | null,
+        priority: null as string | null,
+        difficulty: null as string | null,
+        type: null as string | null,
+        skillCategoryId: null as string | null,
+      },
+      filtering: false,
     },
   };
 });
@@ -105,7 +114,7 @@ vi.mock("@/hooks/home/kanban/use-column-actions", () => ({
 
 vi.mock("@/providers/home/kanban/KanbanStoreProvider", () => ({
   useKanbanStore: (selector: (value: typeof state) => unknown) => selector(state),
-  useKanbanStoreApi: () => ({ loadMoreTasks: loadMoreTasksMock }),
+  useKanbanStoreApi: () => ({ clearFilters: clearFiltersMock }),
 }));
 
 vi.mock("@codevs/ui", () => ({
@@ -114,9 +123,6 @@ vi.mock("@codevs/ui", () => ({
 
 vi.mock("@codevs/ui/dropdown-menu", async () => {
   const React = await import("react");
-  const RadioContext = React.createContext<{
-    onValueChange?: (value: string) => void;
-  }>({});
 
   return {
     DropdownMenu: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -137,35 +143,6 @@ vi.mock("@codevs/ui/dropdown-menu", async () => {
     ),
     DropdownMenuLabel: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
     DropdownMenuSeparator: () => <hr />,
-    DropdownMenuRadioGroup: ({
-      children,
-      onValueChange,
-    }: {
-      children?: React.ReactNode;
-      onValueChange?: (value: string) => void;
-    }) => (
-      <RadioContext.Provider value={{ onValueChange }}>
-        {children}
-      </RadioContext.Provider>
-    ),
-    DropdownMenuRadioItem: ({
-      children,
-      value,
-    }: {
-      children?: React.ReactNode;
-      value: string;
-    }) => {
-      const radio = React.useContext(RadioContext);
-      return (
-        <button
-          type="button"
-          role="menuitemradio"
-          onClick={() => radio.onValueChange?.(value)}
-        >
-          {children}
-        </button>
-      );
-    },
   };
 });
 
@@ -175,7 +152,21 @@ describe("KanbanMobileBoard", () => {
   beforeEach(() => {
     onOpenMock.mockReset();
     confirmDeleteColumnMock.mockReset();
-    loadMoreTasksMock.mockReset();
+    clearFiltersMock.mockReset();
+    state.filters = {
+      search: "",
+      assigneeId: null,
+      priority: null,
+      difficulty: null,
+      type: null,
+      skillCategoryId: null,
+    };
+    state.filtering = false;
+    state.taskTotalsByColumn = {
+      todo: { cards: 5, points: 100 },
+      doing: { cards: 2, points: 40 },
+      done: { cards: 1, points: 20 },
+    };
     useKanbanMobileUiStore.setState({
       searchQuery: "",
       selectedColumnId: null,
@@ -214,43 +205,42 @@ describe("KanbanMobileBoard", () => {
     expect(confirmDeleteColumnMock).toHaveBeenCalledWith("doing");
   });
 
-  it("filters loaded tasks with search and priority, and clears both", () => {
+  it("renders server-filtered counts and clears filters through the store", () => {
+    state.filters = { ...state.filters, search: "fluid", priority: "high" };
+    state.taskTotalsByColumn = {
+      todo: { cards: 1, points: 20 },
+      doing: { cards: 0, points: 0 },
+      done: { cards: 0, points: 0 },
+    };
+
     render(<KanbanMobileBoard canManage={false} currentUserId="user-1" />);
 
-    act(() => {
-      useKanbanMobileUiStore.setState({ searchQuery: "fluid" });
-    });
-
     expect(screen.getByText("1 task")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Todo/ })).toHaveTextContent("1");
     expect(screen.getByTestId("kanban-column")).toHaveAttribute(
       "data-task-ids",
-      JSON.stringify(["task-1"]),
+      "null",
     );
-    expect(loadMoreTasksMock).toHaveBeenCalledWith("todo");
     expect(screen.getByTestId("kanban-column")).toHaveAttribute(
       "data-empty-label",
       "No matching tasks",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByText("8 tasks")).toBeInTheDocument();
-    expect(screen.getByTestId("kanban-column")).toHaveAttribute(
-      "data-task-ids",
-      "null",
-    );
+    expect(clearFiltersMock).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Low" }));
-    expect(screen.getByText("2 tasks")).toBeInTheDocument();
-    expect(screen.getByTestId("kanban-column")).toHaveAttribute(
-      "data-task-ids",
-      "[]",
-    );
+  it("shows server filter activity and opens the filters drawer", () => {
+    state.filtering = true;
 
-    fireEvent.click(screen.getByRole("tab", { name: /In Progress/ }));
-    expect(screen.getByTestId("kanban-column")).toHaveAttribute(
-      "data-task-ids",
-      JSON.stringify(["task-2"]),
-    );
+    render(<KanbanMobileBoard canManage={false} currentUserId="user-1" />);
+
+    expect(screen.getByText("Updating tasks...")).toBeInTheDocument();
+    const filterButton = screen.getByRole("button", { name: "Filter tasks" });
+
+    expect(filterButton).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(filterButton);
+    expect(onOpenMock).toHaveBeenCalledWith("kanbanFiltersDrawer");
   });
 
   it("toggles the board summary and opens the members sheet without showing a count", () => {

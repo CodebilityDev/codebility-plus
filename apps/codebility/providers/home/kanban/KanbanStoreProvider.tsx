@@ -15,6 +15,7 @@ import {
   getKanbanColumnPage,
   getKanbanSnapshot,
 } from "@/actions/home/kanban/board";
+import { getFilteredKanbanBoard } from "@/actions/home/kanban/filters";
 import {
   createColumn as createColumnAction,
   deleteColumn as deleteColumnAction,
@@ -27,6 +28,7 @@ import {
   updateTask as updateTaskAction,
 } from "@/actions/home/kanban/tasks";
 import { useKanbanPersistence } from "@/hooks/home/kanban/use-kanban-persistence";
+import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 import { useOptimisticSync } from "@/hooks/use-optimistic-sync";
 import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type {
@@ -34,6 +36,8 @@ import type {
   KanbanBoardState,
   KanbanColumnColor,
   KanbanConnection,
+  KanbanFilterField,
+  KanbanTaskFilters,
   KanbanState,
   NewTaskChecklistInput,
 } from "@/types/home/kanban/kanban";
@@ -58,6 +62,11 @@ import {
   normalizeKanbanSnapshot,
   reconcileKanbanRemoteEvent,
 } from "@/utils/home/kanban/optimistic";
+import {
+  EMPTY_KANBAN_TASK_FILTERS,
+  getKanbanTaskFilterKey,
+  hasActiveKanbanTaskFilters,
+} from "@/utils/home/kanban/filters";
 
 const EMPTY_BOARD_STATE: KanbanBoardState = {
   boardId: "",
@@ -75,6 +84,8 @@ const EMPTY_BOARD_STATE: KanbanBoardState = {
 };
 
 const DEBOUNCE_MS = 250;
+const FILTER_DEBOUNCE_MS = 300;
+const EMPTY_FILTERS_KEY = getKanbanTaskFilterKey(EMPTY_KANBAN_TASK_FILTERS);
 
 function isBrowserOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
@@ -123,6 +134,8 @@ export interface KanbanStoreApi {
     broadcast: ((move: KanbanMoveBroadcast) => void) | null,
   ) => void;
   broadcastMove: (move: KanbanMoveBroadcast) => void;
+  setFilter: (field: KanbanFilterField, value: string | null) => void;
+  clearFilters: () => void;
   flush: () => Promise<void>;
 }
 
@@ -191,6 +204,27 @@ export function KanbanStoreProvider({
     });
   }
 
+  const searchQuery = useKanbanMobileUiStore((state) => state.searchQuery);
+  const [localFilters, setLocalFilters] = useState<
+    Omit<KanbanTaskFilters, "search">
+  >({
+    assigneeId: null,
+    priority: null,
+    difficulty: null,
+    type: null,
+    skillCategoryId: null,
+  });
+  const [filtering, setFiltering] = useState(false);
+  const [appliedFilterActive, setAppliedFilterActive] = useState(false);
+  const filters = useMemo<KanbanTaskFilters>(
+    () => ({ search: searchQuery, ...localFilters }),
+    [localFilters, searchQuery],
+  );
+  const appliedFiltersRef = useRef<KanbanTaskFilters | null>(null);
+  const appliedFilterActiveRef = useRef(false);
+  const appliedFilterKeyRef = useRef(EMPTY_FILTERS_KEY);
+  const filterRequestIdRef = useRef(0);
+
   const optimistic = useOptimisticSync<
     KanbanBoardState,
     KanbanMutationPayload,
@@ -221,7 +255,7 @@ export function KanbanStoreProvider({
       }
 
       if (result.ok) {
-        if (result.data === undefined) {
+        if (result.data === undefined || appliedFilterActiveRef.current) {
           needsRevalidateRef.current = true;
         } else {
           missedRemoteRef.current = false;
@@ -256,7 +290,10 @@ export function KanbanStoreProvider({
 
       if (!shouldRevalidate) return null;
 
-      const next = await getKanbanSnapshot(sprintId);
+      const appliedFilters = appliedFiltersRef.current;
+      const next = appliedFilters
+        ? await getFilteredKanbanBoard({ sprintId, filters: appliedFilters })
+        : await getKanbanSnapshot(sprintId);
 
       if (!next) return null;
 
@@ -278,7 +315,7 @@ export function KanbanStoreProvider({
     sprintId: boardState.sprintId,
     state: optimistic.authoritativeState,
     pendingMutations: optimistic.pendingMutations,
-    writeEnabled: cacheReady,
+    writeEnabled: cacheReady && !appliedFilterActive && !filtering,
   });
 
   const [connection, setConnection] = useState<KanbanConnection>("connecting");
@@ -304,12 +341,16 @@ export function KanbanStoreProvider({
       pending,
       connection,
       syncing: optimistic.pendingCount > 0,
+      filters,
+      filtering,
     }),
     [
       optimisticBoard,
       pending,
       connection,
       optimistic.pendingCount,
+      filters,
+      filtering,
     ],
   );
 
@@ -330,10 +371,18 @@ export function KanbanStoreProvider({
     if (!currentSprintId) return;
 
     remoteRefreshInFlightRef.current = true;
+    const requestId = filterRequestIdRef.current;
+    const appliedFilters = appliedFiltersRef.current;
 
-    void getKanbanSnapshot(currentSprintId)
+    void (appliedFilters
+      ? getFilteredKanbanBoard({
+          sprintId: currentSprintId,
+          filters: appliedFilters,
+        })
+      : getKanbanSnapshot(currentSprintId))
       .then((next) => {
         if (!next) return;
+        if (filterRequestIdRef.current !== requestId) return;
         if (Object.keys(optimisticRef.current.pendingMutations).length > 0) {
           return;
         }
@@ -357,6 +406,80 @@ export function KanbanStoreProvider({
   }
 
   scheduleRemoteRefreshRef.current = scheduleRemoteRefresh;
+
+  useEffect(() => {
+    if (!sprintId) return;
+
+    const targetKey = getKanbanTaskFilterKey(filters);
+
+    if (targetKey === appliedFilterKeyRef.current) {
+      filterRequestIdRef.current += 1;
+      setFiltering(false);
+      return;
+    }
+
+    const requestId = ++filterRequestIdRef.current;
+    const active = hasActiveKanbanTaskFilters(filters);
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    setFiltering(true);
+
+    const applyFilters = async (attempt: number) => {
+      try {
+        const next = active
+          ? await getFilteredKanbanBoard({ sprintId, filters })
+          : await getKanbanSnapshot(sprintId);
+
+        if (cancelled || requestId !== filterRequestIdRef.current) return;
+        if (!next) return;
+
+        if (
+          Object.keys(optimisticRef.current.pendingMutations).length > 0 &&
+          attempt < 10
+        ) {
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            void applyFilters(attempt + 1);
+          }, 250);
+          return;
+        }
+
+        optimisticRef.current.setAuthoritativeState(
+          normalizeKanbanSnapshot(next),
+        );
+        appliedFiltersRef.current = active ? filters : null;
+        appliedFilterActiveRef.current = active;
+        appliedFilterKeyRef.current = targetKey;
+        setAppliedFilterActive(active);
+        missedRemoteRef.current = false;
+        needsRevalidateRef.current = false;
+      } catch {
+        if (!cancelled && requestId === filterRequestIdRef.current) {
+          toast.error("Could not apply task filters. Try again.");
+        }
+      } finally {
+        if (
+          !cancelled &&
+          requestId === filterRequestIdRef.current &&
+          retryTimer === null
+        ) {
+          setFiltering(false);
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      retryTimer = null;
+      void applyFilters(0);
+    }, FILTER_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (retryTimer !== null) clearTimeout(retryTimer);
+    };
+  }, [filters, sprintId]);
 
   useEffect(() => {
     stateRef.current = state;
@@ -483,6 +606,21 @@ export function KanbanStoreProvider({
           sprintId: stateRef.current.sprintId,
           columnId,
         }),
+      setFilter: (field, value) => {
+        setLocalFilters((current) =>
+          current[field] === value ? current : { ...current, [field]: value },
+        );
+      },
+      clearFilters: () => {
+        setLocalFilters({
+          assigneeId: null,
+          priority: null,
+          difficulty: null,
+          type: null,
+          skillCategoryId: null,
+        });
+        useKanbanMobileUiStore.getState().clearSearch();
+      },
       applyTaskPatch: (patch) => {
         optimisticRef.current.setAuthoritativeState((current) => {
           const tasks = patch.tasks?.map((task) => {
@@ -495,6 +633,10 @@ export function KanbanStoreProvider({
 
           return applyKanbanBoardPatch(current, { ...patch, tasks });
         });
+
+        if (appliedFilterActiveRef.current) {
+          scheduleRemoteRefreshRef.current();
+        }
       },
       applyChecklistProgress: (taskId, done, total) => {
         const checklistTotal = Math.max(0, total);
@@ -553,10 +695,12 @@ export function KanbanStoreProvider({
         loadingColumnPagesRef.current.add(columnId);
 
         try {
+          const appliedFilters = appliedFiltersRef.current;
           const page = await getKanbanColumnPage({
             sprintId: current.sprintId,
             columnId,
             cursor,
+            ...(appliedFilters ? { filters: appliedFilters } : {}),
           });
 
           if (!page) return 0;
@@ -601,6 +745,11 @@ export function KanbanStoreProvider({
         }
       },
       applyRemoteEvent: (event) => {
+        if (appliedFilterActiveRef.current) {
+          scheduleRemoteRefreshRef.current();
+          return;
+        }
+
         const current = stateRef.current;
         const taskEvent =
           event.kind === "task" && event.eventType !== "DELETE"

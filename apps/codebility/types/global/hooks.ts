@@ -23,6 +23,7 @@ export type ModalType =
   | "taskCreateDrawer"
   | "taskActionsDrawer"
   | "quickCreateDrawer"
+  | "kanbanFiltersDrawer"
   | "columnCreateDrawer";
 
 export interface ModalStore {

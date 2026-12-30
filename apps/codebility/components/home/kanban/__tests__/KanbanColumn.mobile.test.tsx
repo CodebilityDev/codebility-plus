@@ -19,6 +19,14 @@ const { state, onOpenMock, loadMoreTasksMock } = vi.hoisted(() => ({
     nextTaskCursorByColumn: { todo: null },
     boardId: "board-1",
     taskIds: ["task-1", "task-2"],
+    filters: {
+      search: "",
+      assigneeId: null,
+      priority: null,
+      difficulty: null,
+      type: null,
+      skillCategoryId: null,
+    },
   },
 }));
 
