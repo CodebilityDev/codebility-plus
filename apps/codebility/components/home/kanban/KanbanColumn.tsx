@@ -1,10 +1,11 @@
 "use client";
 
-import { memo, useCallback, useRef } from "react";
-import { useDroppable } from "@dnd-kit/core";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import type { UIEvent } from "react";
+import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { Range } from "@tanstack/react-virtual";
-import { Palette, Plus, Trash2 } from "lucide-react";
+import { Loader2, Palette, Plus, Trash2 } from "lucide-react";
 
 import { cn } from "@codevs/ui";
 
@@ -15,7 +16,10 @@ import {
 } from "@/components/home/kanban/kanban-column-meta";
 import { useModal } from "@/hooks/global/use-modal";
 import { useColumnActions } from "@/hooks/home/kanban/use-column-actions";
-import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
+import {
+  useKanbanStore,
+  useKanbanStoreApi,
+} from "@/providers/home/kanban/KanbanStoreProvider";
 
 const NO_TASKS: string[] = [];
 const CARD_GAP = 10;
@@ -38,11 +42,62 @@ const KanbanColumn = memo(function KanbanColumn({
   const taskIds = useKanbanStore(
     (state) => state.taskIdsByColumn[columnId] ?? NO_TASKS,
   );
-  const activeTaskId = useKanbanStore((state) => state.activeTaskId);
+  const totalCount = useKanbanStore(
+    (state) => state.taskTotalsByColumn[columnId]?.cards ?? taskIds.length,
+  );
+  const nextCursor = useKanbanStore(
+    (state) => state.nextTaskCursorByColumn[columnId] ?? null,
+  );
+  const { active } = useDndContext();
+  const activeTaskId = active ? String(active.id) : null;
   const boardId = useKanbanStore((state) => state.boardId);
+  const api = useKanbanStoreApi();
   const onOpen = useModal((state) => state.onOpen);
   const { confirmDeleteColumn } = useColumnActions();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreInFlightRef = useRef(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadExhausted, setLoadExhausted] = useState(false);
+  const hasMore =
+    !loadExhausted && (nextCursor !== null || totalCount > taskIds.length);
+
+  const loadMore = useCallback(async () => {
+    if (loadMoreInFlightRef.current || !hasMore) return;
+
+    loadMoreInFlightRef.current = true;
+    setLoadingMore(true);
+
+    try {
+      const added = await api.loadMoreTasks(columnId);
+
+      if (added === 0) setLoadExhausted(true);
+    } finally {
+      loadMoreInFlightRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [api, columnId, hasMore]);
+
+  const handleScroll = useCallback(
+    (event: UIEvent<HTMLDivElement>) => {
+      if (!hasMore || loadMoreInFlightRef.current) return;
+
+      const element = event.currentTarget;
+
+      if (
+        element.scrollHeight - element.scrollTop - element.clientHeight <=
+        280
+      ) {
+        void loadMore();
+      }
+    },
+    [hasMore, loadMore],
+  );
+
+  useEffect(() => {
+    if (taskIds.length === 0 && totalCount > 0 && hasMore && !loadingMore) {
+      void loadMore();
+    }
+  }, [hasMore, loadMore, loadingMore, taskIds.length, totalCount]);
   const { setNodeRef, isOver } = useDroppable({
     id: columnId,
     data: { type: "column", columnId, index: taskIds.length },
@@ -104,10 +159,10 @@ const KanbanColumn = memo(function KanbanColumn({
             {column.name}
           </h2>
           <span
-            aria-label={`${taskIds.length} tasks`}
+            aria-label={`${totalCount} tasks`}
             className="flex h-[17px] shrink-0 items-center rounded-full bg-black/[0.06] px-2 text-[12px] font-semibold leading-[15px] tabular-nums text-gray-600 dark:bg-[color:var(--cb-board-pill-bg)] dark:text-[color:var(--cb-w60)]"
           >
-            {taskIds.length}
+            {totalCount}
           </span>
         </div>
         {canManage ? (
@@ -161,6 +216,7 @@ const KanbanColumn = memo(function KanbanColumn({
       </div>
       <div
         ref={setCardContentRef}
+        onScroll={handleScroll}
         className={cn(
           "kanban-column-scrollbar flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto transition-colors",
           isOver && "bg-violet-500/[0.04] dark:bg-[color:var(--cb-glass)]",
@@ -168,34 +224,85 @@ const KanbanColumn = memo(function KanbanColumn({
       >
         <div className="flex flex-1 flex-col px-[13px] pb-[23px]">
           {taskIds.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
-              No issues
-            </div>
+            totalCount > 0 && hasMore ? (
+              <div className="flex flex-1 items-center justify-center py-6">
+                {loadingMore ? (
+                  <span
+                    role="status"
+                    className="flex items-center gap-2 text-[12px] leading-4 text-[color:var(--cb-w40)]"
+                  >
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 animate-spin"
+                    />
+                    Loading tasks...
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void loadMore()}
+                    className="rounded-md px-2 py-1 text-[12px] leading-4 text-[color:var(--cb-w60)] transition-colors hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+                  >
+                    Load tasks
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
+                No issues
+              </div>
+            )
           ) : (
-            <ul
-              className="relative w-full shrink-0 list-none"
-              style={{ height: virtualizer.getTotalSize() }}
-            >
-              {virtualItems.map((item) => {
-                const taskId = taskIds[item.index];
-                if (!taskId) {
-                  return null;
-                }
-                return (
-                  <KanbanTaskCard
-                    key={taskId}
-                    taskId={taskId}
-                    columnId={columnId}
-                    columnName={column.name}
-                    index={item.index}
-                    start={item.start}
-                    measureRef={virtualizer.measureElement}
-                    canManage={canManage}
-                    currentUserId={currentUserId}
-                  />
-                );
-              })}
-            </ul>
+            <>
+              <ul
+                className="relative w-full shrink-0 list-none"
+                style={{ height: virtualizer.getTotalSize() }}
+              >
+                {virtualItems.map((item) => {
+                  const taskId = taskIds[item.index];
+                  if (!taskId) {
+                    return null;
+                  }
+                  return (
+                    <KanbanTaskCard
+                      key={taskId}
+                      taskId={taskId}
+                      columnId={columnId}
+                      columnName={column.name}
+                      index={item.index}
+                      start={item.start}
+                      measureRef={virtualizer.measureElement}
+                      canManage={canManage}
+                      currentUserId={currentUserId}
+                    />
+                  );
+                })}
+              </ul>
+              {hasMore || loadingMore ? (
+                <div className="flex h-9 shrink-0 items-center justify-center">
+                  {loadingMore ? (
+                    <span
+                      role="status"
+                      className="flex items-center gap-2 text-[12px] leading-4 text-[color:var(--cb-w40)]"
+                    >
+                      <Loader2
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 animate-spin"
+                      />
+                      Loading more...
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void loadMore()}
+                      className="rounded-md px-2 py-1 text-[12px] leading-4 text-[color:var(--cb-w40)] transition-colors hover:text-[color:var(--cb-w75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+                    >
+                      Load more tasks
+                    </button>
+                  )}
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       </div>

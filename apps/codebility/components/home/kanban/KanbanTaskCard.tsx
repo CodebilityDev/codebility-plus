@@ -112,7 +112,7 @@ interface KanbanTaskCardFaceProps {
   dragging?: boolean;
 }
 
-export function KanbanTaskCardFace({
+export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
   title,
   columnName,
   ticketCode = null,
@@ -182,7 +182,7 @@ export function KanbanTaskCardFace({
       ) : null}
     </div>
   );
-}
+});
 
 interface KanbanTaskCardProps {
   taskId: string;

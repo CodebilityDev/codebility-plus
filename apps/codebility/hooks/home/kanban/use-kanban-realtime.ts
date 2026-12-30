@@ -104,7 +104,12 @@ export function useKanbanRealtime({
         )
         .on<TaskRow>(
           "postgres_changes",
-          { event: "*", schema: "public", table: "tasks" },
+          {
+            event: "*",
+            schema: "public",
+            table: "tasks",
+            filter: `board_id=eq.${boardId}`,
+          },
           (payload) => {
             if (payload.eventType === "DELETE") {
               const taskId = payload.old.id;

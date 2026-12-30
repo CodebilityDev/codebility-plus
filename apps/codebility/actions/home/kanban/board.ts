@@ -10,7 +10,10 @@ import {
   kanbanBoardTag,
   kanbanSprintsTag,
 } from "@/lib/global/cache-tags";
-import type { KanbanBoardSnapshot } from "@/types/home/kanban/kanban";
+import type {
+  KanbanBoardSnapshot,
+  KanbanColumnPage,
+} from "@/types/home/kanban/kanban";
 import { authorize } from "@/lib/global/authorize";
 import { requireProjectAccess } from "@/lib/global/permissions";
 import {
@@ -18,12 +21,25 @@ import {
   getKanbanAccess,
 } from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
-import { loadBoardSnapshot } from "@/lib/home/kanban/kanban-cached";
+import {
+  loadBoardSnapshot,
+  loadKanbanColumnPage,
+} from "@/lib/home/kanban/kanban-cached";
 import { resolveSprintBoard } from "@/lib/home/kanban/mutation-context";
 import { POSITION_GAP } from "@/utils/home/kanban/position";
 import { z } from "zod";
 
 const sprintIdSchema = z.string().min(1);
+const columnPageInputSchema = z.object({
+  sprintId: z.string().min(1),
+  columnId: z.string().uuid(),
+  cursor: z
+    .object({
+      position: z.number().finite(),
+      id: z.string().uuid(),
+    })
+    .nullable(),
+});
 
 export async function ensureBoardForSprint(
   sprintId: string,
@@ -96,4 +112,34 @@ export async function getKanbanSnapshot(
   await requireProjectAccess(context.projectId, "member");
 
   return loadBoardSnapshot(supabase, parsed.data);
+}
+
+export async function getKanbanColumnPage(input: {
+  sprintId: string;
+  columnId: string;
+  cursor: { position: number; id: string } | null;
+}): Promise<KanbanColumnPage | null> {
+  const parsed = columnPageInputSchema.safeParse(input);
+
+  if (!parsed.success) return null;
+
+  await authorize("kanban");
+
+  const supabase = await createClientServerComponent();
+  const context = await resolveSprintBoard(supabase, parsed.data.sprintId);
+
+  if (!context) return null;
+
+  await requireProjectAccess(context.projectId, "member");
+
+  const { data: column, error } = await supabase
+    .from("kanban_columns")
+    .select("id, board_id")
+    .eq("id", parsed.data.columnId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (column?.board_id !== context.boardId) return null;
+
+  return loadKanbanColumnPage(supabase, parsed.data.columnId, parsed.data.cursor);
 }

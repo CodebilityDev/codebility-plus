@@ -16,6 +16,7 @@ import type {
   PendingMutations,
 } from "@/types/global/optimistic-sync";
 import {
+  appendKanbanColumnPage,
   applyKanbanBoardPatch,
   applyKanbanOptimisticUpdate,
   applyKanbanPreviewMove,
@@ -63,6 +64,7 @@ function task(
     sidekickIds: [],
     prLink: null,
     taskVariant: "regular",
+    cardColor: "default",
     labels: [],
     ticketCode: null,
     assignee: null,
@@ -87,6 +89,7 @@ function column(
 function snapshot(
   tasks: KanbanTask[],
   columns: KanbanColumn[],
+  overrides: Partial<KanbanBoardSnapshot> = {},
 ): KanbanBoardSnapshot {
   return {
     boardId: "board-1",
@@ -97,6 +100,7 @@ function snapshot(
     sprintName: "Sprint One",
     columns,
     tasks,
+    ...overrides,
   };
 }
 
@@ -127,6 +131,35 @@ function baseState(): KanbanBoardState {
         column("col-b", 2000, { name: "Doing" }),
         column("col-empty", 3000, { name: "Done" }),
       ],
+    ),
+  );
+}
+
+function paginatedState(): KanbanBoardState {
+  return normalizeKanbanSnapshot(
+    snapshot(
+      [
+        task("p1", "col-a", 1000, { points: 3 }),
+        task("p2", "col-a", 2000, { points: 5 }),
+        task("p3", "col-b", 1000, { points: 7 }),
+      ],
+      [
+        column("col-a", 1000, { name: "Todo" }),
+        column("col-b", 2000, { name: "Doing" }),
+        column("col-empty", 3000, { name: "Done" }),
+      ],
+      {
+        taskTotalsByColumn: {
+          "col-a": { cards: 5, points: 20 },
+          "col-b": { cards: 2, points: 10 },
+          "col-empty": { cards: 3, points: 9 },
+        },
+        nextTaskCursorByColumn: {
+          "col-a": { position: 2000, id: "p2" },
+          "col-b": { position: 1000, id: "p3" },
+          "col-empty": { position: 5000, id: "unloaded" },
+        },
+      },
     ),
   );
 }
@@ -1565,5 +1598,528 @@ describe("isKanbanRemoteEventPending", () => {
         mutationId: "m-column",
       }),
     ).toBe(true);
+  });
+});
+
+describe("normalizeKanbanSnapshot pagination", () => {
+  it("computes totals and cursors when the snapshot does not provide them", () => {
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [
+          task("a1", "col-a", 1000, { points: 3 }),
+          task("a2", "col-a", 2000, { points: 5 }),
+          task("b1", "col-b", 1000),
+        ],
+        [column("col-a", 1000), column("col-b", 2000), column("col-c", 3000)],
+      ),
+    );
+
+    expect(state.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 2, points: 8 },
+      "col-b": { cards: 1, points: 0 },
+      "col-c": { cards: 0, points: 0 },
+    });
+    expect(state.nextTaskCursorByColumn).toEqual({
+      "col-a": null,
+      "col-b": null,
+      "col-c": null,
+    });
+  });
+
+  it("uses provided totals and cursors and falls back only for omitted entries", () => {
+    const state = normalizeKanbanSnapshot(
+      snapshot(
+        [
+          task("a1", "col-a", 1000, { points: 3 }),
+          task("a2", "col-a", 2000, { points: 5 }),
+          task("b1", "col-b", 1000, { points: 5 }),
+          task("b2", "col-b", 2000, { points: 5 }),
+          task("c1", "col-c", 3000, { points: 2 }),
+          task("c2", "col-c", 4000, { points: 4 }),
+          task("d1", "col-d", 1000, { points: 1 }),
+          task("d2", "col-d", 2000, { points: 1 }),
+        ],
+        [
+          column("col-a", 1000),
+          column("col-b", 2000),
+          column("col-c", 3000),
+          column("col-d", 4000),
+        ],
+        {
+          taskTotalsByColumn: {
+            "col-a": { cards: 10, points: 40 },
+            "col-b": { cards: 8, points: 10 },
+            "col-c": { cards: 5, points: 20 },
+          },
+          nextTaskCursorByColumn: {
+            "col-a": { position: 50, id: "remote-a" },
+            "col-b": null,
+          },
+        },
+      ),
+    );
+
+    expect(state.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 10, points: 40 },
+      "col-b": { cards: 8, points: 10 },
+      "col-c": { cards: 5, points: 20 },
+      "col-d": { cards: 2, points: 2 },
+    });
+    expect(state.nextTaskCursorByColumn).toEqual({
+      "col-a": { position: 50, id: "remote-a" },
+      "col-b": null,
+      "col-c": { position: 4000, id: "c2" },
+      "col-d": null,
+    });
+  });
+});
+
+describe("applyKanbanOptimisticUpdate pagination totals", () => {
+  it("adjusts source and destination totals on move while preserving cursors", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "moveTask",
+      sprintId: "sprint-1",
+      taskId: "p1",
+      toColumnId: "col-b",
+      beforeTaskId: "p3",
+      afterTaskId: null,
+    });
+
+    expect(next.taskIdsByColumn["col-a"]).toEqual(["p2"]);
+    expect(next.taskIdsByColumn["col-b"]).toEqual(["p3", "p1"]);
+    expect(next.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 4, points: 17 },
+      "col-b": { cards: 3, points: 13 },
+      "col-empty": { cards: 3, points: 9 },
+    });
+    expect(next.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+    expect(state.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 20 });
+  });
+
+  it("keeps totals unchanged for a within-column reorder", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "moveTask",
+      sprintId: "sprint-1",
+      taskId: "p1",
+      toColumnId: "col-a",
+      beforeTaskId: "p2",
+      afterTaskId: null,
+    });
+
+    expect(next.taskIdsByColumn["col-a"]).toEqual(["p2", "p1"]);
+    expect(next.taskTotalsByColumn).toBe(state.taskTotalsByColumn);
+    expect(next.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+  });
+
+  it("updates only affected column id arrays on move and keeps unrelated references", () => {
+    const state = paginatedState();
+    const colA = state.taskIdsByColumn["col-a"];
+    const colB = state.taskIdsByColumn["col-b"];
+    const colEmpty = state.taskIdsByColumn["col-empty"];
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "moveTask",
+      sprintId: "sprint-1",
+      taskId: "p1",
+      toColumnId: "col-b",
+      beforeTaskId: null,
+      afterTaskId: "p3",
+    });
+
+    expect(next.taskIdsByColumn["col-empty"]).toBe(colEmpty);
+    expect(next.taskIdsByColumn["col-a"]).not.toBe(colA);
+    expect(next.taskIdsByColumn["col-b"]).not.toBe(colB);
+    expect(next.tasksById).not.toBe(state.tasksById);
+    expect(state.taskIdsByColumn["col-a"]).toEqual(["p1", "p2"]);
+    expect(state.taskIdsByColumn["col-b"]).toEqual(["p3"]);
+  });
+
+  it("adds a created card and its points to column totals", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "createTask",
+      sprintId: "sprint-1",
+      taskId: "p-new",
+      columnId: "col-a",
+      title: "New",
+      points: 4,
+    });
+
+    expect(next.taskTotalsByColumn["col-a"]).toEqual({ cards: 6, points: 24 });
+    expect(next.taskTotalsByColumn["col-b"]).toEqual({ cards: 2, points: 10 });
+    expect(next.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+    expect(state.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 20 });
+  });
+
+  it("counts a created card without points as a card only", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "createTask",
+      sprintId: "sprint-1",
+      taskId: "p-new",
+      columnId: "col-empty",
+      title: "No points",
+    });
+
+    expect(next.taskTotalsByColumn["col-empty"]).toEqual({
+      cards: 4,
+      points: 9,
+    });
+  });
+
+  it("removes deleted cards and their points from totals", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "deleteTask",
+      sprintId: "sprint-1",
+      taskId: "p2",
+    });
+
+    expect(next.taskTotalsByColumn["col-a"]).toEqual({ cards: 4, points: 15 });
+    expect(next.taskTotalsByColumn["col-b"]).toEqual({ cards: 2, points: 10 });
+    expect(next.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+    expect(state.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 20 });
+  });
+
+  it("adjusts points totals for updated tasks", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "updateTask",
+      sprintId: "sprint-1",
+      taskId: "p1",
+      points: 8,
+    });
+
+    expect(next.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 25 });
+    expect(next.taskTotalsByColumn["col-b"]).toEqual({ cards: 2, points: 10 });
+    expect(next.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+  });
+});
+
+describe("column optimistic updates pagination totals", () => {
+  it("initializes totals and cursor for a created column", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "createColumn",
+      sprintId: "sprint-1",
+      columnId: "col-new",
+      name: "New",
+    });
+
+    expect(next.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 5, points: 20 },
+      "col-b": { cards: 2, points: 10 },
+      "col-empty": { cards: 3, points: 9 },
+      "col-new": { cards: 0, points: 0 },
+    });
+    expect(next.nextTaskCursorByColumn).toEqual({
+      "col-a": { position: 2000, id: "p2" },
+      "col-b": { position: 1000, id: "p3" },
+      "col-empty": { position: 5000, id: "unloaded" },
+      "col-new": null,
+    });
+  });
+
+  it("removes totals and cursor for a deleted column", () => {
+    const state = paginatedState();
+    const next = applyKanbanOptimisticUpdate(state, {
+      kind: "deleteColumn",
+      sprintId: "sprint-1",
+      columnId: "col-a",
+    });
+
+    expect(next.taskTotalsByColumn).toEqual({
+      "col-b": { cards: 2, points: 10 },
+      "col-empty": { cards: 3, points: 9 },
+    });
+    expect(next.nextTaskCursorByColumn).toEqual({
+      "col-b": { position: 1000, id: "p3" },
+      "col-empty": { position: 5000, id: "unloaded" },
+    });
+  });
+});
+
+describe("applyKanbanBoardPatch pagination", () => {
+  it("ignores unknown tasks unless allowNewTasks is set", () => {
+    const state = paginatedState();
+    const ignored = applyKanbanBoardPatch(state, {
+      tasks: [
+        task("p1", "col-a", 1000, { points: 8 }),
+        task("ghost", "col-b", 1500, { points: 100 }),
+      ],
+    });
+
+    expect(ignored.tasksById.ghost).toBeUndefined();
+    expect(ignored.taskIdsByColumn["col-b"]).toEqual(["p3"]);
+    expect(ignored.taskTotalsByColumn["col-a"]).toEqual({
+      cards: 5,
+      points: 25,
+    });
+    expect(ignored.taskTotalsByColumn["col-b"]).toEqual({
+      cards: 2,
+      points: 10,
+    });
+    expect(ignored.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+
+    const allowed = applyKanbanBoardPatch(state, {
+      allowNewTasks: true,
+      tasks: [task("ghost", "col-b", 1500, { points: 6 })],
+    });
+
+    expect(allowed.tasksById.ghost).toBeDefined();
+    expect(allowed.taskIdsByColumn["col-b"]).toEqual(["p3", "ghost"]);
+    expect(allowed.taskTotalsByColumn["col-b"]).toEqual({
+      cards: 3,
+      points: 16,
+    });
+    expect(allowed.taskTotalsByColumn["col-a"]).toEqual({
+      cards: 5,
+      points: 20,
+    });
+  });
+
+  it("adjusts totals for removed tasks and deletes removed column entries", () => {
+    const state = paginatedState();
+    const next = applyKanbanBoardPatch(state, {
+      removedTaskIds: ["p2"],
+      removedColumnIds: ["col-b"],
+    });
+
+    expect(next.taskIdsByColumn).toEqual({
+      "col-a": ["p1"],
+      "col-empty": [],
+    });
+    expect(next.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 4, points: 15 },
+      "col-empty": { cards: 3, points: 9 },
+    });
+    expect(next.nextTaskCursorByColumn).toEqual({
+      "col-a": { position: 2000, id: "p2" },
+      "col-empty": { position: 5000, id: "unloaded" },
+    });
+  });
+
+  it("initializes totals and cursor for added columns without overwriting existing entries", () => {
+    const state = paginatedState();
+    const next = applyKanbanBoardPatch(state, {
+      columns: [column("col-new", 4000, { name: "New" })],
+    });
+
+    expect(next.taskTotalsByColumn).toEqual({
+      "col-a": { cards: 5, points: 20 },
+      "col-b": { cards: 2, points: 10 },
+      "col-empty": { cards: 3, points: 9 },
+      "col-new": { cards: 0, points: 0 },
+    });
+    expect(next.nextTaskCursorByColumn).toEqual({
+      "col-a": { position: 2000, id: "p2" },
+      "col-b": { position: 1000, id: "p3" },
+      "col-empty": { position: 5000, id: "unloaded" },
+      "col-new": null,
+    });
+    expect(next.taskIdsByColumn["col-new"]).toEqual([]);
+  });
+});
+
+describe("appendKanbanColumnPage", () => {
+  it("merges page tasks without duplicates and sets absolute totals and cursor", () => {
+    const state = paginatedState();
+    const colBIds = state.taskIdsByColumn["col-b"];
+    const colBTotal = state.taskTotalsByColumn["col-b"];
+    const emptyIds = state.taskIdsByColumn["col-empty"];
+    const nextCursor = { position: 4000, id: "p4" };
+    const next = appendKanbanColumnPage(state, "col-a", {
+      tasks: [
+        task("p1", "col-a", 1000, { points: 3 }),
+        task("p1", "col-a", 1000, { points: 3, title: "Alpha duplicate" }),
+        task("p2", "col-a", 2000, { points: 5 }),
+        task("p4", "col-a", 3000, { points: 9 }),
+      ],
+      nextCursor,
+      totals: { cards: 6, points: 30 },
+    });
+
+    expect(next.taskIdsByColumn["col-a"]).toEqual(["p1", "p2", "p4"]);
+    expect(next.tasksById.p1?.title).toBe("Alpha duplicate");
+    expect(next.taskTotalsByColumn["col-a"]).toEqual({ cards: 6, points: 30 });
+    expect(next.nextTaskCursorByColumn["col-a"]).toEqual(nextCursor);
+    expect(next.taskTotalsByColumn["col-b"]).toBe(colBTotal);
+    expect(next.taskIdsByColumn["col-b"]).toBe(colBIds);
+    expect(next.taskIdsByColumn["col-empty"]).toBe(emptyIds);
+    expect(state.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 20 });
+    expect(state.nextTaskCursorByColumn["col-a"]).toEqual({
+      position: 2000,
+      id: "p2",
+    });
+  });
+
+  it("rebuilds the column from loaded and page tasks sorted by position then id", () => {
+    const state = paginatedState();
+    const next = appendKanbanColumnPage(state, "col-b", {
+      tasks: [task("p5", "col-b", 2000), task("p4", "col-b", 500)],
+      nextCursor: null,
+      totals: { cards: 8, points: 21 },
+    });
+
+    expect(next.taskIdsByColumn["col-b"]).toEqual(["p4", "p3", "p5"]);
+    expect(next.taskTotalsByColumn["col-b"]).toEqual({ cards: 8, points: 21 });
+    expect(next.nextTaskCursorByColumn["col-b"]).toBeNull();
+    expect(next.taskIdsByColumn["col-a"]).toBe(state.taskIdsByColumn["col-a"]);
+  });
+
+  it("ignores pages for missing columns", () => {
+    const state = paginatedState();
+
+    expect(
+      appendKanbanColumnPage(state, "missing", {
+        tasks: [],
+        nextCursor: null,
+        totals: { cards: 0, points: 0 },
+      }),
+    ).toBe(state);
+  });
+});
+
+describe("reconcileKanbanRemoteEvent pagination", () => {
+  it("ignores UPDATE events for tasks that are not loaded", () => {
+    const state = paginatedState();
+
+    expect(
+      reconcileKanbanRemoteEvent(
+        state,
+        {
+          kind: "task",
+          eventType: "UPDATE",
+          task: task("ghost", "col-a", 9000, { points: 100, version: 5 }),
+        },
+        PENDING,
+      ),
+    ).toBeNull();
+    expect(state.tasksById.ghost).toBeUndefined();
+    expect(state.taskTotalsByColumn["col-a"]).toEqual({ cards: 5, points: 20 });
+  });
+
+  it("adds inserted tasks and adjusts totals", () => {
+    const state = paginatedState();
+    const next = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "task",
+        eventType: "INSERT",
+        task: task("p4", "col-b", 2000, { points: 6, version: 1 }),
+      },
+      PENDING,
+    );
+
+    expect(next?.taskIdsByColumn["col-b"]).toEqual(["p3", "p4"]);
+    expect(next?.taskTotalsByColumn["col-b"]).toEqual({ cards: 3, points: 16 });
+    expect(next?.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
+  });
+
+  it("applies loaded task updates and deletes with totals", () => {
+    const state = paginatedState();
+    const updated = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "task",
+        eventType: "UPDATE",
+        task: task("p2", "col-a", 2000, {
+          points: 9,
+          version: 2,
+          updatedAt: "2026-01-05T00:00:00.000Z",
+        }),
+      },
+      PENDING,
+    );
+
+    expect(updated?.taskTotalsByColumn["col-a"]).toEqual({
+      cards: 5,
+      points: 24,
+    });
+    expect(updated?.taskIdsByColumn["col-a"]).toEqual(["p1", "p2"]);
+
+    const deleted = reconcileKanbanRemoteEvent(
+      state,
+      { kind: "task", eventType: "DELETE", taskId: "p3" },
+      PENDING,
+    );
+
+    expect(deleted?.taskTotalsByColumn["col-b"]).toEqual({
+      cards: 1,
+      points: 3,
+    });
+    expect(deleted?.taskIdsByColumn["col-b"]).toEqual([]);
+  });
+
+  it("removes totals and cursor when a column is deleted", () => {
+    const state = paginatedState();
+    const next = reconcileKanbanRemoteEvent(
+      state,
+      { kind: "column", eventType: "DELETE", columnId: "col-a" },
+      PENDING,
+    );
+
+    expect(next?.taskTotalsByColumn).toEqual({
+      "col-b": { cards: 2, points: 10 },
+      "col-empty": { cards: 3, points: 9 },
+    });
+    expect(next?.nextTaskCursorByColumn).toEqual({
+      "col-b": { position: 1000, id: "p3" },
+      "col-empty": { position: 5000, id: "unloaded" },
+    });
+  });
+
+  it("initializes totals and cursor for inserted columns", () => {
+    const state = paginatedState();
+    const next = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "column",
+        eventType: "INSERT",
+        column: column("col-new", 4000, {
+          name: "New",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        }),
+      },
+      PENDING,
+    );
+
+    expect(next?.taskTotalsByColumn["col-new"]).toEqual({
+      cards: 0,
+      points: 0,
+    });
+    expect(next?.nextTaskCursorByColumn["col-new"]).toBeNull();
+    expect(next?.taskTotalsByColumn["col-a"]).toEqual({
+      cards: 5,
+      points: 20,
+    });
+  });
+
+  it("adjusts totals for move broadcasts", () => {
+    const state = paginatedState();
+    const next = reconcileKanbanRemoteEvent(
+      state,
+      {
+        kind: "move",
+        move: {
+          taskId: "p1",
+          toColumnId: "col-b",
+          beforeTaskId: null,
+          afterTaskId: "p3",
+        },
+      },
+      PENDING,
+    );
+
+    expect(next?.taskTotalsByColumn["col-a"]).toEqual({
+      cards: 4,
+      points: 17,
+    });
+    expect(next?.taskTotalsByColumn["col-b"]).toEqual({
+      cards: 3,
+      points: 13,
+    });
+    expect(next?.nextTaskCursorByColumn).toBe(state.nextTaskCursorByColumn);
   });
 });

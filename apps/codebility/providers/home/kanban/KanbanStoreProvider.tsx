@@ -11,7 +11,10 @@ import {
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import { getKanbanSnapshot } from "@/actions/home/kanban/board";
+import {
+  getKanbanColumnPage,
+  getKanbanSnapshot,
+} from "@/actions/home/kanban/board";
 import {
   createColumn as createColumnAction,
   deleteColumn as deleteColumnAction,
@@ -42,6 +45,7 @@ import type {
   TaskFields,
 } from "@/types/home/kanban/optimistic";
 import {
+  appendKanbanColumnPage,
   applyKanbanBoardPatch,
   applyKanbanOptimisticUpdate,
   getKanbanBaseVersion,
@@ -64,6 +68,8 @@ const EMPTY_BOARD_STATE: KanbanBoardState = {
   columnOrder: [],
   tasksById: {},
   taskIdsByColumn: {},
+  taskTotalsByColumn: {},
+  nextTaskCursorByColumn: {},
 };
 
 const DEBOUNCE_MS = 250;
@@ -99,7 +105,7 @@ export interface KanbanStoreApi {
   ) => Promise<KanbanMutationResult>;
   deleteColumn: (columnId: string) => Promise<KanbanMutationResult>;
   applyTaskPatch: (patch: KanbanBoardPatch) => void;
-  setActiveTask: (taskId: string | null) => void;
+  loadMoreTasks: (columnId: string) => Promise<number>;
   setConnection: (connection: KanbanConnection) => void;
   applyRemoteEvent: (event: KanbanRemoteEvent) => void;
   setBroadcastMove: (
@@ -215,7 +221,6 @@ export function KanbanStoreProvider({
     },
   });
 
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [connection, setConnection] = useState<KanbanConnection>("connecting");
   const broadcastRef = useRef<((move: KanbanMoveBroadcast) => void) | null>(
     null,
@@ -236,14 +241,12 @@ export function KanbanStoreProvider({
   const state = useMemo<KanbanState>(
     () => ({
       ...optimisticBoard,
-      activeTaskId,
       pending,
       connection,
       syncing: optimistic.pendingCount > 0,
     }),
     [
       optimisticBoard,
-      activeTaskId,
       pending,
       connection,
       optimistic.pendingCount,
@@ -252,11 +255,56 @@ export function KanbanStoreProvider({
 
   const stateRef = useRef(state);
   const optimisticRef = useRef(optimistic);
+  const loadingColumnPagesRef = useRef<Set<string>>(new Set());
+  const remoteRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const remoteRefreshInFlightRef = useRef(false);
+
+  function refreshFromServer() {
+    if (remoteRefreshInFlightRef.current) return;
+
+    const currentSprintId = stateRef.current.sprintId;
+    if (!currentSprintId) return;
+
+    remoteRefreshInFlightRef.current = true;
+
+    void getKanbanSnapshot(currentSprintId)
+      .then((next) => {
+        if (!next) return;
+        if (Object.keys(optimisticRef.current.pendingMutations).length > 0) {
+          return;
+        }
+        optimisticRef.current.setAuthoritativeState(normalizeKanbanSnapshot(next));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        remoteRefreshInFlightRef.current = false;
+      });
+  }
+
+  function scheduleRemoteRefresh() {
+    if (remoteRefreshTimerRef.current !== null) return;
+
+    remoteRefreshTimerRef.current = setTimeout(() => {
+      remoteRefreshTimerRef.current = null;
+      refreshFromServer();
+    }, 400);
+  }
 
   useEffect(() => {
     stateRef.current = state;
     optimisticRef.current = optimistic;
   }, [state, optimistic]);
+
+  useEffect(() => {
+    return () => {
+      if (remoteRefreshTimerRef.current !== null) {
+        clearTimeout(remoteRefreshTimerRef.current);
+        remoteRefreshTimerRef.current = null;
+      }
+    };
+  }, [boardState.sprintId]);
 
   const [api] = useState<KanbanStoreApi>(() => {
     const enqueue = (payload: KanbanMutationPayload) =>
@@ -339,15 +387,83 @@ export function KanbanStoreProvider({
           return applyKanbanBoardPatch(current, { ...patch, tasks });
         });
       },
-      setActiveTask: (taskId) => {
-        setActiveTaskId(taskId);
+      loadMoreTasks: async (columnId) => {
+        if (loadingColumnPagesRef.current.has(columnId)) return 0;
+
+        const current = stateRef.current;
+        const totals = current.taskTotalsByColumn[columnId];
+        const loadedIds = current.taskIdsByColumn[columnId] ?? [];
+
+        if (
+          !current.sprintId ||
+          !current.columnsById[columnId] ||
+          (totals && loadedIds.length >= totals.cards)
+        ) {
+          return 0;
+        }
+
+        let cursor = current.nextTaskCursorByColumn[columnId] ?? null;
+
+        if (!cursor) {
+          const lastLoadedId = loadedIds[loadedIds.length - 1];
+          const lastTask = lastLoadedId
+            ? current.tasksById[lastLoadedId]
+            : undefined;
+
+          if (lastTask) {
+            cursor = { position: lastTask.position, id: lastTask.id };
+          }
+        }
+
+        if (!cursor) return 0;
+
+        loadingColumnPagesRef.current.add(columnId);
+
+        try {
+          const page = await getKanbanColumnPage({
+            sprintId: current.sprintId,
+            columnId,
+            cursor,
+          });
+
+          if (!page) return 0;
+
+          let added = 0;
+
+          optimisticRef.current.setAuthoritativeState((previous) => {
+            const next = appendKanbanColumnPage(previous, columnId, page);
+            added =
+              (next.taskIdsByColumn[columnId]?.length ?? 0) -
+              (previous.taskIdsByColumn[columnId]?.length ?? 0);
+            return next;
+          });
+
+          return added;
+        } catch {
+          toast.error("Could not load more tasks. Try again.");
+          return 0;
+        } finally {
+          loadingColumnPagesRef.current.delete(columnId);
+        }
       },
       setConnection: (next) => {
         connectionRef.current = next;
         setConnection(next);
       },
       applyRemoteEvent: (event) => {
+        const current = stateRef.current;
+        const unknownTask =
+          event.kind === "task"
+            ? !current.tasksById[
+                event.eventType === "DELETE" ? event.taskId : event.task.id
+              ]
+            : event.kind === "move"
+              ? !current.tasksById[event.move.taskId]
+              : false;
+
         optimisticRef.current.applyRemoteEvent(event);
+
+        if (unknownTask) scheduleRemoteRefresh();
       },
       setBroadcastMove: (broadcast) => {
         broadcastRef.current = broadcast;

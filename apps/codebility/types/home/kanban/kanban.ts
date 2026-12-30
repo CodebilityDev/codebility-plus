@@ -91,6 +91,22 @@ export interface KanbanTask {
   assignee: KanbanTaskAssignee | null;
 }
 
+export interface KanbanTaskTotals {
+  cards: number;
+  points: number;
+}
+
+export interface KanbanTaskCursor {
+  position: number;
+  id: string;
+}
+
+export interface KanbanColumnPage {
+  tasks: KanbanTask[];
+  nextCursor: KanbanTaskCursor | null;
+  totals: KanbanTaskTotals;
+}
+
 export interface KanbanColumn {
   id: string;
   name: string;
@@ -109,6 +125,8 @@ export interface KanbanBoardSnapshot {
   sprintEndAt?: string | null;
   columns: KanbanColumn[];
   tasks: KanbanTask[];
+  taskTotalsByColumn?: Record<string, KanbanTaskTotals>;
+  nextTaskCursorByColumn?: Record<string, KanbanTaskCursor | null>;
 }
 
 export interface KanbanSprintsPageProps {
@@ -154,10 +172,11 @@ export interface KanbanBoardState {
   columnOrder: string[];
   tasksById: Record<string, KanbanTask>;
   taskIdsByColumn: Record<string, string[]>;
+  taskTotalsByColumn: Record<string, KanbanTaskTotals>;
+  nextTaskCursorByColumn: Record<string, KanbanTaskCursor | null>;
 }
 
 export interface KanbanState extends KanbanBoardState {
-  activeTaskId: string | null;
   pending: Record<string, boolean>;
   connection: KanbanConnection;
   syncing: boolean;

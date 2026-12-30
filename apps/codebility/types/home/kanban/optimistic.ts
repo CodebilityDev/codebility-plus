@@ -89,6 +89,7 @@ export interface KanbanBoardPatch {
   removedTaskIds?: string[];
   columns?: KanbanColumn[];
   removedColumnIds?: string[];
+  allowNewTasks?: boolean;
 }
 
 export type KanbanActionData = KanbanBoardPatch | KanbanBoardSnapshot;

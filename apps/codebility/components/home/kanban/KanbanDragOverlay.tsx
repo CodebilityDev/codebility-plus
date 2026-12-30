@@ -1,17 +1,19 @@
 "use client";
 
-import { DragOverlay } from "@dnd-kit/core";
+import { DragOverlay, useDndContext } from "@dnd-kit/core";
 
 import { KanbanTaskCardFace } from "@/components/home/kanban/KanbanTaskCard";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
 
 export default function KanbanDragOverlay() {
+  const { active } = useDndContext();
+  const activeTaskId = active ? String(active.id) : null;
   const activeTask = useKanbanStore((state) =>
-    state.activeTaskId ? state.tasksById[state.activeTaskId] : undefined,
+    activeTaskId ? state.tasksById[activeTaskId] : undefined,
   );
   const activeColumnName = useKanbanStore((state) => {
-    if (!state.activeTaskId) return "";
-    const task = state.tasksById[state.activeTaskId];
+    if (!activeTaskId) return "";
+    const task = state.tasksById[activeTaskId];
     return task ? (state.columnsById[task.columnId]?.name ?? "") : "";
   });
 

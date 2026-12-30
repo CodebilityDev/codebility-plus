@@ -557,7 +557,10 @@ export async function createTask(
     },
   });
 
-  return completeMutation(context.projectId, taskPatch([created]));
+  return completeMutation(context.projectId, {
+    ...taskPatch([created]),
+    allowNewTasks: true,
+  });
 }
 
 export async function updateTask(

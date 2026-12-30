@@ -47,12 +47,14 @@ import type {
   AssigneeOption,
   KanbanAttachmentItem,
   KanbanChecklistItem,
+  KanbanTask,
   NewTaskChecklistInput,
   SkillCategoryOption,
   TaskCardColor,
   TaskPanelData,
   TaskVariant,
 } from "@/types/home/kanban/kanban";
+import type { TaskFields } from "@/types/home/kanban/optimistic";
 import {
   isHtmlDescription,
   legacyHtmlToMarkdown,
@@ -134,6 +136,47 @@ function descriptionToDraft(value: string | null | undefined): string {
   return isHtmlDescription(value) ? legacyHtmlToMarkdown(value) : value;
 }
 
+function taskBaselineFields(task: KanbanTask): TaskFields {
+  const taskVariant = task.taskVariant;
+  const prLink = (task.prLink ?? "").trim();
+
+  return {
+    title: task.title.trim(),
+    description: descriptionToDraft(task.description),
+    priority: task.priority ?? "",
+    difficulty: task.difficulty ?? "",
+    points: DIFFICULTY_POINTS[task.difficulty ?? ""] ?? 0,
+    type: task.type ?? "",
+    skillCategoryId: task.skillCategoryId ?? "",
+    deadline: toDateInput(task.deadline) || undefined,
+    codevId: task.codevId?.length ? task.codevId : undefined,
+    sidekickIds: task.sidekickIds.length > 0 ? task.sidekickIds : undefined,
+    taskVariant,
+    cardColor: normalizeTaskCardColor(task.cardColor),
+    prLink: taskVariant === "developer" && prLink ? prLink : null,
+  };
+}
+
+function sameTaskFieldValue(a: unknown, b: unknown): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+
+  return (
+    a.length === b.length && a.every((value, index) => value === b[index])
+  );
+}
+
+function changedTaskFields(
+  fields: TaskFields,
+  baseline: TaskFields,
+): TaskFields {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key, value]) =>
+        !sameTaskFieldValue(value, baseline[key as keyof TaskFields]),
+    ),
+  );
+}
+
 function isValidHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -171,6 +214,9 @@ export default function TaskCreateDrawer({
     getCachedTaskPanel(cacheKey, task?.updatedAt),
   );
   const cachedTask = cachedPanel?.task ?? task;
+  const baselineRef = useRef<TaskFields | null>(
+    cachedTask ? taskBaselineFields(cachedTask) : null,
+  );
   const [title, setTitle] = useState(() => cachedTask?.title ?? "");
   const [priority, setPriority] = useState(() => cachedTask?.priority ?? "");
   const [difficulty, setDifficulty] = useState(
@@ -276,6 +322,7 @@ export default function TaskCreateDrawer({
           setCardColor(normalizeTaskCardColor(data.task.cardColor));
           setPrLink(data.task.prLink ?? "");
           setDescription(descriptionToDraft(data.task.description));
+          baselineRef.current = taskBaselineFields(data.task);
         }
 
         setSkillCategories(data.skillCategories);
@@ -662,7 +709,13 @@ export default function TaskCreateDrawer({
 
     if (task) {
       invalidateTaskPanel(task.id);
-      void api.updateTask(task.id, fields);
+      void api.updateTask(
+        task.id,
+        changedTaskFields(
+          fields,
+          baselineRef.current ?? taskBaselineFields(task),
+        ),
+      );
       return;
     }
 
@@ -728,6 +781,15 @@ export default function TaskCreateDrawer({
       );
       setCodevId(result.task.codevId ?? "");
       setSidekickIds(result.task.sidekickIds);
+      const base = baselineRef.current ?? taskBaselineFields(task);
+      baselineRef.current = {
+        ...base,
+        codevId: result.task.codevId?.length ? result.task.codevId : undefined,
+        sidekickIds:
+          result.task.sidekickIds.length > 0
+            ? result.task.sidekickIds
+            : undefined,
+      };
       invalidateTaskPanel(task.id);
     } catch {
       setError("Could not assign this task. Try again.");
