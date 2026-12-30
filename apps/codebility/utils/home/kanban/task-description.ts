@@ -955,3 +955,10 @@ export function extractDescriptionImageUrls(
 
   return urls;
 }
+
+export function descriptionToDraft(
+  value: string | null | undefined,
+): string {
+  if (!value) return "";
+  return isHtmlDescription(value) ? legacyHtmlToMarkdown(value) : value;
+}

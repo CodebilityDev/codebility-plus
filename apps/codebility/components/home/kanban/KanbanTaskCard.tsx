@@ -11,6 +11,7 @@ import {
   getKanbanColumnTone,
   KANBAN_COLUMN_DOT_CLASS,
 } from "@/components/home/kanban/kanban-column-meta";
+import { prefetchTaskPanelData } from "@/components/home/kanban/kanban-task-panel-prefetch";
 import {
   getTaskCardColorBackground,
   normalizeTaskCardColor,
@@ -22,17 +23,17 @@ import type {
   TaskCardColor,
 } from "@/types/home/kanban/kanban";
 
-let taskPanelPrefetch: Promise<unknown> | null = null;
+let taskPanelAssetsPrefetch: Promise<unknown> | null = null;
 
-function prefetchTaskPanel() {
-  if (taskPanelPrefetch) return;
+function prefetchTaskPanelAssets() {
+  if (taskPanelAssetsPrefetch) return;
 
-  taskPanelPrefetch = Promise.all([
+  taskPanelAssetsPrefetch = Promise.all([
     import("@/components/home/kanban/TaskCreateDrawer"),
     import("@/components/home/kanban/KanbanMarkdownEditor"),
     import("@/components/home/kanban/TaskAssigneePicker"),
   ]).catch(() => {
-    taskPanelPrefetch = null;
+    taskPanelAssetsPrefetch = null;
   });
 }
 
@@ -280,6 +281,11 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
     [handleClick],
   );
 
+  const handlePrefetchPanel = useCallback(() => {
+    prefetchTaskPanelAssets();
+    prefetchTaskPanelData(taskId, task?.updatedAt ?? null);
+  }, [task?.updatedAt, taskId]);
+
   const dragAttributes = canDrag ? attributes : {};
   const dragListeners = canDrag ? listeners : {};
   const openOnKeyboard = canDrag
@@ -319,8 +325,8 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
       {...dragListeners}
       {...openOnKeyboard}
       onClick={handleClick}
-      onPointerEnter={prefetchTaskPanel}
-      onFocus={prefetchTaskPanel}
+      onPointerEnter={handlePrefetchPanel}
+      onFocus={handlePrefetchPanel}
       aria-label={`Task ${task.title}`}
     >
       <KanbanTaskCardFace
