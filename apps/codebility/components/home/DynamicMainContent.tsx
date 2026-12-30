@@ -12,7 +12,7 @@ export default function DynamicMainContent({
 
   return (
     <main
-      className={`background-lightsection_darksection flex-1 overflow-y-auto overflow-x-hidden pt-14 lg:pt-0 ${marginClass}`}
+      className={`background-lightsection_darksection flex-1 overflow-y-auto overflow-x-hidden pb-[calc(4rem_+_env(safe-area-inset-bottom))] pt-[calc(3.5rem_+_env(safe-area-inset-top))] lg:pb-0 lg:pt-0 ${marginClass}`}
     >
       {children}
     </main>

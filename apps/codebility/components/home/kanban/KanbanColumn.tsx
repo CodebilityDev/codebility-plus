@@ -37,18 +37,26 @@ const KanbanColumn = memo(function KanbanColumn({
   columnId,
   canManage,
   currentUserId,
+  mobile = false,
+  taskIdsOverride,
+  emptyLabel = "No issues",
 }: {
   columnId: string;
   canManage: boolean;
   currentUserId: string | null;
+  mobile?: boolean;
+  taskIdsOverride?: string[];
+  emptyLabel?: string;
 }) {
   const column = useKanbanStore((state) => state.columnsById[columnId]);
-  const taskIds = useKanbanStore(
+  const storedTaskIds = useKanbanStore(
     (state) => state.taskIdsByColumn[columnId] ?? NO_TASKS,
   );
-  const totalCount = useKanbanStore(
-    (state) => state.taskTotalsByColumn[columnId]?.cards ?? taskIds.length,
+  const storedTotalCount = useKanbanStore(
+    (state) => state.taskTotalsByColumn[columnId]?.cards ?? storedTaskIds.length,
   );
+  const taskIds = taskIdsOverride ?? storedTaskIds;
+  const totalCount = taskIdsOverride ? taskIds.length : storedTotalCount;
   const nextCursor = useKanbanStore(
     (state) => state.nextTaskCursorByColumn[columnId] ?? null,
   );
@@ -63,7 +71,9 @@ const KanbanColumn = memo(function KanbanColumn({
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadExhausted, setLoadExhausted] = useState(false);
   const hasMore =
-    !loadExhausted && (nextCursor !== null || totalCount > taskIds.length);
+    !taskIdsOverride &&
+    !loadExhausted &&
+    (nextCursor !== null || totalCount > taskIds.length);
 
   const loadMore = useCallback(async () => {
     if (loadMoreInFlightRef.current || !hasMore) return;
@@ -154,73 +164,78 @@ const KanbanColumn = memo(function KanbanColumn({
       aria-label={`${column.name} column`}
       data-column-color={columnColor}
       style={{ backgroundImage: getColumnColorBackground(columnColor) }}
-      className="flex h-full w-[var(--cb-board-column-width)] shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]"
+      className={cn(
+        "flex h-full shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]",
+        mobile ? "w-full" : "w-[var(--cb-board-column-width)]",
+      )}
     >
-      <div className="flex h-[53px] shrink-0 items-center justify-between gap-[10px] px-[19px] pb-3 pt-[15px]">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
-          />
-          <h2 className="truncate text-[15px] font-semibold leading-[19px] text-gray-900 dark:text-[color:var(--cb-white)]">
-            {column.name}
-          </h2>
-          <span
-            aria-label={`${totalCount} tasks`}
-            className="flex h-[17px] shrink-0 items-center rounded-full bg-black/[0.06] px-2 text-[12px] font-semibold leading-[15px] tabular-nums text-gray-600 dark:bg-[color:var(--cb-board-pill-bg)] dark:text-[color:var(--cb-w60)]"
-          >
-            {totalCount}
-          </span>
-        </div>
-        {canManage ? (
-          <div className="flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              aria-label="Add a task to this column"
-              title="Add task"
-              className={COLUMN_ACTION_CLASS}
-              onClick={() => onOpen("taskCreateDrawer", { columnId })}
+      {!mobile ? (
+        <div className="flex h-[53px] shrink-0 items-center justify-between gap-[10px] px-[19px] pb-3 pt-[15px]">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
+            />
+            <h2 className="truncate text-[15px] font-semibold leading-[19px] text-gray-900 dark:text-[color:var(--cb-white)]">
+              {column.name}
+            </h2>
+            <span
+              aria-label={`${totalCount} tasks`}
+              className="flex h-[17px] shrink-0 items-center rounded-full bg-black/[0.06] px-2 text-[12px] font-semibold leading-[15px] tabular-nums text-gray-600 dark:bg-[color:var(--cb-board-pill-bg)] dark:text-[color:var(--cb-w60)]"
             >
-              <Plus
-                className="h-[18px] w-[18px]"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              aria-label={`Edit column ${column.name}`}
-              title="Edit column"
-              className={COLUMN_ACTION_CLASS}
-              onClick={() =>
-                onOpen("columnCreateDrawer", { boardId, columnId })
-              }
-            >
-              <Palette
-                className="h-[18px] w-[18px]"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              aria-label={`Delete column ${column.name}`}
-              title="Delete column"
-              className={cn(
-                COLUMN_ACTION_CLASS,
-                "hover:bg-red-500/10 hover:text-red-500 dark:hover:bg-red-500/15 dark:hover:text-red-400",
-              )}
-              onClick={() => confirmDeleteColumn(columnId)}
-            >
-              <Trash2
-                className="h-[18px] w-[18px]"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-            </button>
+              {totalCount}
+            </span>
           </div>
-        ) : null}
-      </div>
+          {canManage ? (
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                aria-label="Add a task to this column"
+                title="Add task"
+                className={COLUMN_ACTION_CLASS}
+                onClick={() => onOpen("taskCreateDrawer", { columnId })}
+              >
+                <Plus
+                  className="h-[18px] w-[18px]"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Edit column ${column.name}`}
+                title="Edit column"
+                className={COLUMN_ACTION_CLASS}
+                onClick={() =>
+                  onOpen("columnCreateDrawer", { boardId, columnId })
+                }
+              >
+                <Palette
+                  className="h-[18px] w-[18px]"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete column ${column.name}`}
+                title="Delete column"
+                className={cn(
+                  COLUMN_ACTION_CLASS,
+                  "hover:bg-red-500/10 hover:text-red-500 dark:hover:bg-red-500/15 dark:hover:text-red-400",
+                )}
+                onClick={() => confirmDeleteColumn(columnId)}
+              >
+                <Trash2
+                  className="h-[18px] w-[18px]"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div
         ref={setCardContentRef}
         onScroll={handleScroll}
@@ -229,7 +244,12 @@ const KanbanColumn = memo(function KanbanColumn({
           isOver && "bg-violet-500/[0.04] dark:bg-[color:var(--cb-glass)]",
         )}
       >
-        <div className="flex flex-1 flex-col px-[13px] pb-[23px]">
+        <div
+          className={cn(
+            "flex flex-1 flex-col px-[13px] pb-[23px]",
+            mobile && "pt-3",
+          )}
+        >
           {taskIds.length === 0 ? (
             totalCount > 0 && hasMore ? (
               <div className="flex flex-1 items-center justify-center py-6">
@@ -256,7 +276,7 @@ const KanbanColumn = memo(function KanbanColumn({
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
-                No issues
+                {emptyLabel}
               </div>
             )
           ) : (
@@ -281,6 +301,7 @@ const KanbanColumn = memo(function KanbanColumn({
                       measureRef={virtualizer.measureElement}
                       canManage={canManage}
                       currentUserId={currentUserId}
+                      mobile={mobile}
                     />
                   );
                 })}
@@ -311,6 +332,20 @@ const KanbanColumn = memo(function KanbanColumn({
               ) : null}
             </>
           )}
+          {mobile && canManage ? (
+            <button
+              type="button"
+              onClick={() => onOpen("taskCreateDrawer", { columnId })}
+              className="mt-3 flex h-[72px] w-full shrink-0 items-center justify-center gap-2 rounded-[var(--cb-board-card-radius)] border border-dashed border-gray-300 bg-white/70 text-[14px] font-medium text-gray-600 transition-colors hover:border-[color:var(--cb-violet)] hover:bg-white hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] dark:border-[color:var(--cb-panel-field-border)] dark:bg-[color:var(--cb-glass)] dark:text-[color:var(--cb-w75)] dark:hover:border-[color:var(--cb-violet)] dark:hover:bg-[color:var(--cb-glass-hover)] dark:hover:text-[color:var(--cb-white)]"
+            >
+              <Plus
+                aria-hidden="true"
+                className="h-[18px] w-[18px]"
+                strokeWidth={1.8}
+              />
+              Add task
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

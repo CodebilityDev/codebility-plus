@@ -45,7 +45,7 @@ export default function HomeLayout({ children }: HomeLayoutProps) {
           </div>
         </div>
         <Suspense fallback={null}>
-          <AssistantWidget />
+          <AssistantWidget mobileBottomOffset />
         </Suspense>
         <AssistantWelcome />
       </ThemeProvider>

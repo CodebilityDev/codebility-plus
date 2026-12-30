@@ -3,7 +3,7 @@
 import { memo, useCallback, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { UserRound } from "lucide-react";
+import { MoreHorizontal, UserRound } from "lucide-react";
 
 import { cn } from "@codevs/ui";
 
@@ -113,6 +113,7 @@ interface KanbanTaskCardFaceProps {
   checklistDone?: number;
   pending?: boolean;
   dragging?: boolean;
+  onOpenActions?: () => void;
 }
 
 export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
@@ -127,6 +128,7 @@ export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
   checklistDone = 0,
   pending = false,
   dragging = false,
+  onOpenActions,
 }: KanbanTaskCardFaceProps) {
   const dotClass =
     KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(columnName)];
@@ -155,19 +157,48 @@ export const KanbanTaskCardFace = memo(function KanbanTaskCardFace({
           "rotate-2 shadow-2xl ring-2 ring-[color:var(--cb-focus-border)] motion-reduce:rotate-0",
       )}
     >
-      <div className="flex h-[15px] w-full items-center justify-between gap-2">
-        {ticketCode ? (
-          <span className="truncate text-[12px] font-normal leading-[15px] tracking-[0.04em] text-[color:var(--cb-w40)]">
-            {ticketCode}
-          </span>
-        ) : (
-          <span aria-hidden="true" />
-        )}
-        <span
-          role="img"
-          aria-label={`${columnName} status`}
-          className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
-        />
+      <div className="flex min-h-[15px] w-full items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          {ticketCode ? (
+            <span className="truncate text-[12px] font-normal leading-[15px] tracking-[0.04em] text-[color:var(--cb-w40)]">
+              {ticketCode}
+            </span>
+          ) : null}
+          {onOpenActions ? (
+            <span
+              role="img"
+              aria-label={`${columnName} status`}
+              className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
+            />
+          ) : null}
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          {!onOpenActions ? (
+            <span
+              role="img"
+              aria-label={`${columnName} status`}
+              className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
+            />
+          ) : null}
+          {onOpenActions ? (
+            <button
+              type="button"
+              aria-label={`Task actions for ${title}`}
+              className="-mr-2 -my-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[color:var(--cb-w60)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenActions();
+              }}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <MoreHorizontal
+                aria-hidden="true"
+                className="h-4 w-4"
+                strokeWidth={1.8}
+              />
+            </button>
+          ) : null}
+        </span>
       </div>
       <div className="flex w-full flex-col pb-[10px] pt-2">
         <p className="line-clamp-2 break-words text-[15px] font-medium leading-[22px] text-[color:var(--cb-white)]">
@@ -229,6 +260,7 @@ interface KanbanTaskCardProps {
   measureRef: (node: Element | null) => void;
   canManage: boolean;
   currentUserId: string | null;
+  mobile?: boolean;
 }
 
 const KanbanTaskCard = memo(function KanbanTaskCard({
@@ -240,6 +272,7 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
   measureRef,
   canManage,
   currentUserId,
+  mobile = false,
 }: KanbanTaskCardProps) {
   const task = useKanbanStore((state) => state.tasksById[taskId]);
   const pending = useKanbanStore((state) => state.pending[taskId] ?? false);
@@ -249,7 +282,8 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
       task &&
       (task.codevId === currentUserId || task.sidekickIds.includes(currentUserId)),
   );
-  const canDrag = canManage || isAssigned;
+  const canEdit = canManage || isAssigned;
+  const canDrag = !mobile && canEdit;
   const {
     attributes,
     listeners,
@@ -285,6 +319,10 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
     prefetchTaskPanelAssets();
     prefetchTaskPanelData(taskId, task?.updatedAt ?? null);
   }, [task?.updatedAt, taskId]);
+
+  const handleOpenActions = useCallback(() => {
+    onOpen("taskActionsDrawer", { taskId });
+  }, [onOpen, taskId]);
 
   const dragAttributes = canDrag ? attributes : {};
   const dragListeners = canDrag ? listeners : {};
@@ -340,6 +378,7 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         checklistTotal={task.checklistTotal ?? 0}
         checklistDone={task.checklistDone ?? 0}
         pending={pending}
+        onOpenActions={mobile && canEdit ? handleOpenActions : undefined}
       />
     </li>
   );

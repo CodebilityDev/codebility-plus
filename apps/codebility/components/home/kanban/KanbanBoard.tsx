@@ -25,11 +25,13 @@ import EmptyState from "@/components/global/feedback/EmptyState";
 import KanbanBoardSkeleton from "@/components/home/kanban/KanbanBoardSkeleton";
 import KanbanColumn from "@/components/home/kanban/KanbanColumn";
 import KanbanDragOverlay from "@/components/home/kanban/KanbanDragOverlay";
+import KanbanMobileBoard from "@/components/home/kanban/KanbanMobileBoard";
 import {
   COLUMN_GAP,
   COLUMN_STRIDE,
   useKanbanColumnVirtualizer,
 } from "@/hooks/home/kanban/use-kanban-column-virtualizer";
+import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 import {
   useKanbanStore,
   useKanbanStoreApi,
@@ -72,6 +74,7 @@ export default function KanbanBoard({
 }) {
   const columnOrder = useKanbanStore((state) => state.columnOrder);
   const api = useKanbanStoreApi();
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [dragColumns, setDragColumns] = useState<{
     active: string | null;
     over: string | null;
@@ -172,45 +175,54 @@ export default function KanbanBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div
-        ref={scrollRef}
-        className="kanban-scrollbar relative flex min-h-0 w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden px-4 pb-4 lg:px-10"
-        aria-label="Kanban board"
-      >
-        <div
-          ref={stripRef}
-          className="relative h-full shrink-0"
-          style={{
-            width: Math.max(totalSize - COLUMN_GAP, 0),
-          }}
-        >
-          {indexes.map((index) => {
-            const columnId = columnOrder[index];
-            if (!columnId) {
-              return null;
-            }
-            return (
-              <div
-                key={columnId}
-                className="absolute top-0 h-full w-[var(--cb-board-column-width)]"
-                style={{ left: index * COLUMN_STRIDE }}
-              >
-                <KanbanColumn
-                  columnId={columnId}
-                  canManage={canManage}
-                  currentUserId={currentUserId}
-                />
+      {isDesktop ? (
+        <>
+          <div
+            ref={scrollRef}
+            className="kanban-scrollbar relative flex min-h-0 w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden px-4 pb-4 lg:px-10"
+            aria-label="Kanban board"
+          >
+            <div
+              ref={stripRef}
+              className="relative h-full shrink-0"
+              style={{
+                width: Math.max(totalSize - COLUMN_GAP, 0),
+              }}
+            >
+              {indexes.map((index) => {
+                const columnId = columnOrder[index];
+                if (!columnId) {
+                  return null;
+                }
+                return (
+                  <div
+                    key={columnId}
+                    className="absolute top-0 h-full w-[var(--cb-board-column-width)]"
+                    style={{ left: index * COLUMN_STRIDE }}
+                  >
+                    <KanbanColumn
+                      columnId={columnId}
+                      canManage={canManage}
+                      currentUserId={currentUserId}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            {indexes.length === 0 ? (
+              <div className="absolute inset-0 px-4 pb-4">
+                <KanbanBoardSkeleton />
               </div>
-            );
-          })}
-        </div>
-        {indexes.length === 0 ? (
-          <div className="absolute inset-0 px-4 pb-4">
-            <KanbanBoardSkeleton />
+            ) : null}
           </div>
-        ) : null}
-      </div>
-      <KanbanDragOverlay />
+          <KanbanDragOverlay />
+        </>
+      ) : (
+        <KanbanMobileBoard
+          canManage={canManage}
+          currentUserId={currentUserId}
+        />
+      )}
     </DndContext>
   );
 }

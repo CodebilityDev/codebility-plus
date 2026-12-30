@@ -21,6 +21,7 @@ export type ModalType =
   | "projectCreateDrawer"
   | "sprintCreateDrawer"
   | "taskCreateDrawer"
+  | "taskActionsDrawer"
   | "columnCreateDrawer";
 
 export interface ModalStore {

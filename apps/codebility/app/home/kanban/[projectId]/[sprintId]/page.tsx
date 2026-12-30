@@ -81,7 +81,7 @@ function formatSprintRange(
 
 export default function KanbanBoardPage({ params }: KanbanBoardPageProps) {
   return (
-    <div className="relative isolate flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="kanban-mobile-board-page relative isolate flex min-h-0 flex-col overflow-hidden lg:h-full">
       <Suspense fallback={<KanbanBoardPageSkeleton />}>
         <KanbanBoardContent params={params} />
       </Suspense>
@@ -137,7 +137,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
         aria-hidden="true"
         className="pointer-events-none absolute left-[542px] top-[-470px] z-0 hidden h-[800px] w-[800px] rounded-full bg-[image:var(--cb-board-ambient)] dark:block"
       />
-      <div className="relative z-[1] shrink-0 px-4 pb-[22px] pt-4 lg:px-10 lg:pt-7">
+      <div className="relative z-[1] hidden shrink-0 px-4 pb-[22px] pt-4 lg:block lg:px-10 lg:pt-7">
         <KanbanBreadcrumb
           items={[
             { label: "Kanban", href: pathsConfig.app.kanban },
