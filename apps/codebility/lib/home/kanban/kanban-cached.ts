@@ -17,7 +17,7 @@ import {
   COLUMN_COLUMNS,
   PROJECT_COLUMNS,
   SPRINT_COLUMNS,
-  TASK_DETAIL_COLUMNS,
+  TASK_BOARD_COLUMNS,
 } from "@/constants/home/kanban/kanban";
 import {
   CACHE_TAGS,
@@ -26,6 +26,7 @@ import {
 } from "@/lib/global/cache-tags";
 import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
+import { logPerf } from "@/lib/global/timing";
 import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
 
@@ -140,14 +141,21 @@ export async function getBoard(
   cacheLife("hours");
   cacheTag(kanbanBoardTag(projectId));
 
-  return loadBoardSnapshot(await createClientServerComponent(), sprintId);
+  const startedAt = performance.now();
+  const snapshot = await loadBoardSnapshot(
+    await createClientServerComponent(),
+    sprintId,
+  );
+
+  logPerf("board.snapshot", startedAt);
+
+  return snapshot;
 }
 
 type KanbanTaskRow = Pick<
   Database["public"]["Tables"]["tasks"]["Row"],
   | "id"
   | "title"
-  | "description"
   | "kanban_column_id"
   | "position"
   | "priority"
@@ -169,166 +177,125 @@ type KanbanTaskRow = Pick<
 
 const TASKS_PER_COLUMN = 15;
 
-async function hydrateTaskRows(
-  supabase: KanbanClient,
-  taskRows: KanbanTaskRow[],
-): Promise<KanbanTask[]> {
-  const rows = taskRows.filter((task) => task.kanban_column_id);
-  const taskIds = rows.map((task) => task.id);
-  const assigneeIds = [
-    ...new Set(
-      rows
-        .map((task) => task.codev_id)
-        .filter((id): id is string => id !== null),
-    ),
-  ];
+interface EmbeddedTaskRow extends KanbanTaskRow {
+  task_ticket_codes?: { ticket_code: string | null }[] | null;
+  codev?: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    image_url: string | null;
+    display_position: string | null;
+  } | null;
+  task_checklist_items?: { done: boolean }[] | null;
+}
 
-  const [ticketCodesResult, assigneesResult, checklistProgressResult] =
-    await Promise.all([
-    taskIds.length > 0
-      ? supabase
-          .from("task_ticket_codes")
-          .select("task_id, ticket_code")
-          .in("task_id", taskIds)
-      : null,
-    assigneeIds.length > 0
-      ? supabase
-          .from("codev")
-          .select("id, first_name, last_name, image_url, display_position")
-          .in("id", assigneeIds)
-      : null,
-      taskIds.length > 0
-        ? supabase
-            .from("task_checklist_items")
-            .select("task_id, done")
-            .in("task_id", taskIds)
-        : null,
-  ]);
+interface EmbeddedColumnRow {
+  id: string;
+  name: string;
+  position: number;
+  updated_at: string | null;
+  color: string;
+}
 
-  if (ticketCodesResult?.error) throw ticketCodesResult.error;
-  if (assigneesResult?.error) throw assigneesResult.error;
-  if (checklistProgressResult?.error) throw checklistProgressResult.error;
+interface EmbeddedProjectRow {
+  id: string;
+  name: string;
+  status: string | null;
+  project_code: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  kanban_display: boolean | null;
+}
 
-  const ticketCodeByTaskId = new Map<string, string>();
+interface EmbeddedSprintRow {
+  id: string;
+  name: string | null;
+  start_at: string;
+  end_at: string;
+  board_id: string | null;
+  project_id: string | null;
+  kanban_boards: {
+    id: string;
+    name: string;
+    project_id: string | null;
+    kanban_columns: EmbeddedColumnRow[] | null;
+    projects: EmbeddedProjectRow | null;
+  } | null;
+}
 
-  for (const row of ticketCodesResult?.data ?? []) {
-    if (row.task_id && row.ticket_code && !ticketCodeByTaskId.has(row.task_id)) {
-      ticketCodeByTaskId.set(row.task_id, row.ticket_code);
-    }
-  }
+const BOARD_SPRINT_SELECT = `${SPRINT_COLUMNS}, kanban_boards!kanban_sprints_board_id_fkey(${BOARD_COLUMNS}, kanban_columns(${COLUMN_COLUMNS}), projects!kanban_boards_project_id_fkey(${PROJECT_COLUMNS}))`;
 
-  const assigneeById = new Map<string, KanbanTaskAssignee>();
+const BOARD_TASK_SELECT = `${TASK_BOARD_COLUMNS}, task_ticket_codes(ticket_code), codev!tasks_codev_id_fkey(id, first_name, last_name, image_url, display_position), task_checklist_items(done)`;
 
-  for (const row of assigneesResult?.data ?? []) {
-    assigneeById.set(row.id, {
-      id: row.id,
-      firstName: row.first_name,
-      lastName: row.last_name,
-      imageUrl: row.image_url,
-      displayPosition: row.display_position,
-    });
-  }
+function hydrateTaskRows(taskRows: EmbeddedTaskRow[]): KanbanTask[] {
+  return taskRows.flatMap((task) => {
+    if (!task.kanban_column_id) return [];
 
-  const checklistProgressByTaskId = new Map<
-    string,
-    { done: number; total: number }
-  >();
+    const checklist = task.task_checklist_items ?? [];
+    const ticketCode = task.task_ticket_codes?.find((row) => row.ticket_code);
+    const assignee: KanbanTaskAssignee | null =
+      task.codev_id && task.codev
+        ? {
+            id: task.codev.id,
+            firstName: task.codev.first_name,
+            lastName: task.codev.last_name,
+            imageUrl: task.codev.image_url,
+            displayPosition: task.codev.display_position,
+          }
+        : null;
 
-  for (const row of checklistProgressResult?.data ?? []) {
-    if (!row.task_id) continue;
-
-    const current = checklistProgressByTaskId.get(row.task_id) ?? {
-      done: 0,
-      total: 0,
-    };
-
-    current.total += 1;
-    if (row.done) current.done += 1;
-    checklistProgressByTaskId.set(row.task_id, current);
-  }
-
-  return rows.flatMap((task) =>
-    task.kanban_column_id
-      ? [
-          {
-            id: task.id,
-            title: task.title,
-            description: task.description,
-            columnId: task.kanban_column_id,
-            position: task.position,
-            priority: task.priority,
-            codevId: task.codev_id,
-            dueDate: task.due_date,
-            updatedAt: task.updated_at,
-            version: task.version,
-            difficulty: task.difficulty,
-            points: task.points,
-            type: task.type,
-            skillCategoryId: task.skill_category_id,
-            deadline: task.deadline,
-            sidekickIds: task.sidekick_ids ?? [],
-            prLink: task.pr_link ?? null,
-            taskVariant:
-              task.task_variant === "developer" ? "developer" : "regular",
-            cardColor: normalizeTaskCardColor(task.card_color),
-            labels: task.labels,
-            ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
-            checklistTotal: checklistProgressByTaskId.get(task.id)?.total ?? 0,
-            checklistDone: checklistProgressByTaskId.get(task.id)?.done ?? 0,
-            assignee: task.codev_id
-              ? (assigneeById.get(task.codev_id) ?? null)
-              : null,
-          },
-        ]
-      : [],
-  );
+    return [
+      {
+        id: task.id,
+        title: task.title,
+        description: null,
+        columnId: task.kanban_column_id,
+        position: task.position,
+        priority: task.priority,
+        codevId: task.codev_id,
+        dueDate: task.due_date,
+        updatedAt: task.updated_at,
+        version: task.version,
+        difficulty: task.difficulty,
+        points: task.points,
+        type: task.type,
+        skillCategoryId: task.skill_category_id,
+        deadline: task.deadline,
+        sidekickIds: task.sidekick_ids ?? [],
+        prLink: task.pr_link ?? null,
+        taskVariant:
+          task.task_variant === "developer" ? "developer" : "regular",
+        cardColor: normalizeTaskCardColor(task.card_color),
+        labels: task.labels,
+        ticketCode: ticketCode?.ticket_code ?? null,
+        checklistTotal: checklist.length,
+        checklistDone: checklist.filter((item) => item.done).length,
+        assignee,
+      },
+    ];
+  });
 }
 
 export async function loadBoardSnapshot(
   supabase: KanbanClient,
   sprintId: string,
 ): Promise<KanbanBoardSnapshot | null> {
-  const { data: sprint, error: sprintError } = await supabase
+  const { data: sprintRow, error: sprintError } = await supabase
     .from("kanban_sprints")
-    .select(SPRINT_COLUMNS)
+    .select(BOARD_SPRINT_SELECT)
     .eq("id", sprintId)
     .maybeSingle();
 
   if (sprintError) throw sprintError;
-  if (!sprint?.board_id) return null;
+  const sprint = sprintRow as unknown as EmbeddedSprintRow | null;
+  const board = sprint?.kanban_boards;
 
-  const projectPromise = sprint.project_id
-    ? supabase
-        .from("projects")
-        .select(PROJECT_COLUMNS)
-        .eq("id", sprint.project_id)
-        .maybeSingle()
-    : Promise.resolve({ data: null, error: null });
+  if (!sprint || !board) return null;
 
-  const [boardResult, columnsResult, projectResult] = await Promise.all([
-    supabase
-      .from("kanban_boards")
-      .select(BOARD_COLUMNS)
-      .eq("id", sprint.board_id)
-      .maybeSingle(),
-    supabase
-      .from("kanban_columns")
-      .select(COLUMN_COLUMNS)
-      .eq("board_id", sprint.board_id)
-      .order("position", { ascending: true }),
-    projectPromise,
-  ]);
-
-  if (boardResult.error) throw boardResult.error;
-  if (!boardResult.data) return null;
-  if (columnsResult.error) throw columnsResult.error;
-  if (projectResult.error) throw projectResult.error;
-
-  const board = boardResult.data;
   const projectId = sprint.project_id ?? board.project_id;
   if (!projectId) return null;
 
-  let project = projectResult.data;
+  let project = board.projects;
 
   if (!project) {
     const { data: fallbackProject, error: projectError } = await supabase
@@ -343,13 +310,15 @@ export async function loadBoardSnapshot(
 
   if (!project) return null;
 
-  const columns = columnsResult.data.map((column) => ({
-    id: column.id,
-    name: column.name,
-    position: column.position,
-    updatedAt: column.updated_at,
-    color: normalizeColumnColor(column.color),
-  }));
+  const columns = [...(board.kanban_columns ?? [])]
+    .sort((first, second) => first.position - second.position)
+    .map((column) => ({
+      id: column.id,
+      name: column.name,
+      position: column.position,
+      updatedAt: column.updated_at,
+      color: normalizeColumnColor(column.color),
+    }));
   const columnIds = columns.map((column) => column.id);
   const [totalsByColumn, pageResults] = await Promise.all([
     columnIds.length > 0
@@ -359,7 +328,7 @@ export async function loadBoardSnapshot(
       columnIds.map((columnId) =>
         supabase
           .from("tasks")
-          .select(TASK_DETAIL_COLUMNS)
+          .select(BOARD_TASK_SELECT)
           .eq("kanban_column_id", columnId)
           .eq("is_archive", false)
           .order("position", { ascending: true })
@@ -374,10 +343,13 @@ export async function loadBoardSnapshot(
   }
 
   const pageRowsByColumn = new Map(
-    columnIds.map((columnId, index) => [columnId, pageResults[index]?.data ?? []]),
+    columnIds.map((columnId, index) => [
+      columnId,
+      (pageResults[index]?.data ?? []) as unknown as EmbeddedTaskRow[],
+    ]),
   );
   const allRows = [...pageRowsByColumn.values()].flat();
-  const tasks = await hydrateTaskRows(supabase, allRows);
+  const tasks = hydrateTaskRows(allRows);
   const taskTotalsByColumn: Record<string, KanbanTaskTotals> = {};
   const nextTaskCursorByColumn: Record<string, KanbanTaskCursor | null> = {};
 
@@ -416,7 +388,7 @@ export async function loadKanbanColumnPage(
 ): Promise<KanbanColumnPage> {
   let query = supabase
     .from("tasks")
-    .select(TASK_DETAIL_COLUMNS)
+    .select(BOARD_TASK_SELECT)
     .eq("kanban_column_id", columnId)
     .eq("is_archive", false);
 
@@ -437,8 +409,8 @@ export async function loadKanbanColumnPage(
 
   if (rowsResult.error) throw rowsResult.error;
 
-  const rows = rowsResult.data;
-  const tasks = await hydrateTaskRows(supabase, rows);
+  const rows = rowsResult.data as unknown as EmbeddedTaskRow[];
+  const tasks = hydrateTaskRows(rows);
   const lastRow = rows[rows.length - 1];
 
   return {

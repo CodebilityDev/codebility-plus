@@ -1,5 +1,5 @@
 import { getCurrentCodev } from "@/lib/global/current-codev";
-import { readHomeAccess } from "@/lib/home/proxy-access";
+import { readProxyAccess } from "@/lib/global/read-proxy-access";
 import { getCachedSidebarData } from "@/lib/home/sidebar-cached";
 
 import LeftSidebarClient from "@/components/home/LeftSidebarClient";
@@ -7,7 +7,7 @@ import LeftSidebarClient from "@/components/home/LeftSidebarClient";
 export default async function HomeSidebar() {
   const [currentUser, access] = await Promise.all([
     getCurrentCodev(),
-    readHomeAccess(),
+    readProxyAccess(),
   ]);
   const sidebarData = await getCachedSidebarData(access);
 
