@@ -8,6 +8,11 @@ import type {
   UpdateColumnPayload,
 } from "@/types/home/kanban/optimistic";
 import { COLUMN_COLUMNS } from "@/constants/home/kanban/kanban";
+import {
+  COLUMN_COLOR_IDS,
+  DEFAULT_COLUMN_COLOR,
+  normalizeColumnColor,
+} from "@/constants/home/kanban/column-colors";
 import { authorize } from "@/lib/global/authorize";
 import { assertKanbanManager, getKanbanAccess } from "@/lib/home/kanban/permissions";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
@@ -32,6 +37,7 @@ const createColumnActionSchema = z.object({
     sprintId: z.string().min(1),
     columnId: z.string().min(1),
     name: columnNameSchema,
+    color: z.enum(COLUMN_COLOR_IDS).optional(),
   }),
 });
 
@@ -43,6 +49,7 @@ const updateColumnActionSchema = z.object({
     sprintId: z.string().min(1),
     columnId: z.string().min(1),
     name: columnNameSchema,
+    color: z.enum(COLUMN_COLOR_IDS).optional(),
   }),
 });
 
@@ -61,6 +68,7 @@ function columnPatch(row: {
   name: string;
   position: number;
   updated_at: string | null;
+  color: string;
 }): KanbanBoardPatch {
   return {
     columns: [
@@ -69,6 +77,7 @@ function columnPatch(row: {
         name: row.name,
         position: row.position,
         updatedAt: row.updated_at,
+        color: normalizeColumnColor(row.color),
       },
     ],
   };
@@ -133,6 +142,7 @@ export async function createColumn(
       board_id: context.boardId,
       name: payload.name,
       position,
+      color: payload.color ?? DEFAULT_COLUMN_COLOR,
     })
     .select(COLUMN_COLUMNS)
     .single();
@@ -206,9 +216,17 @@ export async function updateColumn(
     return conflictResult(supabase, payload.sprintId);
   }
 
+  const update: {
+    name: string;
+    updated_at: string;
+    color?: string;
+  } = { name: payload.name, updated_at: new Date().toISOString() };
+
+  if (payload.color !== undefined) update.color = payload.color;
+
   const baseQuery = supabase
     .from("kanban_columns")
-    .update({ name: payload.name, updated_at: new Date().toISOString() })
+    .update(update)
     .eq("id", payload.columnId)
     .eq("board_id", context.boardId);
 

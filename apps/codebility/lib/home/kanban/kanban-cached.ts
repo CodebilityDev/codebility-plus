@@ -27,6 +27,7 @@ import {
 import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
+import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
 
 type KanbanClient = SupabaseClient<Database>;
 
@@ -319,6 +320,7 @@ export async function loadBoardSnapshot(
     name: column.name,
     position: column.position,
     updatedAt: column.updated_at,
+    color: normalizeColumnColor(column.color),
   }));
   const columnIds = columns.map((column) => column.id);
   const [totalsByColumn, pageResults] = await Promise.all([

@@ -1,6 +1,7 @@
 import type {
   KanbanBoardSnapshot,
   KanbanColumn,
+  KanbanColumnColor,
   KanbanTask,
   NewTaskChecklistInput,
   TaskCardColor,
@@ -60,6 +61,7 @@ export interface CreateColumnPayload {
   sprintId: string;
   columnId: string;
   name: string;
+  color?: KanbanColumnColor;
 }
 
 export interface UpdateColumnPayload {
@@ -67,6 +69,7 @@ export interface UpdateColumnPayload {
   sprintId: string;
   columnId: string;
   name: string;
+  color?: KanbanColumnColor;
 }
 
 export interface DeleteColumnPayload {

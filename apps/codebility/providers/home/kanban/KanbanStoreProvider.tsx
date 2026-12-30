@@ -32,6 +32,7 @@ import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type {
   KanbanBoardSnapshot,
   KanbanBoardState,
+  KanbanColumnColor,
   KanbanConnection,
   KanbanState,
   NewTaskChecklistInput,
@@ -103,10 +104,14 @@ export interface KanbanStoreApi {
     fields: TaskFields,
   ) => Promise<KanbanMutationResult>;
   deleteTask: (taskId: string) => Promise<KanbanMutationResult>;
-  createColumn: (name: string) => Promise<KanbanMutationResult>;
+  createColumn: (
+    name: string,
+    color?: KanbanColumnColor,
+  ) => Promise<KanbanMutationResult>;
   renameColumn: (
     columnId: string,
     name: string,
+    color?: KanbanColumnColor,
   ) => Promise<KanbanMutationResult>;
   deleteColumn: (columnId: string) => Promise<KanbanMutationResult>;
   applyTaskPatch: (patch: KanbanBoardPatch) => void;
@@ -455,19 +460,21 @@ export function KanbanStoreProvider({
           sprintId: stateRef.current.sprintId,
           taskId,
         }),
-      createColumn: (name) =>
+      createColumn: (name, color) =>
         enqueue({
           kind: "createColumn",
           sprintId: stateRef.current.sprintId,
           columnId: crypto.randomUUID(),
           name,
+          ...(color !== undefined ? { color } : {}),
         }),
-      renameColumn: (columnId, name) =>
+      renameColumn: (columnId, name, color) =>
         enqueue({
           kind: "updateColumn",
           sprintId: stateRef.current.sprintId,
           columnId,
           name,
+          ...(color !== undefined ? { color } : {}),
         }),
       deleteColumn: (columnId) =>
         enqueue({

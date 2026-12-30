@@ -2,13 +2,18 @@
 
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStoreApi } from "@/providers/home/kanban/KanbanStoreProvider";
+import type { KanbanColumnColor } from "@/types/home/kanban/kanban";
 
 export function useColumnActions() {
   const api = useKanbanStoreApi();
   const onOpen = useModal((state) => state.onOpen);
 
-  async function renameColumn(columnId: string, name: string) {
-    await api.renameColumn(columnId, name);
+  async function renameColumn(
+    columnId: string,
+    name: string,
+    color?: KanbanColumnColor,
+  ) {
+    await api.renameColumn(columnId, name, color);
   }
 
   function confirmDeleteColumn(columnId: string) {

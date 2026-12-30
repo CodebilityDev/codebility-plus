@@ -157,6 +157,12 @@
   --cb-board-card-teal: linear-gradient(161.57deg, #12313a 0%, #0e7490 100%);
   --cb-board-card-amber: linear-gradient(161.57deg, #3a2a12 0%, #b45309 100%);
   --cb-board-card-rose: linear-gradient(161.57deg, #3b1b2b 0%, #be185d 100%);
+  --cb-board-column-default: none;
+  --cb-board-column-blue: linear-gradient(180deg, rgb(37 99 235 / 0.24) 0%, rgb(37 99 235 / 0.06) 100%);
+  --cb-board-column-violet: linear-gradient(180deg, rgb(124 58 237 / 0.24) 0%, rgb(124 58 237 / 0.06) 100%);
+  --cb-board-column-teal: linear-gradient(180deg, rgb(14 116 144 / 0.26) 0%, rgb(14 116 144 / 0.06) 100%);
+  --cb-board-column-amber: linear-gradient(180deg, rgb(180 83 9 / 0.24) 0%, rgb(180 83 9 / 0.06) 100%);
+  --cb-board-column-rose: linear-gradient(180deg, rgb(190 24 93 / 0.24) 0%, rgb(190 24 93 / 0.06) 100%);
   --cb-board-ambient: radial-gradient(44.33% 44.33% at 50% 50%, rgb(147 71 255 / 0.18) 0%, rgb(147 71 255 / 0) 100%);
   --cb-board-stats-gradient: linear-gradient(135deg, rgb(244 244 244 / 0.07) 0%, rgb(244 244 244 / 0.02) 100%);
   --cb-board-review: #FCD34D;

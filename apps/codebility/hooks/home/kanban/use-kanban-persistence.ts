@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { PendingMutations } from "@/types/global/optimistic-sync";
 import type { KanbanBoardState } from "@/types/home/kanban/kanban";
@@ -167,6 +167,8 @@ export function useKanbanPersistence(
     writeEnabled,
   } = options;
   const [hydration, setHydration] = useState<KanbanHydration | null>(null);
+  const hadPendingRef = useRef(false);
+  const writeChainRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (userId === null) return;
@@ -205,18 +207,31 @@ export function useKanbanPersistence(
     if (state.sprintId !== sprintId || state.boardId !== boardId) return;
     if (!canUseIndexedDb()) return;
 
-    const timer = setTimeout(() => {
-      const record = buildKanbanBoardCacheRecord({
-        userId,
-        boardId,
-        projectId,
-        sprintId,
-        state,
-        pendingMutations,
-      });
+    const record = buildKanbanBoardCacheRecord({
+      userId,
+      boardId,
+      projectId,
+      sprintId,
+      state,
+      pendingMutations,
+    });
+    const hasPending = record.pending.length > 0;
+    const writeImmediately = hasPending || hadPendingRef.current;
 
-      void writeCachedRecord(record).catch(() => undefined);
-    }, WRITE_DEBOUNCE_MS);
+    hadPendingRef.current = hasPending;
+
+    const enqueueWrite = () => {
+      writeChainRef.current = writeChainRef.current
+        .then(() => writeCachedRecord(record))
+        .catch(() => undefined);
+    };
+
+    if (writeImmediately) {
+      enqueueWrite();
+      return;
+    }
+
+    const timer = setTimeout(enqueueWrite, WRITE_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
   }, [

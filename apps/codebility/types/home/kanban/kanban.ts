@@ -8,6 +8,8 @@ export type TaskCardColor =
   | "amber"
   | "rose";
 
+export type KanbanColumnColor = TaskCardColor;
+
 export interface KanbanTaskAssignee {
   id: string;
   firstName: string;
@@ -112,6 +114,7 @@ export interface KanbanColumn {
   name: string;
   position: number;
   updatedAt: string | null;
+  color?: KanbanColumnColor;
 }
 
 export interface KanbanBoardSnapshot {

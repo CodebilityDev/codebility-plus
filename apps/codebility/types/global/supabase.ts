@@ -1947,6 +1947,7 @@ export interface Database {
       kanban_columns: {
         Row: {
           board_id: string | null
+          color: string
           created_at: string | null
           id: string
           name: string
@@ -1955,6 +1956,7 @@ export interface Database {
         }
         Insert: {
           board_id?: string | null
+          color?: string
           created_at?: string | null
           id?: string
           name: string
@@ -1963,6 +1965,7 @@ export interface Database {
         }
         Update: {
           board_id?: string | null
+          color?: string
           created_at?: string | null
           id?: string
           name?: string
