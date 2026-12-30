@@ -54,11 +54,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'pnpm'
 
-      # Enhanced caching strategy
-      - name: Cache node_modules
-        uses: actions/cache@v4
+      - name: Restore node_modules cache
+        id: node-modules-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             node_modules
@@ -87,11 +86,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Save node_modules cache
+        if: steps.node-modules-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+
       # Fails on new lint errors and on folder-boundary violations (see AGENTS.md).
       - name: Lint Codebility
         run: pnpm --filter codebility lint
 
-      # Runs the unit tests that CI previously skipped, including the assistant suite.
+      # Runs the full Vitest unit and component suite, including the assistant tests.
       - name: Unit and component tests (Vitest)
         run: pnpm --filter codebility test:unit
 
