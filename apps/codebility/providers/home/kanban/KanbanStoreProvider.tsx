@@ -26,6 +26,7 @@ import {
   moveTask as moveTaskAction,
   updateTask as updateTaskAction,
 } from "@/actions/home/kanban/tasks";
+import { useKanbanPersistence } from "@/hooks/home/kanban/use-kanban-persistence";
 import { useOptimisticSync } from "@/hooks/use-optimistic-sync";
 import type { OptimisticActionInput } from "@/types/global/optimistic-sync";
 import type {
@@ -73,6 +74,10 @@ const EMPTY_BOARD_STATE: KanbanBoardState = {
 };
 
 const DEBOUNCE_MS = 250;
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
 
 export interface KanbanMoveInput {
   taskId: string;
@@ -145,9 +150,11 @@ async function executeKanbanMutation(
 
 export function KanbanStoreProvider({
   snapshot,
+  userId,
   children,
 }: {
   snapshot: KanbanBoardSnapshot | null;
+  userId: string | null;
   children: ReactNode;
 }) {
   const boardState = useMemo(
@@ -157,7 +164,26 @@ export function KanbanStoreProvider({
   const { sprintId } = boardState;
   const missedRemoteRef = useRef(false);
   const needsRevalidateRef = useRef(false);
+  const hasConnectedOnceRef = useRef(false);
   const connectionRef = useRef<KanbanConnection>("connecting");
+  const offlineWaitersRef = useRef<
+    Map<() => void, (online: boolean) => void>
+  >(new Map());
+
+  function waitForOnline(): Promise<boolean> {
+    if (!isBrowserOffline()) return Promise.resolve(true);
+
+    return new Promise<boolean>((resolve) => {
+      const onOnline = () => {
+        offlineWaitersRef.current.delete(onOnline);
+        window.removeEventListener("online", onOnline);
+        resolve(true);
+      };
+
+      offlineWaitersRef.current.set(onOnline, resolve);
+      window.addEventListener("online", onOnline, { once: true });
+    });
+  }
 
   const optimistic = useOptimisticSync<
     KanbanBoardState,
@@ -169,7 +195,24 @@ export function KanbanStoreProvider({
     state: boardState,
     optimisticUpdate: applyKanbanOptimisticUpdate,
     execute: async (input) => {
-      const result = await executeKanbanMutation(input);
+      if (!(await waitForOnline())) {
+        throw new Error("Connection closed");
+      }
+
+      let result: KanbanMutationResult;
+
+      try {
+        result = await executeKanbanMutation(input);
+      } catch (error) {
+        if (!isBrowserOffline()) throw error;
+        if (!(await waitForOnline())) throw error;
+        result = await executeKanbanMutation(input);
+      }
+
+      if (!result.ok && isBrowserOffline()) {
+        if (!(await waitForOnline())) return result;
+        result = await executeKanbanMutation(input);
+      }
 
       if (result.ok) {
         if (result.data === undefined) {
@@ -221,6 +264,17 @@ export function KanbanStoreProvider({
     },
   });
 
+  const [cacheReady, setCacheReady] = useState(false);
+  const persistence = useKanbanPersistence({
+    userId,
+    boardId: boardState.boardId,
+    projectId: boardState.projectId,
+    sprintId: boardState.sprintId,
+    state: optimistic.authoritativeState,
+    pendingMutations: optimistic.pendingMutations,
+    writeEnabled: cacheReady,
+  });
+
   const [connection, setConnection] = useState<KanbanConnection>("connecting");
   const broadcastRef = useRef<((move: KanbanMoveBroadcast) => void) | null>(
     null,
@@ -255,11 +309,13 @@ export function KanbanStoreProvider({
 
   const stateRef = useRef(state);
   const optimisticRef = useRef(optimistic);
+  const restoredCacheKeyRef = useRef<string | null>(null);
   const loadingColumnPagesRef = useRef<Set<string>>(new Set());
   const remoteRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
   const remoteRefreshInFlightRef = useRef(false);
+  const scheduleRemoteRefreshRef = useRef<() => void>(() => undefined);
 
   function refreshFromServer() {
     if (remoteRefreshInFlightRef.current) return;
@@ -276,6 +332,8 @@ export function KanbanStoreProvider({
           return;
         }
         optimisticRef.current.setAuthoritativeState(normalizeKanbanSnapshot(next));
+        missedRemoteRef.current = false;
+        needsRevalidateRef.current = false;
       })
       .catch(() => undefined)
       .finally(() => {
@@ -292,10 +350,53 @@ export function KanbanStoreProvider({
     }, 400);
   }
 
+  scheduleRemoteRefreshRef.current = scheduleRemoteRefresh;
+
   useEffect(() => {
     stateRef.current = state;
     optimisticRef.current = optimistic;
   }, [state, optimistic]);
+
+  useEffect(() => {
+    if (!persistence.hydrated) return;
+
+    if (!userId || !boardState.sprintId) {
+      setCacheReady(true);
+      return;
+    }
+
+    const key = `${userId}:${boardState.sprintId}`;
+
+    if (restoredCacheKeyRef.current === key) return;
+    restoredCacheKeyRef.current = key;
+
+    const cached = persistence.cachedRecord;
+
+    if (
+      cached?.userId === userId &&
+      cached.boardId === boardState.boardId &&
+      cached.sprintId === boardState.sprintId &&
+      Object.keys(optimisticRef.current.pendingMutations).length === 0
+    ) {
+      if (isBrowserOffline()) {
+        optimisticRef.current.setAuthoritativeState(cached.state);
+      }
+
+      for (const pending of cached.pending) {
+        void optimisticRef.current.enqueue(pending.payload, {
+          mutationId: pending.mutationId,
+        });
+      }
+    }
+
+    setCacheReady(true);
+  }, [
+    boardState.boardId,
+    boardState.sprintId,
+    persistence.cachedRecord,
+    persistence.hydrated,
+    userId,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -447,8 +548,25 @@ export function KanbanStoreProvider({
         }
       },
       setConnection: (next) => {
+        const previous = connectionRef.current;
         connectionRef.current = next;
         setConnection(next);
+
+        if (next !== "live") {
+          if (previous === "live" || next === "offline") {
+            missedRemoteRef.current = true;
+          }
+          return;
+        }
+
+        const reconnecting =
+          hasConnectedOnceRef.current || missedRemoteRef.current;
+        hasConnectedOnceRef.current = true;
+
+        if (previous !== "live" && reconnecting) {
+          missedRemoteRef.current = true;
+          scheduleRemoteRefreshRef.current();
+        }
       },
       applyRemoteEvent: (event) => {
         const current = stateRef.current;
@@ -474,6 +592,38 @@ export function KanbanStoreProvider({
       flush: () => optimisticRef.current.flush(),
     };
   });
+
+  useEffect(() => {
+    const offlineWaiters = offlineWaitersRef.current;
+
+    function handleOffline() {
+      missedRemoteRef.current = true;
+      api.setConnection("offline");
+    }
+
+    function handleOnline() {
+      if (connectionRef.current !== "live") {
+        api.setConnection("connecting");
+      }
+
+      scheduleRemoteRefreshRef.current();
+    }
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+
+      for (const [onOnline, resolve] of offlineWaiters) {
+        window.removeEventListener("online", onOnline);
+        resolve(false);
+      }
+
+      offlineWaiters.clear();
+    };
+  }, [api]);
 
   const contextValue = useMemo(() => ({ state, api }), [state, api]);
 

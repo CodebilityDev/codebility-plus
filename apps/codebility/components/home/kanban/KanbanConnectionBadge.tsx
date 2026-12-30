@@ -32,9 +32,12 @@ export default function KanbanConnectionBadge() {
     (state) => Object.keys(state.pending).length > 0,
   );
   const syncing = useKanbanStore((state) => state.syncing);
+  const offline = connection === "offline";
+  const busy = syncing && !offline;
   const showPending = !syncing && pending && connection === "live";
+  const queuedOffline = offline && pending;
   const tone: KanbanConnection =
-    connection === "live" && (showPending || syncing) ? "connecting" : connection;
+    connection === "live" && (showPending || busy) ? "connecting" : connection;
 
   return (
     <span
@@ -44,18 +47,26 @@ export default function KanbanConnectionBadge() {
         TEXT_CLASSES[tone],
       )}
     >
-      {syncing ? (
+      {busy ? (
         <Loader2Icon aria-hidden="true" className="h-4 w-4 animate-spin" />
       ) : (
         <span
           aria-hidden="true"
           className={cn(
             "h-2 w-2 rounded-full",
-            showPending ? "bg-[color:var(--cb-gold)]" : DOT_CLASSES[connection],
+            showPending || queuedOffline
+              ? "bg-[color:var(--cb-gold)]"
+              : DOT_CLASSES[connection],
           )}
         />
       )}
-      {syncing ? "Syncing" : showPending ? "Pending" : LABELS[connection]}
+      {queuedOffline
+        ? "Offline · queued"
+        : busy
+          ? "Syncing"
+          : showPending
+            ? "Pending"
+            : LABELS[connection]}
     </span>
   );
 }
