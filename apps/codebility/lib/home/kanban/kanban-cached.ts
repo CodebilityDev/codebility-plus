@@ -22,6 +22,7 @@ import {
 } from "@/lib/global/cache-tags";
 import { loadTaskTotalsByColumn } from "@/lib/global/kanban-task-totals";
 import { createClientServerComponent } from "@/lib/global/supabase-server";
+import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 
 type KanbanClient = SupabaseClient<Database>;
 
@@ -289,6 +290,7 @@ export async function loadBoardSnapshot(
               sidekickIds: task.sidekick_ids ?? [],
               prLink: task.pr_link ?? null,
               taskVariant: task.task_variant === "developer" ? "developer" : "regular",
+              cardColor: normalizeTaskCardColor(task.card_color),
               labels: task.labels,
               ticketCode: ticketCodeByTaskId.get(task.id) ?? null,
               assignee: task.codev_id

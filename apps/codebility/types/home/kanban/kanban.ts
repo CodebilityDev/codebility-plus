@@ -1,5 +1,13 @@
 export type TaskVariant = "regular" | "developer";
 
+export type TaskCardColor =
+  | "default"
+  | "blue"
+  | "violet"
+  | "teal"
+  | "amber"
+  | "rose";
+
 export interface KanbanTaskAssignee {
   id: string;
   firstName: string;
@@ -77,6 +85,7 @@ export interface KanbanTask {
   sidekickIds: string[];
   prLink: string | null;
   taskVariant: TaskVariant;
+  cardColor?: TaskCardColor;
   labels: string[];
   ticketCode: string | null;
   assignee: KanbanTaskAssignee | null;
@@ -153,4 +162,3 @@ export interface KanbanState extends KanbanBoardState {
   connection: KanbanConnection;
   syncing: boolean;
 }
-

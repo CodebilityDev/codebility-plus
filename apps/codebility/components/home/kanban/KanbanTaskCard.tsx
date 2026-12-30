@@ -11,9 +11,16 @@ import {
   getKanbanColumnTone,
   KANBAN_COLUMN_DOT_CLASS,
 } from "@/components/home/kanban/kanban-column-meta";
+import {
+  getTaskCardColorBackground,
+  normalizeTaskCardColor,
+} from "@/constants/home/kanban/card-colors";
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanStore } from "@/providers/home/kanban/KanbanStoreProvider";
-import type { KanbanTaskAssignee } from "@/types/home/kanban/kanban";
+import type {
+  KanbanTaskAssignee,
+  TaskCardColor,
+} from "@/types/home/kanban/kanban";
 
 let taskPanelPrefetch: Promise<unknown> | null = null;
 
@@ -100,6 +107,7 @@ interface KanbanTaskCardFaceProps {
   points?: number | null;
   assignee?: KanbanTaskAssignee | null;
   codevId?: string | null;
+  cardColor?: TaskCardColor | null;
   pending?: boolean;
   dragging?: boolean;
 }
@@ -111,19 +119,24 @@ export function KanbanTaskCardFace({
   points = null,
   assignee = null,
   codevId = null,
+  cardColor = null,
   pending = false,
   dragging = false,
 }: KanbanTaskCardFaceProps) {
   const dotClass =
     KANBAN_COLUMN_DOT_CLASS[getKanbanColumnTone(columnName)];
+  const cardColorBackground = getTaskCardColorBackground(
+    normalizeTaskCardColor(cardColor),
+  );
   const hasPoints = points !== null;
   const showAvatar = Boolean(assignee ?? codevId);
   const hasFooter = hasPoints || showAvatar;
 
   return (
     <div
+      style={{ background: cardColorBackground }}
       className={cn(
-        "flex w-full flex-col rounded-[var(--cb-board-card-radius)] border border-[color:var(--cb-board-card-border)] bg-[image:var(--cb-board-card-gradient)] px-[17px] py-[15px] text-[color:var(--cb-white)] transition-colors",
+        "flex w-full flex-col rounded-[var(--cb-board-card-radius)] border border-[color:var(--cb-board-card-border)] px-[17px] py-[15px] text-[color:var(--cb-white)] transition-colors",
         "hover:border-[color:var(--cb-glass-b)]",
         pending && "opacity-60",
         dragging &&
@@ -282,6 +295,7 @@ const KanbanTaskCard = memo(function KanbanTaskCard({
         points={task.points ?? null}
         assignee={task.assignee ?? null}
         codevId={task.codevId ?? null}
+        cardColor={task.cardColor}
         pending={pending}
       />
     </li>

@@ -27,6 +27,12 @@ import TaskPanelSkeleton, {
   TaskPanelPickerSkeleton,
 } from "@/components/home/kanban/TaskPanelSkeleton";
 import {
+  getTaskCardColorBackground,
+  getTaskCardColorLabel,
+  normalizeTaskCardColor,
+  TASK_CARD_COLORS,
+} from "@/constants/home/kanban/card-colors";
+import {
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
   PRIORITY_LEVELS,
@@ -43,6 +49,7 @@ import type {
   KanbanChecklistItem,
   NewTaskChecklistInput,
   SkillCategoryOption,
+  TaskCardColor,
   TaskPanelData,
   TaskVariant,
 } from "@/types/home/kanban/kanban";
@@ -79,7 +86,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@codevs/ui/select";
-import { Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 
 const FIELD_LABEL_CLASS =
   "text-[13px] font-normal leading-4 text-[color:var(--cb-w75)]";
@@ -183,6 +190,9 @@ export default function TaskCreateDrawer({
   const [taskVariant, setTaskVariant] = useState<TaskVariant>(
     () => cachedTask?.taskVariant ?? "regular",
   );
+  const [cardColor, setCardColor] = useState<TaskCardColor>(() =>
+    normalizeTaskCardColor(cachedTask?.cardColor),
+  );
   const [prLink, setPrLink] = useState(() => cachedTask?.prLink ?? "");
   const [description, setDescription] = useState(() =>
     descriptionToDraft(cachedTask?.description),
@@ -263,6 +273,7 @@ export default function TaskCreateDrawer({
           setCodevId(data.task.codevId ?? "");
           setSidekickIds(data.task.sidekickIds);
           setTaskVariant(data.task.taskVariant);
+          setCardColor(normalizeTaskCardColor(data.task.cardColor));
           setPrLink(data.task.prLink ?? "");
           setDescription(descriptionToDraft(data.task.description));
         }
@@ -644,6 +655,7 @@ export default function TaskCreateDrawer({
       codevId: codevId || undefined,
       sidekickIds: sidekickIds.length > 0 ? sidekickIds : undefined,
       taskVariant,
+      cardColor,
       prLink:
         taskVariant === "developer" && trimmedPrLink ? trimmedPrLink : null,
     };
@@ -774,7 +786,7 @@ export default function TaskCreateDrawer({
           onSubmit={handleSubmit}
           noValidate
           aria-busy={loading}
-          className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-7 pb-[22px] pt-6"
+          className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-7 pb-0 pt-6"
         >
           <DrawerDescription className="flex h-8 w-[299px] max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
             <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
@@ -783,6 +795,14 @@ export default function TaskCreateDrawer({
                 : `Adding to: ${columnName ?? "this column"}`}
             </span>
           </DrawerDescription>
+          {error ? (
+            <p
+              role="alert"
+              className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]"
+            >
+              {error}
+            </p>
+          ) : null}
           {loading ? (
             <TaskPanelSkeleton />
           ) : loadError ? (
@@ -1024,6 +1044,57 @@ export default function TaskCreateDrawer({
                 </p>
               </div>
             ) : null}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:col-span-2">
+              <Label className={cn(FIELD_LABEL_CLASS, "shrink-0")}>
+                Card Color
+              </Label>
+              <div
+                role="radiogroup"
+                aria-label="Card color"
+                className="flex shrink-0 items-center gap-2"
+              >
+                {TASK_CARD_COLORS.map((option) => {
+                  const selected = cardColor === option.id;
+
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`${option.label} card color`}
+                      title={option.label}
+                      disabled={!canManage}
+                      onClick={() => setCardColor(option.id)}
+                      style={{
+                        background: getTaskCardColorBackground(option.id),
+                      }}
+                      className={cn(
+                        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:cursor-not-allowed",
+                        selected
+                          ? "border-[color:var(--cb-white)] ring-2 ring-[color:var(--cb-focus-border)] ring-offset-2 ring-offset-[color:var(--cb-panel-bg)]"
+                          : "border-[color:var(--cb-panel-field-border)]",
+                      )}
+                    >
+                      {selected ? (
+                        <Check
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-[color:var(--cb-white)]"
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="min-w-0 truncate text-[12px] leading-4 text-[color:var(--cb-w60)]">
+                {getTaskCardColorLabel(cardColor)}
+              </span>
+              {!canManage ? (
+                <span className="ml-auto min-w-0 truncate text-[11px] leading-4 text-[color:var(--cb-w40)]">
+                  Admins and project leads only
+                </span>
+              ) : null}
+            </div>
             <div className="flex flex-col gap-2">
               <Label className={FIELD_LABEL_CLASS}>
                 Primary Assignee{" "}
@@ -1083,17 +1154,9 @@ export default function TaskCreateDrawer({
             onAttachFile={() => fileInputRef.current?.click()}
             onRemove={handleRemoveAttachment}
           />
-          {error ? (
-            <p
-              role="alert"
-              className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]"
-            >
-              {error}
-            </p>
-          ) : null}
             </>
           )}
-          <div className="flex h-10 items-center justify-end gap-[10px]">
+          <div className="sticky bottom-0 z-10 -mx-7 mt-auto flex shrink-0 items-center justify-end gap-[10px] bg-[color:var(--cb-panel-bg)] px-7 pb-[22px] pt-3">
             {task && canManage ? (
               <button
                 type="button"

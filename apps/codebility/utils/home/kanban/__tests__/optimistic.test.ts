@@ -398,6 +398,7 @@ describe("applyKanbanOptimisticUpdate createTask", () => {
       sidekickIds: ["s1"],
       prLink: null,
       taskVariant: "regular",
+      cardColor: "default",
       labels: [],
       ticketCode: null,
       assignee: null,

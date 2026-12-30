@@ -3,6 +3,7 @@ import type {
   KanbanColumn,
   KanbanTask,
   NewTaskChecklistInput,
+  TaskCardColor,
   TaskVariant,
 } from "./kanban";
 import type { OptimisticActionResult } from "@/types/global/optimistic-sync";
@@ -28,6 +29,7 @@ export interface TaskFields {
   codevId?: string;
   sidekickIds?: string[];
   taskVariant?: TaskVariant;
+  cardColor?: TaskCardColor;
   prLink?: string | null;
 }
 

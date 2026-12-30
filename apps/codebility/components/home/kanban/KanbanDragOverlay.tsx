@@ -26,6 +26,7 @@ export default function KanbanDragOverlay() {
             points={activeTask.points ?? null}
             assignee={activeTask.assignee ?? null}
             codevId={activeTask.codevId ?? null}
+            cardColor={activeTask.cardColor}
             dragging
           />
         </div>

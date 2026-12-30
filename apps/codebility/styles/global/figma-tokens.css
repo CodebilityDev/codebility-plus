@@ -151,6 +151,12 @@
   --cb-board-card-radius: 14px;
   --cb-board-stats-radius: 20px;
   --cb-board-card-gradient: linear-gradient(161.57deg, #242645 0%, #4230B4 100%);
+  --cb-board-card-default: #17171f;
+  --cb-board-card-blue: var(--cb-board-card-gradient);
+  --cb-board-card-violet: linear-gradient(161.57deg, #2d214c 0%, #7c3aed 100%);
+  --cb-board-card-teal: linear-gradient(161.57deg, #12313a 0%, #0e7490 100%);
+  --cb-board-card-amber: linear-gradient(161.57deg, #3a2a12 0%, #b45309 100%);
+  --cb-board-card-rose: linear-gradient(161.57deg, #3b1b2b 0%, #be185d 100%);
   --cb-board-ambient: radial-gradient(44.33% 44.33% at 50% 50%, rgb(147 71 255 / 0.18) 0%, rgb(147 71 255 / 0) 100%);
   --cb-board-stats-gradient: linear-gradient(135deg, rgb(244 244 244 / 0.07) 0%, rgb(244 244 244 / 0.02) 100%);
   --cb-board-review: #FCD34D;

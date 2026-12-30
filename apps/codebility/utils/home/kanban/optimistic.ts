@@ -24,6 +24,7 @@ import {
   resolveIndex,
   resolvePosition,
 } from "@/utils/home/kanban/position";
+import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 
 type KanbanPendingMutations = PendingMutations<
   KanbanMutationPayload,
@@ -193,6 +194,7 @@ function applyCreateTask(
       payload.sidekickIds === undefined ? [] : [...payload.sidekickIds],
     prLink: payload.prLink ?? null,
     taskVariant: payload.taskVariant ?? "regular",
+    cardColor: normalizeTaskCardColor(payload.cardColor),
     labels: [],
     ticketCode: null,
     assignee: null,
@@ -284,6 +286,15 @@ function applyUpdateTask(
 
   if (payload.prLink !== undefined && payload.prLink !== existing.prLink) {
     next.prLink = payload.prLink;
+    changed = true;
+  }
+
+  if (
+    payload.cardColor !== undefined &&
+    normalizeTaskCardColor(payload.cardColor) !==
+      normalizeTaskCardColor(existing.cardColor)
+  ) {
+    next.cardColor = normalizeTaskCardColor(payload.cardColor);
     changed = true;
   }
 

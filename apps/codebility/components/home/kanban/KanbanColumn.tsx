@@ -74,6 +74,7 @@ const KanbanColumn = memo(function KanbanColumn({
     count: taskIds.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => CARD_ESTIMATE,
+    getItemKey: (index) => taskIds[index] ?? index,
     gap: CARD_GAP,
     overscan: OVERSCAN,
     rangeExtractor,
