@@ -34,6 +34,11 @@ const TaskActionsDrawer = dynamic(
   { ssr: false, loading: () => null },
 );
 
+const KanbanQuickCreateDrawer = dynamic(
+  () => import("@/components/home/kanban/KanbanQuickCreateDrawer"),
+  { ssr: false, loading: () => null },
+);
+
 function LazyDrawer({ children }: { children: ReactNode }) {
   const onClose = useModal((state) => state.onClose);
   const pathname = usePathname();
@@ -103,6 +108,11 @@ export default function KanbanOverlays({
             canManage={canManage}
             currentUserId={currentUserId}
           />
+        </LazyDrawer>
+      </ModalSlot>
+      <ModalSlot type="quickCreateDrawer">
+        <LazyDrawer>
+          <KanbanQuickCreateDrawer canManage={canManage} />
         </LazyDrawer>
       </ModalSlot>
     </>

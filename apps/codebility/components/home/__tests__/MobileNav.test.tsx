@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 import type { CurrentUserProfile } from "@/types/global/current-user";
 import type { Sidebar } from "@/types/home/home";
@@ -182,7 +183,12 @@ beforeEach(() => {
   backMock.mockReset();
   pushMock.mockReset();
   setHistoryLength(1);
-  useKanbanMobileUiStore.setState({ searchQuery: "" });
+  useKanbanMobileUiStore.setState({
+    searchQuery: "",
+    selectedColumnId: null,
+    mobileCreateAction: null,
+  });
+  useModal.setState({ isOpen: false, type: null, data: undefined });
 });
 
 afterAll(() => {
@@ -190,7 +196,7 @@ afterAll(() => {
 });
 
 describe("MobileNav bottom navigation", () => {
-  it("renders the permission-filtered sidebar links plus Settings", () => {
+  it("renders only Home, Kanban, Projects, and Settings", () => {
     renderWithPath("/home");
 
     const nav = getBottomNav();
@@ -199,11 +205,15 @@ describe("MobileNav bottom navigation", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/home",
       "/home/kanban",
-      "/home/applicants",
       "/home/projects",
-      "/home/members",
       "/home/account-settings",
     ]);
+    expect(
+      within(nav).queryByRole("link", { name: "Navigate to Applicants" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Navigate to Members" }),
+    ).not.toBeInTheDocument();
     expect(
       within(nav).getByRole("link", {
         name: "Navigate to Home (current page)",
@@ -231,8 +241,8 @@ describe("MobileNav bottom navigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("falls back to the default icon for an unmapped sidebar route", () => {
-    renderWithPath("/home/custom", [
+  it("omits secondary routes from the bottom bar but keeps them in the menu", async () => {
+    renderWithPath("/home", [
       {
         id: "custom",
         title: "Custom",
@@ -248,12 +258,17 @@ describe("MobileNav bottom navigation", () => {
     ]);
 
     const nav = getBottomNav();
-    const link = within(nav).getByRole("link", {
-      name: "Navigate to Custom (current page)",
-    });
+    expect(
+      within(nav).queryByRole("link", { name: /Custom/ }),
+    ).not.toBeInTheDocument();
 
-    expect(link).toHaveAttribute("aria-current", "page");
-    expect(link.querySelector("svg")).toHaveClass("h-[18px]", "w-[18px]");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("link", { name: "Navigate to Custom" }),
+    ).toHaveAttribute("href", "/home/custom");
   });
 
   it("marks nested section routes and the Settings route active", () => {
@@ -286,13 +301,13 @@ describe("MobileNav bottom navigation", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
-  it("keeps six admin items compact enough for a 377px viewport", () => {
+  it("keeps the four primary items compact enough for a 377px viewport", () => {
     renderWithPath("/home");
 
     const nav = getBottomNav();
     const items = within(nav).getAllByRole("listitem");
 
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(4);
     for (const item of items) {
       expect(item).toHaveClass("min-w-0", "flex-1");
     }
@@ -305,18 +320,72 @@ describe("MobileNav bottom navigation", () => {
     );
     expect(within(nav).getByRole("list")).toHaveClass("h-16");
 
-    const applicantsLink = within(nav).getByRole("link", {
-      name: "Navigate to Applicants",
+    const projectsLink = within(nav).getByRole("link", {
+      name: "Navigate to Projects",
     });
-    expect(applicantsLink).toHaveClass("min-w-0", "overflow-hidden");
-    expect(within(applicantsLink).getByText("Applicants")).toHaveClass(
+    expect(projectsLink).toHaveClass("min-w-0", "overflow-hidden");
+    expect(within(projectsLink).getByText("Projects")).toHaveClass(
       "text-[10px]",
       "truncate",
     );
-    expect(applicantsLink.querySelector("svg")).toHaveClass(
+    expect(projectsLink.querySelector("svg")).toHaveClass(
       "h-[18px]",
       "w-[18px]",
     );
+  });
+});
+
+describe("MobileNav create button", () => {
+  it("centers the sprint create button and opens the sprint drawer", () => {
+    useKanbanMobileUiStore.setState({
+      mobileCreateAction: { kind: "sprint", projectId: "project-1" },
+    });
+    renderWithPath("/home/kanban/project-1");
+
+    const nav = getBottomNav();
+    const items = within(nav).getAllByRole("listitem");
+
+    expect(items).toHaveLength(5);
+    const centerItem = items[2];
+
+    expect(centerItem).toBeDefined();
+    expect(centerItem).toHaveClass("w-16", "shrink-0");
+
+    if (!centerItem) throw new Error("Create item not found");
+
+    const createButton = within(centerItem).getByRole("button", {
+      name: "Create sprint",
+    });
+    expect(createButton).toHaveAttribute("aria-haspopup", "dialog");
+
+    fireEvent.click(createButton);
+
+    expect(useModal.getState()).toMatchObject({
+      isOpen: true,
+      type: "sprintCreateDrawer",
+      data: { projectId: "project-1", canCreate: true },
+    });
+  });
+
+  it("opens the quick create drawer from the board", () => {
+    useKanbanMobileUiStore.setState({ mobileCreateAction: { kind: "board" } });
+    renderWithPath("/home/kanban/project-1/sprint-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add task or column" }));
+
+    expect(useModal.getState()).toMatchObject({
+      isOpen: true,
+      type: "quickCreateDrawer",
+    });
+  });
+
+  it("hides the center button without a create action", () => {
+    renderWithPath("/home");
+
+    expect(
+      screen.queryByRole("button", { name: /Create sprint|Add task or column/ }),
+    ).not.toBeInTheDocument();
+    expect(within(getBottomNav()).getAllByRole("listitem")).toHaveLength(4);
   });
 });
 
@@ -324,6 +393,7 @@ describe("MobileNav top bar", () => {
   it.each([
     ["/home", "Home"],
     ["/home/kanban", "Kanban"],
+    ["/home/kanban/project-1", "Sprints"],
     ["/home/kanban/project-1/sprint-1", "Codebility Board"],
     ["/home/kanban/project-1/sprint-1/task/CBP-1", "Codebility Board"],
     ["/home/applicants", "Applicants"],

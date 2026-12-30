@@ -7,7 +7,6 @@ import {
   ListFilter,
   MoreHorizontal,
   Palette,
-  Plus,
   Trash2,
   Users,
 } from "lucide-react";
@@ -20,7 +19,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@codevs/ui/dropdown-menu";
 
@@ -108,10 +106,15 @@ export default function KanbanMobileBoard({
   const projectId = useKanbanStore((state) => state.projectId);
   const searchQuery = useKanbanMobileUiStore((state) => state.searchQuery);
   const clearSearch = useKanbanMobileUiStore((state) => state.clearSearch);
+  const selectedColumnId = useKanbanMobileUiStore(
+    (state) => state.selectedColumnId,
+  );
+  const setSelectedColumnId = useKanbanMobileUiStore(
+    (state) => state.setSelectedColumnId,
+  );
   const onOpen = useModal((state) => state.onOpen);
   const api = useKanbanStoreApi();
   const { confirmDeleteColumn } = useColumnActions();
-  const [selectedColumnId, setSelectedColumnId] = useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<string>(
     ALL_TASK_PRIORITIES,
   );
@@ -288,8 +291,8 @@ export default function KanbanMobileBoard({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Board and column options"
-                  title="Board options"
+                  aria-label="Column options"
+                  title="Column options"
                   className={ICON_BUTTON_CLASS}
                 >
                   <MoreHorizontal
@@ -303,26 +306,6 @@ export default function KanbanMobileBoard({
                 align="end"
                 className="w-56 border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] text-[color:var(--cb-white)]"
               >
-                <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-[color:var(--cb-w40)]">
-                  Board
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  onSelect={() =>
-                    onOpen("taskCreateDrawer", { columnId: activeColumnId })
-                  }
-                  className="gap-2 focus:bg-[color:var(--cb-glass-hover)] focus:text-[color:var(--cb-white)]"
-                >
-                  <Plus aria-hidden="true" className="h-4 w-4" />
-                  Add task
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => onOpen("columnCreateDrawer", { boardId })}
-                  className="gap-2 focus:bg-[color:var(--cb-glass-hover)] focus:text-[color:var(--cb-white)]"
-                >
-                  <Plus aria-hidden="true" className="h-4 w-4" />
-                  Add column
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-[color:var(--cb-border)]" />
                 <DropdownMenuLabel className="flex items-center gap-2 text-[12px] font-medium text-[color:var(--cb-w60)]">
                   <ColumnDot
                     name={activeColumn.name}

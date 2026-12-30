@@ -29,7 +29,7 @@ describe("getMobilePageTitle", () => {
     ["/home/projects", "Projects"],
     ["/home/members", "Members"],
     ["/home/account-settings", "Account settings"],
-    ["/home/kanban/project-1", "Codebility"],
+    ["/home/kanban/project-1", "Sprints"],
     ["/home/unknown", "Codebility"],
     ["/", "Codebility"],
   ])("maps %s to %s", (pathname, expected) => {
