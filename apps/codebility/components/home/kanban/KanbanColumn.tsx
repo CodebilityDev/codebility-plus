@@ -24,6 +24,7 @@ import {
   getColumnColorBackground,
   normalizeColumnColor,
 } from "@/constants/home/kanban/column-colors";
+import { hasActiveKanbanTaskFilters } from "@/utils/home/kanban/filters";
 
 const NO_TASKS: string[] = [];
 const CARD_GAP = 10;
@@ -39,7 +40,7 @@ const KanbanColumn = memo(function KanbanColumn({
   currentUserId,
   mobile = false,
   taskIdsOverride,
-  emptyLabel = "No issues",
+  emptyLabel,
 }: {
   columnId: string;
   canManage: boolean;
@@ -63,6 +64,9 @@ const KanbanColumn = memo(function KanbanColumn({
   const { active } = useDndContext();
   const activeTaskId = active ? String(active.id) : null;
   const boardId = useKanbanStore((state) => state.boardId);
+  const filtersActive = useKanbanStore((state) =>
+    hasActiveKanbanTaskFilters(state.filters),
+  );
   const api = useKanbanStoreApi();
   const onOpen = useModal((state) => state.onOpen);
   const { confirmDeleteColumn } = useColumnActions();
@@ -276,7 +280,7 @@ const KanbanColumn = memo(function KanbanColumn({
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center text-[13px] leading-4 text-gray-400 dark:text-[color:var(--cb-w40)]">
-                {emptyLabel}
+                {emptyLabel ?? (filtersActive ? "No matching tasks" : "No issues")}
               </div>
             )
           ) : (

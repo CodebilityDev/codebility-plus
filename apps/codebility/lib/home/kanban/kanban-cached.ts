@@ -5,6 +5,7 @@ import type {
   KanbanTask,
   KanbanTaskAssignee,
   KanbanTaskCursor,
+  KanbanTaskFilters,
   KanbanTaskTotals,
   ProjectListItem,
   SprintListItem,
@@ -12,6 +13,7 @@ import type {
 } from "@/types/home/kanban/kanban";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
+import { z } from "zod";
 import {
   BOARD_COLUMNS,
   COLUMN_COLUMNS,
@@ -29,8 +31,50 @@ import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { logPerf } from "@/lib/global/timing";
 import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
+import {
+  escapeKanbanSearchTerm,
+  hasActiveKanbanTaskFilters,
+  UNASSIGNED_ASSIGNEE_FILTER,
+} from "@/utils/home/kanban/filters";
 
 type KanbanClient = SupabaseClient<Database>;
+
+function normalizeOptionalFilter(value: string | null | undefined) {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export const kanbanTaskFiltersSchema = z.object({
+  search: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() ?? ""),
+  assigneeId: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(normalizeOptionalFilter),
+  priority: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(normalizeOptionalFilter),
+  difficulty: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(normalizeOptionalFilter),
+  type: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(normalizeOptionalFilter),
+  skillCategoryId: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(normalizeOptionalFilter),
+});
 
 export async function getCachedProjects(): Promise<ProjectListItem[]> {
   "use cache: private";
@@ -176,6 +220,102 @@ type KanbanTaskRow = Pick<
 >;
 
 const TASKS_PER_COLUMN = 15;
+const FILTERED_TOTALS_PAGE_SIZE = 1000;
+const FILTERED_TOTALS_COLUMN_CHUNK_SIZE = 50;
+
+interface TaskFilterBuilder {
+  eq(column: string, value: string): TaskFilterBuilder;
+  is(column: string, value: null): TaskFilterBuilder;
+  ilike(column: string, pattern: string): TaskFilterBuilder;
+}
+
+function applyTaskFilters<T>(
+  query: T,
+  filters?: KanbanTaskFilters | null,
+): T {
+  if (!filters) return query;
+
+  let builder = query as unknown as TaskFilterBuilder;
+  const search = filters.search.trim();
+
+  if (search) {
+    builder = builder.ilike("title", "%" + escapeKanbanSearchTerm(search) + "%");
+  }
+
+  if (filters.assigneeId === UNASSIGNED_ASSIGNEE_FILTER) {
+    builder = builder.is("codev_id", null);
+  } else if (filters.assigneeId) {
+    builder = builder.eq("codev_id", filters.assigneeId);
+  }
+
+  if (filters.priority) {
+    builder = builder.eq("priority", filters.priority);
+  }
+
+  if (filters.difficulty) {
+    builder = builder.eq("difficulty", filters.difficulty);
+  }
+
+  if (filters.type) {
+    builder = builder.eq("type", filters.type);
+  }
+
+  if (filters.skillCategoryId) {
+    builder = builder.eq("skill_category_id", filters.skillCategoryId);
+  }
+
+  return builder as unknown as T;
+}
+
+async function loadFilteredTaskTotalsByColumn(
+  supabase: KanbanClient,
+  columnIds: string[],
+  filters: KanbanTaskFilters,
+): Promise<Map<string, KanbanTaskTotals>> {
+  const totals = new Map<string, KanbanTaskTotals>();
+
+  for (
+    let index = 0;
+    index < columnIds.length;
+    index += FILTERED_TOTALS_COLUMN_CHUNK_SIZE
+  ) {
+    const chunk = columnIds.slice(
+      index,
+      index + FILTERED_TOTALS_COLUMN_CHUNK_SIZE,
+    );
+
+    for (let from = 0; ; ) {
+      const { data, error } = await applyTaskFilters(
+        supabase
+          .from("tasks")
+          .select("id, kanban_column_id, points")
+          .in("kanban_column_id", chunk)
+          .eq("is_archive", false),
+        filters,
+      )
+        .order("id")
+        .range(from, from + FILTERED_TOTALS_PAGE_SIZE - 1);
+
+      if (error) throw error;
+      if (data.length === 0) break;
+
+      for (const task of data) {
+        if (!task.kanban_column_id) continue;
+        const current = totals.get(task.kanban_column_id) ?? {
+          cards: 0,
+          points: 0,
+        };
+        current.cards += 1;
+        current.points += task.points ?? 0;
+        totals.set(task.kanban_column_id, current);
+      }
+
+      from += data.length;
+    }
+  }
+
+  return totals;
+}
 
 interface EmbeddedTaskRow extends KanbanTaskRow {
   task_ticket_codes?: { ticket_code: string | null }[] | null;
@@ -279,7 +419,10 @@ function hydrateTaskRows(taskRows: EmbeddedTaskRow[]): KanbanTask[] {
 export async function loadBoardSnapshot(
   supabase: KanbanClient,
   sprintId: string,
+  filters?: KanbanTaskFilters,
 ): Promise<KanbanBoardSnapshot | null> {
+  const activeFilters =
+    filters && hasActiveKanbanTaskFilters(filters) ? filters : null;
   const { data: sprintRow, error: sprintError } = await supabase
     .from("kanban_sprints")
     .select(BOARD_SPRINT_SELECT)
@@ -322,15 +465,20 @@ export async function loadBoardSnapshot(
   const columnIds = columns.map((column) => column.id);
   const [totalsByColumn, pageResults] = await Promise.all([
     columnIds.length > 0
-      ? loadTaskTotalsByColumn(supabase, columnIds)
-      : Promise.resolve(new Map<string, { cards: number; points: number }>()),
+      ? activeFilters
+        ? loadFilteredTaskTotalsByColumn(supabase, columnIds, activeFilters)
+        : loadTaskTotalsByColumn(supabase, columnIds)
+      : Promise.resolve(new Map<string, KanbanTaskTotals>()),
     Promise.all(
       columnIds.map((columnId) =>
-        supabase
-          .from("tasks")
-          .select(BOARD_TASK_SELECT)
-          .eq("kanban_column_id", columnId)
-          .eq("is_archive", false)
+        applyTaskFilters(
+          supabase
+            .from("tasks")
+            .select(BOARD_TASK_SELECT)
+            .eq("kanban_column_id", columnId)
+            .eq("is_archive", false),
+          activeFilters,
+        )
           .order("position", { ascending: true })
           .order("id", { ascending: true })
           .limit(TASKS_PER_COLUMN),
@@ -385,26 +533,38 @@ export async function loadKanbanColumnPage(
   supabase: KanbanClient,
   columnId: string,
   cursor: KanbanTaskCursor | null,
+  filters?: KanbanTaskFilters,
 ): Promise<KanbanColumnPage> {
-  let query = supabase
-    .from("tasks")
-    .select(BOARD_TASK_SELECT)
-    .eq("kanban_column_id", columnId)
-    .eq("is_archive", false);
-
-  if (cursor) {
-    const position = String(cursor.position);
-    query = query.or(
-      "position.gt." + position + ",and(position.eq." + position + ",id.gt." + cursor.id + ")",
-    );
-  }
+  const activeFilters =
+    filters && hasActiveKanbanTaskFilters(filters) ? filters : null;
+  const baseQuery = applyTaskFilters(
+    supabase
+      .from("tasks")
+      .select(BOARD_TASK_SELECT)
+      .eq("kanban_column_id", columnId)
+      .eq("is_archive", false),
+    activeFilters,
+  );
+  const query = cursor
+    ? baseQuery.or(
+        "position.gt." +
+          String(cursor.position) +
+          ",and(position.eq." +
+          String(cursor.position) +
+          ",id.gt." +
+          cursor.id +
+          ")",
+      )
+    : baseQuery;
 
   const [rowsResult, totalsByColumn] = await Promise.all([
     query
       .order("position", { ascending: true })
       .order("id", { ascending: true })
       .limit(TASKS_PER_COLUMN),
-    loadTaskTotalsByColumn(supabase, [columnId]),
+    activeFilters
+      ? loadFilteredTaskTotalsByColumn(supabase, [columnId], activeFilters)
+      : loadTaskTotalsByColumn(supabase, [columnId]),
   ]);
 
   if (rowsResult.error) throw rowsResult.error;
@@ -412,13 +572,14 @@ export async function loadKanbanColumnPage(
   const rows = rowsResult.data as unknown as EmbeddedTaskRow[];
   const tasks = hydrateTaskRows(rows);
   const lastRow = rows[rows.length - 1];
+  const totals = totalsByColumn.get(columnId) ?? { cards: 0, points: 0 };
 
   return {
     tasks,
     nextCursor:
-      rows.length >= TASKS_PER_COLUMN && lastRow
+      rows.length >= TASKS_PER_COLUMN && lastRow && totals.cards > rows.length
         ? { position: lastRow.position, id: lastRow.id }
         : null,
-    totals: totalsByColumn.get(columnId) ?? { cards: 0, points: 0 },
+    totals,
   };
 }

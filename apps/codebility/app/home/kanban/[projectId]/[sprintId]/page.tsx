@@ -11,6 +11,7 @@ import KanbanBoardSummary from "@/components/home/kanban/KanbanBoardSummary";
 import KanbanBreadcrumb from "@/components/home/kanban/KanbanBreadcrumb";
 import KanbanMobileCreateAction from "@/components/home/kanban/KanbanMobileCreateAction";
 import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadge";
+import KanbanFiltersButton from "@/components/home/kanban/KanbanFiltersButton";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanRealtimeBridge from "@/components/home/kanban/KanbanRealtimeBridge";
 import pathsConfig from "@/constants/global/paths";
@@ -172,6 +173,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-[10px]">
+            <KanbanFiltersButton variant="labeled" />
             <KanbanConnectionBadge />
             {canManage && (
               <OverlayTrigger

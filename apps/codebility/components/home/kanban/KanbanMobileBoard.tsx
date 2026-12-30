@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   ChartNoAxesColumn,
-  ListFilter,
   MoreHorizontal,
   Palette,
   Trash2,
@@ -17,19 +16,17 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@codevs/ui/dropdown-menu";
 
 import KanbanBoardSummary from "@/components/home/kanban/KanbanBoardSummary";
 import KanbanColumn from "@/components/home/kanban/KanbanColumn";
+import KanbanFiltersButton from "@/components/home/kanban/KanbanFiltersButton";
 import KanbanMobileMembersSheet from "@/components/home/kanban/KanbanMobileMembersSheet";
 import {
   getKanbanColumnTone,
   KANBAN_COLUMN_DOT_CLASS,
 } from "@/components/home/kanban/kanban-column-meta";
-import { PRIORITY_LEVELS } from "@/constants/home/kanban/kanban";
 import {
   getColumnColorSwatchBackground,
   normalizeColumnColor,
@@ -41,11 +38,7 @@ import {
   useKanbanStore,
   useKanbanStoreApi,
 } from "@/providers/home/kanban/KanbanStoreProvider";
-import {
-  ALL_TASK_PRIORITIES,
-  filterKanbanTaskIds,
-  isKanbanTaskFilterActive,
-} from "@/utils/home/kanban/mobile-filters";
+import { hasActiveKanbanTaskFilters } from "@/utils/home/kanban/filters";
 
 const NO_TASKS: string[] = [];
 
@@ -53,10 +46,6 @@ const ICON_BUTTON_CLASS =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] dark:text-[color:var(--cb-w60)] dark:hover:bg-[color:var(--cb-glass-hover)] dark:hover:text-[color:var(--cb-white)]";
 const ACTIVE_ICON_BUTTON_CLASS =
   "bg-gray-100 text-gray-900 dark:bg-[color:var(--cb-glass-hover)] dark:text-[color:var(--cb-white)]";
-
-function capitalize(value: string) {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
 
 function ColumnDot({
   name,
@@ -98,14 +87,13 @@ export default function KanbanMobileBoard({
   const columnOrder = useKanbanStore((state) => state.columnOrder);
   const columnsById = useKanbanStore((state) => state.columnsById);
   const taskIdsByColumn = useKanbanStore((state) => state.taskIdsByColumn);
-  const tasksById = useKanbanStore((state) => state.tasksById);
   const taskTotalsByColumn = useKanbanStore(
     (state) => state.taskTotalsByColumn,
   );
   const boardId = useKanbanStore((state) => state.boardId);
   const projectId = useKanbanStore((state) => state.projectId);
-  const searchQuery = useKanbanMobileUiStore((state) => state.searchQuery);
-  const clearSearch = useKanbanMobileUiStore((state) => state.clearSearch);
+  const filters = useKanbanStore((state) => state.filters);
+  const filtering = useKanbanStore((state) => state.filtering);
   const selectedColumnId = useKanbanMobileUiStore(
     (state) => state.selectedColumnId,
   );
@@ -115,9 +103,6 @@ export default function KanbanMobileBoard({
   const onOpen = useModal((state) => state.onOpen);
   const api = useKanbanStoreApi();
   const { confirmDeleteColumn } = useColumnActions();
-  const [priorityFilter, setPriorityFilter] = useState<string>(
-    ALL_TASK_PRIORITIES,
-  );
   const [showSummary, setShowSummary] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
 
@@ -128,66 +113,20 @@ export default function KanbanMobileBoard({
   const activeColumn = activeColumnId
     ? columnsById[activeColumnId]
     : undefined;
-  const filterActive = isKanbanTaskFilterActive(searchQuery, priorityFilter);
+  const filtersActive = hasActiveKanbanTaskFilters(filters);
 
   const countsByColumn: Record<string, number> = {};
 
   for (const columnId of columnOrder) {
     const loadedTaskIds = taskIdsByColumn[columnId] ?? NO_TASKS;
-
-    countsByColumn[columnId] = filterActive
-      ? filterKanbanTaskIds(
-          loadedTaskIds,
-          tasksById,
-          searchQuery,
-          priorityFilter,
-        ).length
-      : (taskTotalsByColumn[columnId]?.cards ?? loadedTaskIds.length);
+    countsByColumn[columnId] =
+      taskTotalsByColumn[columnId]?.cards ?? loadedTaskIds.length;
   }
-
-  const visibleTaskIds =
-    activeColumnId && filterActive
-      ? filterKanbanTaskIds(
-          taskIdsByColumn[activeColumnId] ?? NO_TASKS,
-          tasksById,
-          searchQuery,
-          priorityFilter,
-        )
-      : undefined;
 
   const visibleTotal = columnOrder.reduce(
     (total, columnId) => total + (countsByColumn[columnId] ?? 0),
     0,
   );
-  const hasUnloadedTasks = columnOrder.some((columnId) => {
-    const loaded = (taskIdsByColumn[columnId] ?? NO_TASKS).length;
-    return (taskTotalsByColumn[columnId]?.cards ?? loaded) > loaded;
-  });
-
-  useEffect(() => {
-    if (!filterActive || !hasUnloadedTasks) return;
-
-    for (const columnId of columnOrder) {
-      const loaded = (taskIdsByColumn[columnId] ?? NO_TASKS).length;
-      const total = taskTotalsByColumn[columnId]?.cards ?? loaded;
-
-      if (total > loaded) {
-        void api.loadMoreTasks(columnId);
-      }
-    }
-  }, [
-    api,
-    columnOrder,
-    filterActive,
-    hasUnloadedTasks,
-    taskIdsByColumn,
-    taskTotalsByColumn,
-  ]);
-
-  function clearFilters() {
-    setPriorityFilter(ALL_TASK_PRIORITIES);
-    clearSearch();
-  }
 
   if (!activeColumnId || !activeColumn) return null;
 
@@ -196,12 +135,14 @@ export default function KanbanMobileBoard({
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="whitespace-nowrap text-[13px] font-medium leading-4 text-gray-600 dark:text-[color:var(--cb-w75)]">
-            {visibleTotal} {visibleTotal === 1 ? "task" : "tasks"}
+            {filtering
+              ? "Updating tasks..."
+              : `${visibleTotal} ${visibleTotal === 1 ? "task" : "tasks"}`}
           </span>
-          {filterActive ? (
+          {filtersActive ? (
             <button
               type="button"
-              onClick={clearFilters}
+              onClick={() => api.clearFilters()}
               className="rounded-md px-1 text-[12px] leading-4 text-[color:var(--cb-violet)] transition-colors hover:text-[color:var(--cb-violet-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] dark:text-[color:var(--cb-p200)] dark:hover:text-[color:var(--cb-white)]"
             >
               Clear
@@ -226,53 +167,7 @@ export default function KanbanMobileBoard({
               aria-hidden="true"
             />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="Filter by priority"
-                title="Filter by priority"
-                className={cn(
-                  ICON_BUTTON_CLASS,
-                  filterActive && ACTIVE_ICON_BUTTON_CLASS,
-                )}
-              >
-                <ListFilter
-                  className="h-[18px] w-[18px]"
-                  strokeWidth={1.6}
-                  aria-hidden="true"
-                />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-48 border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] text-[color:var(--cb-white)]"
-            >
-              <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-[color:var(--cb-w40)]">
-                Priority
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={priorityFilter}
-                onValueChange={setPriorityFilter}
-              >
-                <DropdownMenuRadioItem
-                  value={ALL_TASK_PRIORITIES}
-                  className="focus:bg-[color:var(--cb-glass-hover)] focus:text-[color:var(--cb-white)]"
-                >
-                  All priorities
-                </DropdownMenuRadioItem>
-                {PRIORITY_LEVELS.map((level) => (
-                  <DropdownMenuRadioItem
-                    key={level}
-                    value={level}
-                    className="focus:bg-[color:var(--cb-glass-hover)] focus:text-[color:var(--cb-white)]"
-                  >
-                    {capitalize(level)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <KanbanFiltersButton variant="icon" />
           <button
             type="button"
             aria-label="Project members"
@@ -402,8 +297,9 @@ export default function KanbanMobileBoard({
           canManage={canManage}
           currentUserId={currentUserId}
           mobile
-          taskIdsOverride={visibleTaskIds}
-          emptyLabel={filterActive ? "No matching tasks" : "No tasks yet"}
+          emptyLabel={
+            filtersActive || filtering ? "No matching tasks" : "No tasks yet"
+          }
         />
       </div>
 
