@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { useKanbanStoreApi } from "@/providers/home/kanban/KanbanStoreProvider";
 import type { KanbanTask } from "@/types/home/kanban/kanban";
@@ -21,24 +21,17 @@ export function useKanbanTaskMove({
   onErrorChange?: (error: string | null) => void;
 }) {
   const api = useKanbanStoreApi();
-  const pendingCountRef = useRef(0);
   const [pending, setPending] = useState(false);
 
   const moveTask = useCallback(
     async (toColumnId: string) => {
-      if (!task || !canEdit || disabled) return;
-      if (!toColumnId) return;
+      if (!task || !canEdit || disabled || pending) return;
+      if (!toColumnId || toColumnId === task.columnId) return;
 
-      const state = api.getState();
-      const currentColumnId =
-        state.tasksById[task.id]?.columnId ?? task.columnId;
-
-      if (toColumnId === currentColumnId) return;
-
-      const firstTaskId = state.taskIdsByColumn[toColumnId]?.[0] ?? null;
+      const firstTaskId =
+        api.getState().taskIdsByColumn[toColumnId]?.[0] ?? null;
 
       onErrorChange?.(null);
-      pendingCountRef.current += 1;
       setPending(true);
 
       try {
@@ -59,11 +52,10 @@ export function useKanbanTaskMove({
       } catch {
         onErrorChange?.(MOVE_ERROR);
       } finally {
-        pendingCountRef.current -= 1;
-        if (pendingCountRef.current === 0) setPending(false);
+        setPending(false);
       }
     },
-    [api, canEdit, disabled, onErrorChange, onSuccess, task],
+    [api, canEdit, disabled, onErrorChange, onSuccess, pending, task],
   );
 
   return { pending, moveTask };
