@@ -253,7 +253,7 @@ const KanbanColumn = memo(function KanbanColumn({
         <div
           className={cn(
             "flex flex-1 flex-col pb-[23px]",
-            mobile ? "px-3 pt-3" : "px-[13px]",
+            mobile ? "px-4 pt-2" : "px-[13px]",
           )}
         >
           {taskIds.length === 0 ? (

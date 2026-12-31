@@ -21,6 +21,7 @@ import {
 
 import KanbanBoardSummary from "@/components/home/kanban/KanbanBoardSummary";
 import KanbanColumn from "@/components/home/kanban/KanbanColumn";
+import KanbanColumnGlyph from "@/components/home/kanban/KanbanColumnGlyph";
 import KanbanFiltersButton from "@/components/home/kanban/KanbanFiltersButton";
 import KanbanMobileMembersSheet from "@/components/home/kanban/KanbanMobileMembersSheet";
 import {
@@ -255,14 +256,14 @@ export default function KanbanMobileBoard({
 
       {showSummary ? (
         <div className="shrink-0 px-4 pb-3">
-          <KanbanBoardSummary />
+          <KanbanBoardSummary compact />
         </div>
       ) : null}
 
       <div
         role="tablist"
         aria-label="Board columns"
-        className="scrollbar-hide flex shrink-0 gap-2 overflow-x-auto px-4 pb-3"
+        className="scrollbar-hide flex shrink-0 gap-2 overflow-x-auto px-4 pb-2"
       >
         {columnOrder.map((columnId) => {
           const column = columnsById[columnId];
@@ -284,17 +285,17 @@ export default function KanbanMobileBoard({
                 setSelectedColumnId(columnId);
               }}
               className={cn(
-                "flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] font-medium leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]",
+                "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]",
                 selected
                   ? "border-transparent bg-[color:var(--cb-violet)] text-[color:var(--cb-on-action)]"
                   : "border-gray-200 bg-white/80 text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:border-[color:var(--cb-border)] dark:bg-[color:var(--cb-glass)] dark:text-[color:var(--cb-w75)] dark:hover:bg-[color:var(--cb-glass-hover)] dark:hover:text-[color:var(--cb-white)]",
               )}
             >
-              <ColumnDot name={column.name} color={column.color} />
+              <KanbanColumnGlyph name={column.name} selected={selected} />
               <span className="max-w-[140px] truncate">{column.name}</span>
               <span
                 className={cn(
-                  "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                  "flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums",
                   selected
                     ? "bg-black/20 text-[color:var(--cb-on-action)]"
                     : "bg-gray-100 text-gray-600 dark:bg-[color:var(--cb-board-pill-bg)] dark:text-[color:var(--cb-w60)]",

@@ -148,7 +148,7 @@ describe("KanbanColumn mobile mode", () => {
     expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
   });
 
-  it("makes the mobile column full-bleed with tighter card gutters and leaves the desktop column framed", () => {
+  it("makes the mobile column full-bleed with aligned card gutters and leaves the desktop column framed", () => {
     const mobile = render(
       <KanbanColumn
         columnId="todo"
@@ -170,7 +170,8 @@ describe("KanbanColumn mobile mode", () => {
 
     const mobileContent =
       screen.getByTestId("task-card-task-1").parentElement?.parentElement;
-    expect(mobileContent).toHaveClass("px-3", "pt-3");
+    expect(mobileContent).toHaveClass("px-4", "pt-2");
+    expect(mobileContent).not.toHaveClass("px-3");
     expect(mobileContent).not.toHaveClass("px-[13px]");
 
     mobile.unmount();
@@ -190,6 +191,6 @@ describe("KanbanColumn mobile mode", () => {
     const desktopContent =
       screen.getByTestId("task-card-task-1").parentElement?.parentElement;
     expect(desktopContent).toHaveClass("px-[13px]");
-    expect(desktopContent).not.toHaveClass("px-3");
+    expect(desktopContent).not.toHaveClass("px-4");
   });
 });
