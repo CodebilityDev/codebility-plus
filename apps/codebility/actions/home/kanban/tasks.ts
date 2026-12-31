@@ -840,9 +840,7 @@ export async function assignTaskToSelf(input: { taskId: string }): Promise<
       .maybeSingle(),
     supabase
       .from("codev")
-      .select(
-        "id, first_name, last_name, image_url, display_position, username",
-      )
+      .select("id, first_name, last_name, image_url, display_position")
       .eq("id", identity.userId)
       .maybeSingle(),
   ]);
@@ -912,7 +910,6 @@ export async function assignTaskToSelf(input: { taskId: string }): Promise<
     lastName: codev.last_name,
     imageUrl: codev.image_url,
     displayPosition: codev.display_position,
-    username: codev.username,
   };
 
   scheduleTaskActivity({

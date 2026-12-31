@@ -268,7 +268,6 @@ describe("Kanban filter actions", () => {
           last_name: "Lovelace",
           image_url: null,
           display_position: "Frontend",
-          username: "ada",
         },
         {
           id: "user-2",
@@ -276,7 +275,6 @@ describe("Kanban filter actions", () => {
           last_name: "Hopper",
           image_url: "https://example.com/grace.png",
           display_position: null,
-          username: null,
         },
       ],
     });
@@ -296,7 +294,6 @@ describe("Kanban filter actions", () => {
           lastName: "Lovelace",
           imageUrl: null,
           displayPosition: "Frontend",
-          username: "ada",
         },
         {
           id: "user-2",
@@ -304,7 +301,6 @@ describe("Kanban filter actions", () => {
           lastName: "Hopper",
           imageUrl: "https://example.com/grace.png",
           displayPosition: null,
-          username: null,
         },
       ],
       skillCategories: [
@@ -312,6 +308,7 @@ describe("Kanban filter actions", () => {
         { id: "skill-2", name: "Backend" },
       ],
     });
+    expect(result.assignees[0]).not.toHaveProperty("username");
     expect(calls.map((call) => call.method)).toEqual([
       "from",
       "select",
@@ -323,7 +320,9 @@ describe("Kanban filter actions", () => {
       "limit",
     ]);
     expect(calls[0]?.args).toEqual(["codev"]);
-    expect(calls[1]?.args[0]).toContain("project_members!inner(project_id)");
+    expect(calls[1]?.args).toEqual([
+      "id, first_name, last_name, image_url, display_position, project_members!inner()",
+    ]);
     expect(calls[2]?.args).toEqual(["application_status", "passed"]);
     expect(calls[3]?.args).toEqual(["role_id", "is", null]);
     expect(calls[4]?.args).toEqual(["role_id", 7]);

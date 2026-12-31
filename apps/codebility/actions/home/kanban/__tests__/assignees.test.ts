@@ -23,8 +23,8 @@ vi.mock("@/lib/global/supabase-server", () => ({
 }));
 
 import {
+  getAssigneesByIds,
   getProjectMembersPage,
-  searchAssignees,
 } from "@/actions/home/kanban/assignees";
 
 function unauthorizedError() {
@@ -38,7 +38,6 @@ function memberRow(index: number) {
     last_name: `Last${index}`,
     image_url: null,
     display_position: "Developer",
-    username: `user${index}`,
   };
 }
 
@@ -84,6 +83,13 @@ function createCodevSupabase(result: {
         error: result.error ?? null,
       });
     },
+    in(column: string, values: unknown[]) {
+      calls.push({ method: "in", args: [column, values] });
+      return Promise.resolve({
+        data: result.data ?? [],
+        error: result.error ?? null,
+      });
+    },
     range(from: number, to: number) {
       calls.push({ method: "range", args: [from, to] });
       return Promise.resolve({
@@ -105,6 +111,9 @@ function createCodevSupabase(result: {
 }
 
 const SEARCH_COLUMNS = ["first_name", "last_name", "username"];
+const MINIMAL_ASSIGNEE_COLUMNS =
+  "id, first_name, last_name, image_url, display_position";
+const MEMBER_SELECT = `${MINIMAL_ASSIGNEE_COLUMNS}, project_members!inner()`;
 
 function expectedSearchFilter(quotedValue: string) {
   return SEARCH_COLUMNS.map(
@@ -199,8 +208,8 @@ describe("getProjectMembersPage", () => {
       lastName: "Last0",
       imageUrl: null,
       displayPosition: "Developer",
-      username: "user0",
     });
+    expect(result.members[0]).not.toHaveProperty("username");
     expect(result.members[9]?.id).toBe("user-9");
     expect(calls.map((call) => call.method)).toEqual([
       "from",
@@ -214,7 +223,7 @@ describe("getProjectMembersPage", () => {
       "range",
     ]);
     expect(calls[0]?.args).toEqual(["codev"]);
-    expect(calls[1]?.args[0]).toContain("project_members!inner(project_id)");
+    expect(calls[1]?.args).toEqual([MEMBER_SELECT]);
     expect(calls[2]?.args).toEqual(["application_status", "passed"]);
     expect(calls[3]?.args).toEqual(["role_id", "is", null]);
     expect(calls[4]?.args).toEqual(["role_id", 7]);
@@ -325,18 +334,21 @@ describe("getProjectMembersPage", () => {
   });
 });
 
-describe("searchAssignees", () => {
+describe("getAssigneesByIds", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authorizeMock.mockResolvedValue({});
     requireProjectAccessMock.mockResolvedValue(undefined);
   });
 
-  it("keeps the eligible search, hardened filter and 20-row picker limit", async () => {
+  it("selects only the minimal assignee columns and returns no username", async () => {
     const { client, calls } = createCodevSupabase({ data: memberRows(2) });
     createClientServerComponentMock.mockResolvedValue(client);
 
-    const result = await searchAssignees("  Caryl, Agdeppa  ", "project-1");
+    const result = await getAssigneesByIds(
+      ["user-0", "user-0", "user-1"],
+      "project-1",
+    );
 
     expect(result).toEqual([
       {
@@ -345,7 +357,6 @@ describe("searchAssignees", () => {
         lastName: "Last0",
         imageUrl: null,
         displayPosition: "Developer",
-        username: "user0",
       },
       {
         id: "user-1",
@@ -353,40 +364,20 @@ describe("searchAssignees", () => {
         lastName: "Last1",
         imageUrl: null,
         displayPosition: "Developer",
-        username: "user1",
       },
     ]);
-    expect(calls.map((call) => call.method)).toEqual([
-      "from",
-      "select",
-      "eq",
-      "not",
-      "neq",
-      "eq",
-      "or",
-      "order",
-      "limit",
-    ]);
-    expect(calls[6]?.args).toEqual([
-      expectedSearchFilter(String.raw`"%Caryl, Agdeppa%"`),
-    ]);
-    expect(calls[7]?.args).toEqual(["first_name", { ascending: true }]);
-    expect(calls[8]?.args).toEqual([20]);
+    expect(result[0]).not.toHaveProperty("username");
+    expect(calls.map((call) => call.method)).toEqual(["from", "select", "in"]);
+    expect(calls[0]?.args).toEqual(["codev"]);
+    expect(calls[1]?.args).toEqual([MINIMAL_ASSIGNEE_COLUMNS]);
+    expect(calls[2]?.args).toEqual(["id", ["user-0", "user-1"]]);
   });
 
-  it("uses the same eligibility and search filters as the paginated list", async () => {
-    const picker = createCodevSupabase({ data: [] });
-    createClientServerComponentMock.mockResolvedValue(picker.client);
-    await searchAssignees("a,b", "project-1");
+  it("returns an empty list for no ids without authorizing or querying", async () => {
+    await expect(getAssigneesByIds([], "project-1")).resolves.toEqual([]);
 
-    const page = createCodevSupabase({ data: [] });
-    createClientServerComponentMock.mockResolvedValue(page.client);
-    await getProjectMembersPage({
-      projectId: "project-1",
-      query: "a,b",
-      offset: 0,
-    });
-
-    expect(picker.calls.slice(0, 7)).toEqual(page.calls.slice(0, 7));
+    expect(authorizeMock).not.toHaveBeenCalled();
+    expect(requireProjectAccessMock).not.toHaveBeenCalled();
+    expect(createClientServerComponentMock).not.toHaveBeenCalled();
   });
 });

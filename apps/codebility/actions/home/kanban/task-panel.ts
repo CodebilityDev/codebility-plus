@@ -28,7 +28,7 @@ const CHECKLIST_COLUMNS =
 const ATTACHMENT_COLUMNS =
   "id, task_id, file_name, storage_path, mime_type, size_bytes, created_at";
 const ASSIGNEE_COLUMNS =
-  "id, first_name, last_name, image_url, display_position, username";
+  "id, first_name, last_name, image_url, display_position";
 
 function toSkillCategoryOptions(
   rows: Awaited<ReturnType<typeof getSkillCategories>>,
@@ -104,7 +104,6 @@ async function loadAssignees(
     lastName: row.last_name,
     imageUrl: row.image_url,
     displayPosition: row.display_position,
-    username: row.username,
   }));
 }
 

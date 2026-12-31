@@ -629,7 +629,7 @@ describe("TaskActionsDrawer", () => {
     mocks.assignTaskToSelf.mockResolvedValue({
       ok: true,
       task: assignedTask,
-      assignee: { ...assignee, username: null },
+      assignee,
     });
 
     render(<TaskActionsDrawer canManage={false} currentUserId="user-9" />);

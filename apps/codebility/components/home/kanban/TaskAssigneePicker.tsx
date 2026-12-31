@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Check, Plus, X } from "lucide-react";
+import { Check, Loader2, Plus, X } from "lucide-react";
 
 import { getAssigneesByIds } from "@/actions/home/kanban/assignees";
-import { useAssigneeCandidates } from "@/hooks/home/kanban/use-assignee-candidates";
+import { useProjectMembersInfinite } from "@/hooks/home/kanban/use-project-members-infinite";
 import type { AssigneeOption } from "@/types/home/kanban/kanban";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@codevs/ui/avatar";
@@ -18,6 +18,30 @@ import {
 
 function initials(candidate: AssigneeOption) {
   return `${candidate.firstName.charAt(0)}${candidate.lastName.charAt(0)}`;
+}
+
+function PickerError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] px-2 py-2 text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
+    >
+      <span className="min-w-0 break-words">{message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium leading-4 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+      >
+        Try again
+      </button>
+    </div>
+  );
 }
 
 const assigneeCache = new Map<string, AssigneeOption>();
@@ -58,11 +82,16 @@ export default function TaskAssigneePicker({
   });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { candidates, isLoading, error } = useAssigneeCandidates(
-    query,
-    projectId,
-    open,
-  );
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const {
+    members,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    error,
+    retry,
+  } = useProjectMembersInfinite(query, projectId, open);
   const valueKey = value.join(",");
 
   useEffect(() => {
@@ -104,11 +133,32 @@ export default function TaskAssigneePicker({
     };
   }, [valueKey, options, projectId]);
 
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+
+    if (!open || !sentinel || !hasNextPage || isFetchingNextPage) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: "80px 0px" },
+    );
+
+    observer.observe(sentinel);
+
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, open]);
+
   function lookup(id: string) {
     return (
       options[id] ??
       initialAssignees?.find((entry) => entry.id === id) ??
-      candidates.find((entry) => entry.id === id)
+      assigneeCache.get(id) ??
+      members.find((entry) => entry.id === id)
     );
   }
 
@@ -148,7 +198,7 @@ export default function TaskAssigneePicker({
             aria-label={`Remove ${member.firstName} ${member.lastName}`}
             className="group relative h-[var(--cb-panel-avatar-size)] w-[var(--cb-panel-avatar-size)] shrink-0 rounded-full border border-[color:var(--cb-panel-border-soft)] bg-[color:var(--cb-panel-field-bg)] outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
           >
-            <Avatar className="h-full w-full">
+            <Avatar aria-hidden="true" className="h-full w-full">
               <AvatarImage
                 src={member.imageUrl ?? undefined}
                 alt={`${member.firstName} ${member.lastName}`}
@@ -169,7 +219,9 @@ export default function TaskAssigneePicker({
       <Popover
         open={open}
         onOpenChange={(next) => {
-          if (!disabled) setOpen(next);
+          if (disabled) return;
+          if (!next) setQuery("");
+          setOpen(next);
         }}
       >
         <PopoverTrigger asChild>
@@ -184,6 +236,7 @@ export default function TaskAssigneePicker({
         </PopoverTrigger>
         <PopoverContent
           align="start"
+          aria-label={`Select ${label}`}
           className="w-72 border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] p-0 text-[color:var(--cb-white)]"
         >
           <div className="border-b border-[color:var(--cb-panel-border-soft)] p-2">
@@ -215,65 +268,92 @@ export default function TaskAssigneePicker({
                   </div>
                 ))}
               </div>
-            ) : candidates.length === 0 ? (
-              <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
-                No users found
-              </p>
+            ) : members.length === 0 ? (
+              error ? (
+                <PickerError message={error} onRetry={retry} />
+              ) : (
+                <p className="px-2 py-3 text-[12px] leading-4 text-[color:var(--cb-w40)]">
+                  No users found
+                </p>
+              )
             ) : (
-              <ul className="flex flex-col">
-                {candidates.map((candidate) => {
-                  const isSelected = value.includes(candidate.id);
-                  const isDisabled =
-                    !isSelected && disabledIds.includes(candidate.id);
+              <>
+                <ul className="flex flex-col">
+                  {members.map((candidate) => {
+                    const isSelected = value.includes(candidate.id);
+                    const isDisabled =
+                      !isSelected && disabledIds.includes(candidate.id);
 
-                  return (
-                    <li key={candidate.id}>
+                    return (
+                      <li key={candidate.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggle(candidate)}
+                          disabled={isDisabled}
+                          aria-pressed={isSelected}
+                          className="flex w-full items-center gap-3 rounded-[8px] px-2 py-2 text-left transition-colors hover:bg-[color:var(--cb-glass-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
+                        >
+                          <Avatar aria-hidden="true" className="h-8 w-8 shrink-0">
+                            <AvatarImage
+                              src={candidate.imageUrl ?? undefined}
+                              alt={`${candidate.firstName} ${candidate.lastName}`}
+                            />
+                            <AvatarFallback className="bg-[color:var(--cb-glass-b)] text-[11px] font-medium uppercase text-[color:var(--cb-white)]">
+                              {initials(candidate)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-[13px] font-medium leading-5 text-[color:var(--cb-white)]">
+                              {candidate.firstName} {candidate.lastName}
+                            </span>
+                            {candidate.displayPosition ? (
+                              <span className="truncate text-[12px] leading-4 text-[color:var(--cb-w40)]">
+                                {candidate.displayPosition}
+                              </span>
+                            ) : null}
+                          </span>
+                          {isSelected ? (
+                            <Check
+                              aria-hidden="true"
+                              className="h-4 w-4 shrink-0 text-[color:var(--cb-p200)]"
+                            />
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {error ? (
+                  <div className="mt-1">
+                    <PickerError message={error} onRetry={retry} />
+                  </div>
+                ) : hasNextPage ? (
+                  <div ref={loadMoreRef} className="flex justify-center pt-1">
+                    {isFetchingNextPage ? (
+                      <p
+                        role="status"
+                        className="flex items-center gap-2 px-2 py-2 text-[12px] leading-4 text-[color:var(--cb-w40)]"
+                      >
+                        <Loader2
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 animate-spin"
+                        />
+                        Loading more assignees...
+                      </p>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => toggle(candidate)}
-                        disabled={isDisabled}
-                        className="flex w-full items-center gap-3 rounded-[8px] px-2 py-2 text-left transition-colors hover:bg-[color:var(--cb-glass-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
+                        onClick={() => void fetchNextPage()}
+                        className="rounded-md px-3 py-2 text-[12px] leading-4 text-[color:var(--cb-w40)] transition-colors hover:text-[color:var(--cb-w75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
                       >
-                        <Avatar className="h-8 w-8 shrink-0">
-                          <AvatarImage
-                            src={candidate.imageUrl ?? undefined}
-                            alt={`${candidate.firstName} ${candidate.lastName}`}
-                          />
-                          <AvatarFallback className="bg-[color:var(--cb-glass-b)] text-[11px] font-medium uppercase text-[color:var(--cb-white)]">
-                            {initials(candidate)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-[13px] font-medium leading-5 text-[color:var(--cb-white)]">
-                            {candidate.firstName} {candidate.lastName}
-                          </span>
-                          <span className="truncate text-[12px] leading-4 text-[color:var(--cb-w40)]">
-                            {candidate.displayPosition ??
-                              candidate.username ??
-                              ""}
-                          </span>
-                        </span>
-                        {isSelected ? (
-                          <Check
-                            aria-hidden="true"
-                            className="h-4 w-4 shrink-0 text-[color:var(--cb-p200)]"
-                          />
-                        ) : null}
+                        Load more
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
+                    )}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
-          {error ? (
-            <p
-              role="alert"
-              className="border-t border-[color:var(--cb-panel-border-soft)] p-2 text-[12px] leading-4 text-[color:var(--cb-panel-danger-text)]"
-            >
-              {error}
-            </p>
-          ) : null}
         </PopoverContent>
       </Popover>
     </div>

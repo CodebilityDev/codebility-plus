@@ -264,7 +264,7 @@ export default function TaskCreateDrawer({
   const [assignees, setAssignees] = useState<AssigneeOption[]>(() => {
     if (cachedPanel) return cachedPanel.assignees;
     return task?.assignee
-      ? [{ ...task.assignee, username: null }]
+      ? [task.assignee]
       : [];
   });
   const isAssigned = currentUserId
