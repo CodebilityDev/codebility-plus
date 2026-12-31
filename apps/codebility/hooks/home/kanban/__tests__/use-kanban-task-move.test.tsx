@@ -36,6 +36,7 @@ describe("useKanbanTaskMove", () => {
   beforeEach(() => {
     api.getState.mockReset();
     api.getState.mockReturnValue({
+      tasksById: { "task-1": { columnId: "column-1" } },
       taskIdsByColumn: { "column-2": ["task-9"], "column-3": [] },
     });
     api.moveTask.mockReset();
@@ -228,34 +229,152 @@ describe("useKanbanTaskMove", () => {
     expect(api.moveTask).toHaveBeenCalledTimes(1);
   });
 
-  it("does not start a second move while one is pending", async () => {
-    const move = deferred<MoveResult>();
+  it("allows a rapid second move while the first is pending and keeps pending until both settle", async () => {
+    const first = deferred<MoveResult>();
+    const second = deferred<MoveResult>();
+    const onSuccess = vi.fn();
+    const onErrorChange = vi.fn();
+    let state = {
+      tasksById: { "task-1": { columnId: "column-1" } },
+      taskIdsByColumn: {
+        "column-1": ["task-1"],
+        "column-2": ["task-9"],
+        "column-3": ["task-10"],
+      },
+    };
 
-    api.moveTask.mockReturnValue(move.promise);
+    api.getState.mockImplementation(() => state);
+    api.moveTask
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
 
     const { result } = renderHook(() =>
-      useKanbanTaskMove({ task, canEdit: true }),
+      useKanbanTaskMove({ task, canEdit: true, onSuccess, onErrorChange }),
     );
 
     let firstMove: Promise<void> | undefined;
+    let secondMove: Promise<void> | undefined;
 
     act(() => {
       firstMove = result.current.moveTask("column-2");
+      state = {
+        tasksById: { "task-1": { columnId: "column-2" } },
+        taskIdsByColumn: {
+          "column-1": [],
+          "column-2": ["task-1", "task-9"],
+          "column-3": ["task-10"],
+        },
+      };
+      secondMove = result.current.moveTask("column-3");
     });
 
+    expect(api.moveTask).toHaveBeenCalledTimes(2);
+    expect(api.moveTask).toHaveBeenNthCalledWith(1, {
+      taskId: "task-1",
+      toColumnId: "column-2",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: "task-9",
+    });
+    expect(api.moveTask).toHaveBeenNthCalledWith(2, {
+      taskId: "task-1",
+      toColumnId: "column-3",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: "task-10",
+    });
     expect(result.current.pending).toBe(true);
 
     await act(async () => {
-      await result.current.moveTask("column-3");
-    });
-
-    expect(api.moveTask).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      move.resolve({ ok: true });
+      first.resolve({ ok: true });
       await firstMove;
     });
 
+    expect(result.current.pending).toBe(true);
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      second.resolve({ ok: true });
+      await secondMove;
+    });
+
     expect(result.current.pending).toBe(false);
+    expect(onSuccess).toHaveBeenCalledTimes(2);
+    expect(onErrorChange).toHaveBeenCalledWith(null);
+  });
+
+  it("ignores a move to the column the task optimistically reached", async () => {
+    const onErrorChange = vi.fn();
+
+    api.getState.mockReturnValue({
+      tasksById: { "task-1": { columnId: "column-2" } },
+      taskIdsByColumn: {
+        "column-1": [],
+        "column-2": ["task-1", "task-9"],
+        "column-3": [],
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useKanbanTaskMove({ task, canEdit: true, onErrorChange }),
+    );
+
+    await act(async () => {
+      await result.current.moveTask("column-2");
+    });
+
+    expect(api.moveTask).not.toHaveBeenCalled();
+    expect(result.current.pending).toBe(false);
+    expect(onErrorChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps pending true when a failing rapid move settles before the other", async () => {
+    const first = deferred<MoveResult>();
+    const second = deferred<MoveResult>();
+    const onSuccess = vi.fn();
+    const onErrorChange = vi.fn();
+    let state = {
+      tasksById: { "task-1": { columnId: "column-1" } },
+      taskIdsByColumn: { "column-2": ["task-9"], "column-3": [] },
+    };
+
+    api.getState.mockImplementation(() => state);
+    api.moveTask
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const { result } = renderHook(() =>
+      useKanbanTaskMove({ task, canEdit: true, onSuccess, onErrorChange }),
+    );
+
+    let firstMove: Promise<void> | undefined;
+    let secondMove: Promise<void> | undefined;
+
+    act(() => {
+      firstMove = result.current.moveTask("column-2");
+      state = {
+        tasksById: { "task-1": { columnId: "column-2" } },
+        taskIdsByColumn: { "column-2": ["task-1", "task-9"], "column-3": [] },
+      };
+      secondMove = result.current.moveTask("column-3");
+    });
+
+    await act(async () => {
+      first.resolve({ ok: false, error: "First rejected" });
+      await firstMove;
+    });
+
+    expect(onErrorChange).toHaveBeenLastCalledWith("First rejected");
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(result.current.pending).toBe(true);
+
+    await act(async () => {
+      second.resolve({ ok: true });
+      await secondMove;
+    });
+
+    expect(result.current.pending).toBe(false);
+    expect(onSuccess).toHaveBeenCalledWith("task-1");
+    expect(onErrorChange).toHaveBeenLastCalledWith("First rejected");
   });
 });

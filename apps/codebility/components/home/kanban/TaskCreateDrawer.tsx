@@ -835,6 +835,16 @@ export default function TaskCreateDrawer({
 
     return column ? [column] : [];
   });
+  const subtaskProgress =
+    (loading || Boolean(loadError)) && checklist.length === 0
+      ? {
+          completed: task?.checklistDone ?? 0,
+          total: task?.checklistTotal ?? 0,
+        }
+      : {
+          completed: checklist.filter((item) => item.done).length,
+          total: checklist.length,
+        };
 
   if (!resolvedColumnId || !projectId || (!taskId && !canManage)) return null;
 
@@ -893,6 +903,7 @@ export default function TaskCreateDrawer({
               activeColumnId={task.columnId}
               disabled={!canEditTask || loading || Boolean(loadError)}
               pending={movingColumn}
+              subtaskProgress={subtaskProgress}
               onSelect={(nextColumnId) => void moveTaskToColumn(nextColumnId)}
             />
           </div>
