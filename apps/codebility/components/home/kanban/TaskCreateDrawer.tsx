@@ -26,6 +26,7 @@ import TaskPanelSkeleton, {
   TaskPanelEditorSkeleton,
   TaskPanelPickerSkeleton,
 } from "@/components/home/kanban/TaskPanelSkeleton";
+import TaskStatusStepper from "@/components/home/kanban/TaskStatusStepper";
 import {
   getTaskCardColorBackground,
   getTaskCardColorLabel,
@@ -39,6 +40,7 @@ import {
   TASK_TYPES,
 } from "@/constants/home/kanban/kanban";
 import { useModal } from "@/hooks/global/use-modal";
+import { useKanbanTaskMove } from "@/hooks/home/kanban/use-kanban-task-move";
 import {
   useKanbanStore,
   useKanbanStoreApi,
@@ -272,13 +274,24 @@ export default function TaskCreateDrawer({
       : codevId === currentUserId || sidekickIds.includes(currentUserId)
     : false;
   const canEditTask = isCreateMode ? canManage : canManage || isAssigned;
+  const {
+    pending: movingColumn,
+    moveTask: moveTaskToColumn,
+  } = useKanbanTaskMove({
+    task: task ?? null,
+    canEdit: canEditTask,
+    disabled: loading || Boolean(loadError),
+    onSuccess: (movedTaskId) => {
+      invalidateTaskPanel(movedTaskId);
+    },
+    onErrorChange: setError,
+  });
   const canAssignSelf = Boolean(
     task && !canManage && !isAssigned && currentUserId,
   );
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [movingColumn, setMovingColumn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -810,44 +823,18 @@ export default function TaskCreateDrawer({
     }
   }
 
-  async function handleColumnChange(nextColumnId: string) {
-    if (!task || !canEditTask || movingColumn) return;
-    if (!nextColumnId || nextColumnId === task.columnId) return;
-
-    setError(null);
-    setMovingColumn(true);
-
-    const firstTaskId =
-      api.getState().taskIdsByColumn[nextColumnId]?.[0] ?? null;
-
-    try {
-      const result = await api.moveTask({
-        taskId: task.id,
-        toColumnId: nextColumnId,
-        targetIndex: 0,
-        beforeTaskId: null,
-        afterTaskId: firstTaskId,
-      });
-
-      if (!result.ok) {
-        setError(result.error ?? "Could not move the task. Try again.");
-        return;
-      }
-
-      invalidateTaskPanel(task.id);
-    } catch {
-      setError("Could not move the task. Try again.");
-    } finally {
-      setMovingColumn(false);
-    }
-  }
-
   function retryLoad() {
     invalidateTaskPanel(cacheKey);
     setLoadError(null);
     setLoading(true);
     setReloadKey((count) => count + 1);
   }
+
+  const orderedColumns = columnOrder.flatMap((id) => {
+    const column = columnsById[id];
+
+    return column ? [column] : [];
+  });
 
   if (!resolvedColumnId || !projectId || (!taskId && !canManage)) return null;
 
@@ -874,9 +861,17 @@ export default function TaskCreateDrawer({
         />
         <DrawerHeader className="mx-4 mt-4 !flex h-[30px] shrink-0 flex-row items-center justify-between !gap-4 !p-0 !text-left sm:mx-7 sm:mt-7">
           <div className="flex min-w-0 items-center gap-2">
-            <DrawerTitle className="truncate !text-[20px] font-semibold !leading-[25px] tracking-tight text-[color:var(--cb-white)]">
-              {task ? "Edit Task" : "Add New Task"}
+            <DrawerTitle
+              title={task ? task.title : undefined}
+              className="min-w-0 truncate !text-[20px] font-semibold !leading-[25px] tracking-tight text-[color:var(--cb-white)]"
+            >
+              {task ? task.title : "Add New Task"}
             </DrawerTitle>
+            {task && !canEditTask ? (
+              <span className="shrink-0 rounded-full border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass)] px-2 py-0.5 text-[11px] font-medium leading-4 text-[color:var(--cb-w60)]">
+                View only
+              </span>
+            ) : null}
           </div>
           <DrawerClose asChild>
             <button
@@ -888,19 +883,33 @@ export default function TaskCreateDrawer({
             </button>
           </DrawerClose>
         </DrawerHeader>
+        {task ? (
+          <DrawerDescription className="sr-only">Task details</DrawerDescription>
+        ) : null}
+        {task ? (
+          <div className="mx-4 mt-4 shrink-0 sm:mx-7 sm:mt-5">
+            <TaskStatusStepper
+              columns={orderedColumns}
+              activeColumnId={task.columnId}
+              disabled={!canEditTask || loading || Boolean(loadError)}
+              pending={movingColumn}
+              onSelect={(nextColumnId) => void moveTaskToColumn(nextColumnId)}
+            />
+          </div>
+        ) : null}
         <form
           onSubmit={handleSubmit}
           noValidate
           aria-busy={loading}
           className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-[22px] overflow-y-auto px-4 pb-0 pt-5 sm:px-7 sm:pt-6"
         >
-          <DrawerDescription className="flex h-8 w-[299px] max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
-            <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
-              {task
-                ? `${canEditTask ? "Editing" : "View only"}: ${task.title}`
-                : `Adding to: ${columnName ?? "this column"}`}
-            </span>
-          </DrawerDescription>
+          {!task ? (
+            <DrawerDescription className="flex h-8 w-[299px] max-w-full items-center rounded-[var(--cb-panel-radius)] bg-[color:var(--cb-selected-fill)] px-[14px]">
+              <span className="truncate text-[13px] leading-4 text-[color:var(--cb-p200)]">
+                Adding to: {columnName ?? "this column"}
+              </span>
+            </DrawerDescription>
+          ) : null}
           {error ? (
             <p
               role="alert"
@@ -932,41 +941,6 @@ export default function TaskCreateDrawer({
           ) : (
             <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {task ? (
-              <div className="flex flex-col gap-2 sm:col-span-2">
-                <Label htmlFor="task-column" className={FIELD_LABEL_CLASS}>
-                  Column
-                </Label>
-                <Select
-                  value={task.columnId}
-                  onValueChange={(next) => void handleColumnChange(next)}
-                  disabled={!canEditTask || loading || movingColumn}
-                >
-                  <SelectTrigger
-                    id="task-column"
-                    className={SELECT_TRIGGER_CLASS}
-                  >
-                    <SelectValue placeholder="Select column" />
-                  </SelectTrigger>
-                  <SelectContent className={SELECT_CONTENT_CLASS}>
-                    {columnOrder.map((id) => {
-                      const column = columnsById[id];
-                      if (!column) return null;
-
-                      return (
-                        <SelectItem
-                          key={id}
-                          value={id}
-                          className={SELECT_ITEM_CLASS}
-                        >
-                          {column.name}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
             <div className="flex flex-col gap-2">
               <Label htmlFor="task-title" className={FIELD_LABEL_CLASS}>
                 Task Title <span className={REQUIRED_MARK_CLASS}>*</span>

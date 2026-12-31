@@ -155,10 +155,7 @@ describe("KanbanFiltersDrawer", () => {
       screen.getByText("Results update as filters change."),
     ).toBeInTheDocument();
 
-    const search = screen.getByRole("searchbox", {
-      name: "Search tasks by name",
-    });
-    expect(search).toHaveAttribute("placeholder", "Search tasks by name");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
 
     const assignee = screen.getByRole("combobox", { name: "Assignee" });
     const priority = screen.getByRole("combobox", { name: "Priority" });
@@ -226,8 +223,6 @@ describe("KanbanFiltersDrawer", () => {
       "skill-2",
     );
 
-    fireEvent.change(search, { target: { value: "ship" } });
-    expect(useKanbanMobileUiStore.getState().searchQuery).toBe("ship");
     expect(mocks.getKanbanFilterOptions).toHaveBeenCalledTimes(1);
   });
 
@@ -256,27 +251,18 @@ describe("KanbanFiltersDrawer", () => {
     expect(mocks.getKanbanFilterOptions).toHaveBeenCalledTimes(1);
   });
 
-  it("writes the search text to the global store and clears it", () => {
+  it("does not render the task name search field or clear search control", async () => {
+    useKanbanMobileUiStore.setState({ searchQuery: "ship" });
     renderOpenDrawer();
 
-    const search = screen.getByRole("searchbox", {
-      name: "Search tasks by name",
-    });
+    await screen.findByRole("option", { name: "Ada Lovelace" });
 
-    fireEvent.change(search, { target: { value: "ship mobile" } });
-    expect(useKanbanMobileUiStore.getState().searchQuery).toBe("ship mobile");
-    expect(search).toHaveValue("ship mobile");
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(useKanbanMobileUiStore.getState().searchQuery).toBe("");
-    expect(search).toHaveValue("");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Search by task name")).not.toBeInTheDocument();
+    expect(screen.queryByText("Search by task name")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Clear search" }),
     ).not.toBeInTheDocument();
-
-    fireEvent.change(search, { target: { value: "draft" } });
-    fireEvent.change(search, { target: { value: "" } });
-    expect(useKanbanMobileUiStore.getState().searchQuery).toBe("");
   });
 
   it("calls setFilter with each field value and resets cleared fields to null", async () => {
@@ -356,9 +342,7 @@ describe("KanbanFiltersDrawer", () => {
     expect(screen.getByRole("combobox", { name: "Skill Category" })).toHaveValue(
       "skill-1",
     );
-    expect(screen.getByRole("searchbox", { name: "Search tasks by name" })).toHaveValue(
-      "ship",
-    );
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
   it("shows the summed result count and the updating status while filtering", async () => {

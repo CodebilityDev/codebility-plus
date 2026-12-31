@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Loader2, Search, Users } from "lucide-react";
 
-import { useAssigneeCandidates } from "@/hooks/home/kanban/use-assignee-candidates";
+import { useProjectMembersInfinite } from "@/hooks/home/kanban/use-project-members-infinite";
 import type { AssigneeOption } from "@/types/home/kanban/kanban";
 
 import {
@@ -50,6 +50,30 @@ function MemberAvatar({ member }: { member: AssigneeOption }) {
   );
 }
 
+function MembersError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] px-3 py-2 text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]"
+    >
+      <span>{message}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-md px-2 py-1 text-[12px] font-medium leading-4 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 export default function KanbanMobileMembersSheet({
   open,
   onOpenChange,
@@ -60,11 +84,36 @@ export default function KanbanMobileMembersSheet({
   projectId: string;
 }) {
   const [query, setQuery] = useState("");
-  const { candidates, isLoading, error } = useAssigneeCandidates(
-    query,
-    projectId,
-    open,
-  );
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const {
+    members,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    error,
+    retry,
+  } = useProjectMembersInfinite(query, projectId, open);
+
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+
+    if (!open || !sentinel || !hasNextPage || isFetchingNextPage) return;
+    if (typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void fetchNextPage();
+        }
+      },
+      { rootMargin: "80px 0px" },
+    );
+
+    observer.observe(sentinel);
+
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, open]);
 
   function handleOpenChange(next: boolean) {
     if (!next) setQuery("");
@@ -103,50 +152,72 @@ export default function KanbanMobileMembersSheet({
           />
         </label>
 
-        {error ? (
-          <p role="alert" className="text-[13px] leading-5 text-[color:var(--cb-panel-danger-text)]">
-            {error}
-          </p>
-        ) : null}
-
         {isLoading ? (
           <p role="status" className="flex items-center justify-center gap-2 py-8 text-[13px] text-[color:var(--cb-w60)]">
             <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
             Loading members...
           </p>
-        ) : candidates.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-[color:var(--cb-w60)]">
-            No members found.
-          </p>
+        ) : members.length === 0 ? (
+          error ? (
+            <MembersError message={error} onRetry={retry} />
+          ) : (
+            <p className="py-8 text-center text-[13px] text-[color:var(--cb-w60)]">
+              No members found.
+            </p>
+          )
         ) : (
-          <ul className="flex list-none flex-col gap-1">
-            {candidates.map((member) => {
-              const name =
-                `${member.firstName} ${member.lastName}`.trim() || "Member";
-              const detail = member.username
-                ? `@${member.username}`
-                : member.displayPosition;
+          <>
+            <ul className="flex list-none flex-col gap-1">
+              {members.map((member) => {
+                const name =
+                  `${member.firstName} ${member.lastName}`.trim() || "Member";
+                const detail = member.username
+                  ? `@${member.username}`
+                  : member.displayPosition;
 
-              return (
-                <li
-                  key={member.id}
-                  className="flex items-center gap-3 rounded-[var(--cb-panel-radius)] px-1 py-2"
-                >
-                  <MemberAvatar member={member} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-medium text-[color:var(--cb-white)]">
-                      {name}
-                    </span>
-                    {detail ? (
-                      <span className="block truncate text-[12px] text-[color:var(--cb-w40)]">
-                        {detail}
+                return (
+                  <li
+                    key={member.id}
+                    className="flex items-center gap-3 rounded-[var(--cb-panel-radius)] px-1 py-2"
+                  >
+                    <MemberAvatar member={member} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-medium text-[color:var(--cb-white)]">
+                        {name}
                       </span>
-                    ) : null}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+                      {detail ? (
+                        <span className="block truncate text-[12px] text-[color:var(--cb-w40)]">
+                          {detail}
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {error ? (
+              <div className="mt-3">
+                <MembersError message={error} onRetry={retry} />
+              </div>
+            ) : hasNextPage ? (
+              <div ref={loadMoreRef} className="flex justify-center pt-2">
+                {isFetchingNextPage ? (
+                  <p role="status" className="flex items-center gap-2 py-1 text-[12px] leading-4 text-[color:var(--cb-w40)]">
+                    <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                    Loading more members...
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void fetchNextPage()}
+                    className="rounded-md px-3 py-2 text-[13px] leading-5 text-[color:var(--cb-w40)] transition-colors hover:text-[color:var(--cb-w75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
+                  >
+                    Load more
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </>
         )}
       </SheetContent>
     </Sheet>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 
 import { assignTaskToSelf } from "@/actions/home/kanban/tasks";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/components/home/kanban/kanban-column-meta";
 import { PRIORITY_LEVELS } from "@/constants/home/kanban/kanban";
 import { useModal } from "@/hooks/global/use-modal";
+import { useKanbanTaskMove } from "@/hooks/home/kanban/use-kanban-task-move";
 import {
   useKanbanStore,
   useKanbanStoreApi,
@@ -48,6 +50,45 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function handleRadioNavigation({
+  event,
+  index,
+  count,
+  disabled,
+  refs,
+  onSelect,
+}: {
+  event: KeyboardEvent<HTMLButtonElement>;
+  index: number;
+  count: number;
+  disabled: boolean;
+  refs: (HTMLButtonElement | null)[];
+  onSelect: (index: number) => void;
+}) {
+  if (disabled || count === 0) return;
+
+  let nextIndex: number | null = null;
+
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+    nextIndex = Math.min(index + 1, count - 1);
+  } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+    nextIndex = Math.max(index - 1, 0);
+  } else if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = count - 1;
+  }
+
+  if (nextIndex === null) return;
+
+  event.preventDefault();
+
+  if (nextIndex === index) return;
+
+  refs[nextIndex]?.focus();
+  onSelect(nextIndex);
+}
+
 export default function TaskActionsDrawer({
   canManage,
   currentUserId,
@@ -67,6 +108,23 @@ export default function TaskActionsDrawer({
   const api = useKanbanStoreApi();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const moveButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const priorityButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const isAssigned = Boolean(
+    currentUserId &&
+      task &&
+      (task.codevId === currentUserId ||
+        task.sidekickIds.includes(currentUserId)),
+  );
+  const canEdit = canManage || isAssigned;
+  const { pending: movePending, moveTask } = useKanbanTaskMove({
+    task: task ?? null,
+    canEdit,
+    disabled: pending,
+    onSuccess: () => onClose(),
+    onErrorChange: setError,
+  });
+  const busy = pending || movePending;
 
   if (!isOpen || !task) return null;
 
@@ -75,45 +133,15 @@ export default function TaskActionsDrawer({
 
     return column ? [column] : [];
   });
-  const isAssigned = Boolean(
-    currentUserId &&
-      (task.codevId === currentUserId ||
-        task.sidekickIds.includes(currentUserId)),
+  const moveSelectedIndex = columns.findIndex(
+    (column) => column.id === task.columnId,
   );
-  const canEdit = canManage || isAssigned;
-
-  async function handleMove(toColumnId: string) {
-    if (!task || !canEdit || pending || toColumnId === task.columnId) return;
-
-    const firstTaskId = api.getState().taskIdsByColumn[toColumnId]?.[0] ?? null;
-
-    setError(null);
-    setPending(true);
-
-    try {
-      const result = await api.moveTask({
-        taskId: task.id,
-        toColumnId,
-        targetIndex: 0,
-        beforeTaskId: null,
-        afterTaskId: firstTaskId,
-      });
-
-      if (!result.ok) {
-        setError(result.error ?? "Could not move the task. Try again.");
-        return;
-      }
-
-      onClose();
-    } catch {
-      setError("Could not move the task. Try again.");
-    } finally {
-      setPending(false);
-    }
-  }
+  const prioritySelectedIndex = PRIORITY_LEVELS.findIndex(
+    (level) => level === task.priority,
+  );
 
   async function handlePriority(priority: string) {
-    if (!task || !canEdit || pending || task.priority === priority) return;
+    if (!task || !canEdit || busy || task.priority === priority) return;
 
     setError(null);
     setPending(true);
@@ -135,7 +163,7 @@ export default function TaskActionsDrawer({
   }
 
   async function handleAssignToSelf() {
-    if (!task || pending || isAssigned || !currentUserId) return;
+    if (!task || busy || isAssigned || !currentUserId) return;
 
     setError(null);
     setPending(true);
@@ -173,6 +201,48 @@ export default function TaskActionsDrawer({
     if (!task) return;
 
     onOpen("taskCreateDrawer", { taskId: task.id });
+  }
+
+  function selectMoveColumn(index: number) {
+    const column = columns[index];
+    if (!column) return;
+
+    void moveTask(column.id);
+  }
+
+  function selectPriority(index: number) {
+    const priority = PRIORITY_LEVELS[index];
+    if (!priority) return;
+
+    void handlePriority(priority);
+  }
+
+  function handleMoveKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    handleRadioNavigation({
+      event,
+      index,
+      count: columns.length,
+      disabled: !canEdit || busy,
+      refs: moveButtonRefs.current,
+      onSelect: selectMoveColumn,
+    });
+  }
+
+  function handlePriorityKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    handleRadioNavigation({
+      event,
+      index,
+      count: PRIORITY_LEVELS.length,
+      disabled: !canEdit || busy,
+      refs: priorityButtonRefs.current,
+      onSelect: selectPriority,
+    });
   }
 
   return (
@@ -221,17 +291,24 @@ export default function TaskActionsDrawer({
               aria-label="Move to column"
               className="grid grid-cols-2 gap-2 sm:grid-cols-3"
             >
-              {columns.map((column) => {
+              {columns.map((column, index) => {
                 const selected = column.id === task.columnId;
+                const tabbable =
+                  selected || (moveSelectedIndex === -1 && index === 0);
 
                 return (
                   <button
                     key={column.id}
+                    ref={(element) => {
+                      moveButtonRefs.current[index] = element;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={!canEdit || pending}
-                    onClick={() => void handleMove(column.id)}
+                    tabIndex={tabbable ? 0 : -1}
+                    disabled={!canEdit || busy}
+                    onClick={() => selectMoveColumn(index)}
+                    onKeyDown={(event) => handleMoveKeyDown(event, index)}
                     className={cn(
                       OPTION_BASE_CLASS,
                       selected ? OPTION_SELECTED_CLASS : OPTION_IDLE_CLASS,
@@ -267,17 +344,26 @@ export default function TaskActionsDrawer({
               aria-label="Change priority"
               className="grid grid-cols-2 gap-2 sm:grid-cols-4"
             >
-              {PRIORITY_LEVELS.map((level) => {
+              {PRIORITY_LEVELS.map((level, index) => {
                 const selected = task.priority === level;
+                const tabbable =
+                  selected || (prioritySelectedIndex === -1 && index === 0);
 
                 return (
                   <button
                     key={level}
+                    ref={(element) => {
+                      priorityButtonRefs.current[index] = element;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={!canEdit || pending}
-                    onClick={() => void handlePriority(level)}
+                    tabIndex={tabbable ? 0 : -1}
+                    disabled={!canEdit || busy}
+                    onClick={() => selectPriority(index)}
+                    onKeyDown={(event) =>
+                      handlePriorityKeyDown(event, index)
+                    }
                     className={cn(
                       OPTION_BASE_CLASS,
                       "justify-between",
@@ -311,7 +397,7 @@ export default function TaskActionsDrawer({
                   <button
                     type="button"
                     onClick={() => void handleAssignToSelf()}
-                    disabled={pending}
+                    disabled={busy}
                     className={cn(
                       ACTION_BASE_CLASS,
                       "border-transparent bg-[color:var(--cb-violet)] text-[color:var(--cb-on-action)] hover:bg-[color:var(--cb-violet-hover)]",
@@ -324,7 +410,7 @@ export default function TaskActionsDrawer({
                   <button
                     type="button"
                     onClick={handleEditAssignees}
-                    disabled={pending}
+                    disabled={busy}
                     className={cn(
                       ACTION_BASE_CLASS,
                       "border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] text-[color:var(--cb-w75)] hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)]",
@@ -340,7 +426,7 @@ export default function TaskActionsDrawer({
             <button
               type="button"
               onClick={handleDelete}
-              disabled={pending}
+              disabled={busy}
               className={cn(
                 ACTION_BASE_CLASS,
                 "w-full border-[color:var(--cb-panel-danger-border)] bg-[color:var(--cb-panel-danger-bg)] text-[color:var(--cb-panel-danger-text)] hover:brightness-110",

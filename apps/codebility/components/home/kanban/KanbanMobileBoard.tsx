@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ChartNoAxesColumn,
@@ -34,6 +34,7 @@ import {
 import { useModal } from "@/hooks/global/use-modal";
 import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 import { useColumnActions } from "@/hooks/home/kanban/use-column-actions";
+import { useKanbanColumnSwipe } from "@/hooks/home/kanban/use-kanban-column-swipe";
 import {
   useKanbanStore,
   useKanbanStoreApi,
@@ -105,6 +106,7 @@ export default function KanbanMobileBoard({
   const { confirmDeleteColumn } = useColumnActions();
   const [showSummary, setShowSummary] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const activeChipRef = useRef<HTMLButtonElement | null>(null);
 
   const activeColumnId =
     selectedColumnId && columnOrder.includes(selectedColumnId)
@@ -128,11 +130,29 @@ export default function KanbanMobileBoard({
     0,
   );
 
+  const swipeHandlers = useKanbanColumnSwipe({
+    columnOrder,
+    activeColumnId,
+    onSelectColumn: setSelectedColumnId,
+  });
+
+  useEffect(() => {
+    if (!activeColumnId) return;
+
+    activeChipRef.current?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [activeColumnId]);
+
   if (!activeColumnId || !activeColumn) return null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3">
+      <div
+        data-testid="kanban-mobile-meta"
+        className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3 pt-2.5"
+      >
         <div className="flex min-w-0 items-center gap-2">
           <span className="whitespace-nowrap text-[13px] font-medium leading-4 text-gray-600 dark:text-[color:var(--cb-w75)]">
             {filtering
@@ -254,6 +274,7 @@ export default function KanbanMobileBoard({
           return (
             <button
               key={columnId}
+              ref={selected ? activeChipRef : undefined}
               id={`kanban-mobile-tab-${columnId}`}
               type="button"
               role="tab"
@@ -290,7 +311,8 @@ export default function KanbanMobileBoard({
         id={`kanban-mobile-panel-${activeColumnId}`}
         role="tabpanel"
         aria-labelledby={`kanban-mobile-tab-${activeColumnId}`}
-        className="min-h-0 flex-1 px-4 pb-3"
+        className="touch-pan-y min-h-0 flex-1 pb-3"
+        {...swipeHandlers}
       >
         <KanbanColumn
           columnId={activeColumnId}

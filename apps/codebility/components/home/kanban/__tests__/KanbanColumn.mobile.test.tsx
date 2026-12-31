@@ -147,4 +147,49 @@ describe("KanbanColumn mobile mode", () => {
     expect(screen.getByTestId("task-card-task-1")).toHaveAttribute("data-mobile", "false");
     expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
   });
+
+  it("makes the mobile column full-bleed with tighter card gutters and leaves the desktop column framed", () => {
+    const mobile = render(
+      <KanbanColumn
+        columnId="todo"
+        canManage
+        currentUserId="user-1"
+        mobile
+      />,
+    );
+
+    const mobileRegion = screen.getByRole("region", { name: "Todo column" });
+    expect(mobileRegion).toHaveClass("w-full", "rounded-none", "border-x-0");
+    expect(mobileRegion).not.toHaveClass("w-[var(--cb-board-column-width)]");
+    expect(mobileRegion).not.toHaveClass(
+      "rounded-[var(--cb-board-column-radius)]",
+    );
+    expect(mobileRegion).toContainElement(
+      screen.getByRole("button", { name: "Add task" }),
+    );
+
+    const mobileContent =
+      screen.getByTestId("task-card-task-1").parentElement?.parentElement;
+    expect(mobileContent).toHaveClass("px-3", "pt-3");
+    expect(mobileContent).not.toHaveClass("px-[13px]");
+
+    mobile.unmount();
+
+    render(
+      <KanbanColumn columnId="todo" canManage currentUserId="user-1" />,
+    );
+
+    const desktopRegion = screen.getByRole("region", { name: "Todo column" });
+    expect(desktopRegion).toHaveClass(
+      "w-[var(--cb-board-column-width)]",
+      "rounded-[var(--cb-board-column-radius)]",
+    );
+    expect(desktopRegion).not.toHaveClass("rounded-none");
+    expect(desktopRegion).not.toHaveClass("border-x-0");
+
+    const desktopContent =
+      screen.getByTestId("task-card-task-1").parentElement?.parentElement;
+    expect(desktopContent).toHaveClass("px-[13px]");
+    expect(desktopContent).not.toHaveClass("px-3");
+  });
 });

@@ -169,8 +169,10 @@ const KanbanColumn = memo(function KanbanColumn({
       data-column-color={columnColor}
       style={{ backgroundImage: getColumnColorBackground(columnColor) }}
       className={cn(
-        "flex h-full shrink-0 flex-col overflow-hidden rounded-[var(--cb-board-column-radius)] border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]",
-        mobile ? "w-full" : "w-[var(--cb-board-column-width)]",
+        "flex h-full shrink-0 flex-col overflow-hidden border border-black/[0.06] bg-[#f4f2fb] dark:border-[color:var(--cb-section-divider)] dark:bg-[color:var(--cb-panel)]",
+        mobile
+          ? "w-full rounded-none border-x-0"
+          : "w-[var(--cb-board-column-width)] rounded-[var(--cb-board-column-radius)]",
       )}
     >
       {!mobile ? (
@@ -250,8 +252,8 @@ const KanbanColumn = memo(function KanbanColumn({
       >
         <div
           className={cn(
-            "flex flex-1 flex-col px-[13px] pb-[23px]",
-            mobile && "pt-3",
+            "flex flex-1 flex-col pb-[23px]",
+            mobile ? "px-3 pt-3" : "px-[13px]",
           )}
         >
           {taskIds.length === 0 ? (

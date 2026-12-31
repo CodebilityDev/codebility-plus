@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KanbanTask } from "@/types/home/kanban/kanban";
 import { useKanbanMobileUiStore } from "@/hooks/global/use-kanban-mobile-ui";
 
-const { state, onOpenMock, confirmDeleteColumnMock, clearFiltersMock } =
+const { state, onOpenMock, confirmDeleteColumnMock, clearFiltersMock, defaults } =
   vi.hoisted(() => {
   function makeTask(overrides: Partial<KanbanTask> & { id: string }): KanbanTask {
     return {
@@ -39,24 +39,51 @@ const { state, onOpenMock, confirmDeleteColumnMock, clearFiltersMock } =
     makeTask({ id: "task-4", title: "Home Layout", priority: "low", columnId: "done" }),
   ];
 
+  const defaultColumnOrder: string[] = ["todo", "doing", "done"];
+  const defaultColumnsById: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      position: number;
+      updatedAt: string | null;
+      color: string;
+    }
+  > = {
+    todo: { id: "todo", name: "Todo", position: 1000, updatedAt: null, color: "default" },
+    doing: { id: "doing", name: "In Progress", position: 2000, updatedAt: null, color: "blue" },
+    done: { id: "done", name: "Done", position: 3000, updatedAt: null, color: "default" },
+  };
+  const defaultTaskIdsByColumn: Record<string, string[]> = {
+    todo: ["task-1"],
+    doing: ["task-2", "task-3"],
+    done: ["task-4"],
+  };
+  const defaultTaskTotalsByColumn: Record<
+    string,
+    { cards: number; points: number }
+  > = {
+    todo: { cards: 5, points: 100 },
+    doing: { cards: 2, points: 40 },
+    done: { cards: 1, points: 20 },
+  };
+
   return {
     onOpenMock: vi.fn(),
     confirmDeleteColumnMock: vi.fn(),
     clearFiltersMock: vi.fn(),
+    defaults: {
+      columnOrder: defaultColumnOrder,
+      columnsById: defaultColumnsById,
+      taskIdsByColumn: defaultTaskIdsByColumn,
+      taskTotalsByColumn: defaultTaskTotalsByColumn,
+    },
     state: {
-      columnOrder: ["todo", "doing", "done"],
-      columnsById: {
-        todo: { id: "todo", name: "Todo", position: 1000, updatedAt: null, color: "default" },
-        doing: { id: "doing", name: "In Progress", position: 2000, updatedAt: null, color: "blue" },
-        done: { id: "done", name: "Done", position: 3000, updatedAt: null, color: "default" },
-      },
-      taskIdsByColumn: { todo: ["task-1"], doing: ["task-2", "task-3"], done: ["task-4"] },
+      columnOrder: defaultColumnOrder,
+      columnsById: defaultColumnsById,
+      taskIdsByColumn: defaultTaskIdsByColumn,
       tasksById: Object.fromEntries(tasks.map((task) => [task.id, task])),
-      taskTotalsByColumn: {
-        todo: { cards: 5, points: 100 },
-        doing: { cards: 2, points: 40 },
-        done: { cards: 1, points: 20 },
-      },
+      taskTotalsByColumn: defaultTaskTotalsByColumn,
       boardId: "board-1",
       projectId: "project-1",
       filters: {
@@ -85,7 +112,16 @@ vi.mock("@/components/home/kanban/KanbanColumn", () => ({
       data-mobile={String(Boolean(props.mobile))}
       data-task-ids={JSON.stringify(props.taskIdsOverride ?? null)}
       data-empty-label={props.emptyLabel}
-    />
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onOpenMock("taskCreateDrawer", { taskId: "task-1" });
+        }}
+      >
+        Open task
+      </button>
+    </div>
   ),
 }));
 
@@ -148,11 +184,64 @@ vi.mock("@codevs/ui/dropdown-menu", async () => {
 
 import KanbanMobileBoard from "@/components/home/kanban/KanbanMobileBoard";
 
+const scrollIntoViewTargets: HTMLElement[] = [];
+const scrollIntoViewMock = vi.fn(function recordScrollTarget(
+  this: HTMLElement,
+) {
+  scrollIntoViewTargets.push(this);
+});
+const originalScrollIntoViewDescriptor = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  "scrollIntoView",
+);
+
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+});
+
+afterAll(() => {
+  if (originalScrollIntoViewDescriptor) {
+    Object.defineProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      originalScrollIntoViewDescriptor,
+    );
+  } else {
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
+
+function swipeColumn(deltaX: number, deltaY = 0) {
+  const panel = screen.getByRole("tabpanel");
+  fireEvent.touchStart(panel, {
+    touches: [{ clientX: 200, clientY: 200 }],
+  });
+  fireEvent.touchEnd(panel, {
+    changedTouches: [{ clientX: 200 + deltaX, clientY: 200 + deltaY }],
+  });
+}
+
+function renderBoard() {
+  render(<KanbanMobileBoard canManage currentUserId="user-1" />);
+
+  return {
+    activeColumnId: () =>
+      screen.getByTestId("kanban-column").getAttribute("data-column-id"),
+    selectedColumnId: () =>
+      useKanbanMobileUiStore.getState().selectedColumnId,
+  };
+}
+
 describe("KanbanMobileBoard", () => {
   beforeEach(() => {
     onOpenMock.mockReset();
     confirmDeleteColumnMock.mockReset();
     clearFiltersMock.mockReset();
+    scrollIntoViewMock.mockClear();
+    scrollIntoViewTargets.length = 0;
+    state.columnOrder = defaults.columnOrder;
+    state.columnsById = defaults.columnsById;
+    state.taskIdsByColumn = defaults.taskIdsByColumn;
     state.filters = {
       search: "",
       assigneeId: null,
@@ -162,11 +251,7 @@ describe("KanbanMobileBoard", () => {
       skillCategoryId: null,
     };
     state.filtering = false;
-    state.taskTotalsByColumn = {
-      todo: { cards: 5, points: 100 },
-      doing: { cards: 2, points: 40 },
-      done: { cards: 1, points: 20 },
-    };
+    state.taskTotalsByColumn = defaults.taskTotalsByColumn;
     useKanbanMobileUiStore.setState({
       searchQuery: "",
       selectedColumnId: null,
@@ -258,5 +343,180 @@ describe("KanbanMobileBoard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Project members" }));
     expect(screen.getByTestId("members-sheet")).toHaveAttribute("data-open", "true");
     expect(screen.queryByRole("button", { name: "Column options" })).not.toBeInTheDocument();
+  });
+
+  it("adds top spacing before the meta row and makes the column panel full-bleed while chips keep their padding", () => {
+    renderBoard();
+
+    expect(screen.getByTestId("kanban-mobile-meta")).toHaveClass(
+      "pt-2.5",
+      "px-4",
+      "pb-3",
+    );
+    expect(
+      screen.getByRole("tablist", { name: "Board columns" }),
+    ).toHaveClass("px-4");
+
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveClass("pb-3", "touch-pan-y");
+    expect(panel).not.toHaveClass("px-4");
+  });
+
+  it("swipes between columns in order, updates the active chip and store, and clamps at the ends", () => {
+    const board = renderBoard();
+
+    expect(board.activeColumnId()).toBe("todo");
+
+    swipeColumn(-80, 20);
+    expect(board.activeColumnId()).toBe("doing");
+    expect(board.selectedColumnId()).toBe("doing");
+    expect(
+      screen.getByRole("tab", { name: /In Progress/ }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Todo/ })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+
+    swipeColumn(-80);
+    expect(board.activeColumnId()).toBe("done");
+    expect(board.selectedColumnId()).toBe("done");
+
+    swipeColumn(-80);
+    expect(board.activeColumnId()).toBe("done");
+    expect(board.selectedColumnId()).toBe("done");
+
+    swipeColumn(80);
+    expect(board.activeColumnId()).toBe("doing");
+    expect(board.selectedColumnId()).toBe("doing");
+
+    swipeColumn(80);
+    expect(board.activeColumnId()).toBe("todo");
+    expect(board.selectedColumnId()).toBe("todo");
+
+    swipeColumn(80);
+    expect(board.activeColumnId()).toBe("todo");
+    expect(board.selectedColumnId()).toBe("todo");
+  });
+
+  it("ignores vertical gestures and horizontal gestures on the chip row", () => {
+    const board = renderBoard();
+
+    swipeColumn(10, 90);
+    swipeColumn(70, 70);
+    expect(board.activeColumnId()).toBe("todo");
+    expect(board.selectedColumnId()).toBeNull();
+
+    const inProgressTab = screen.getByRole("tab", { name: /In Progress/ });
+    fireEvent.touchStart(inProgressTab, {
+      touches: [{ clientX: 250, clientY: 200 }],
+    });
+    fireEvent.touchEnd(inProgressTab, {
+      changedTouches: [{ clientX: 150, clientY: 200 }],
+    });
+
+    expect(board.activeColumnId()).toBe("todo");
+    expect(board.selectedColumnId()).toBeNull();
+  });
+
+  it("suppresses a task click right after a swipe while taps and chip selection keep working", () => {
+    const board = renderBoard();
+    const findTaskButton = () =>
+      screen.getByRole("button", { name: "Open task" });
+
+    fireEvent.click(findTaskButton(), { detail: 1 });
+    expect(onOpenMock).toHaveBeenCalledTimes(1);
+    expect(onOpenMock).toHaveBeenLastCalledWith("taskCreateDrawer", {
+      taskId: "task-1",
+    });
+    onOpenMock.mockClear();
+
+    const tappedTask = findTaskButton();
+    fireEvent.touchStart(tappedTask, {
+      touches: [{ clientX: 200, clientY: 200 }],
+    });
+    fireEvent.touchEnd(tappedTask, {
+      changedTouches: [{ clientX: 200, clientY: 200 }],
+    });
+    fireEvent.click(findTaskButton(), { detail: 1 });
+    expect(onOpenMock).toHaveBeenCalledTimes(1);
+    onOpenMock.mockClear();
+
+    const swipedTask = findTaskButton();
+    fireEvent.touchStart(swipedTask, {
+      touches: [{ clientX: 250, clientY: 200 }],
+    });
+    fireEvent.touchEnd(swipedTask, {
+      changedTouches: [{ clientX: 150, clientY: 200 }],
+    });
+    expect(board.activeColumnId()).toBe("doing");
+
+    fireEvent.click(findTaskButton(), { detail: 1 });
+    expect(onOpenMock).not.toHaveBeenCalled();
+
+    fireEvent.click(findTaskButton(), { detail: 1 });
+    expect(onOpenMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Done/ }));
+    expect(board.activeColumnId()).toBe("done");
+    expect(board.selectedColumnId()).toBe("done");
+  });
+
+  it("scrolls the selected chip into view when a swipe or tab selects a distant column", () => {
+    state.columnOrder = ["todo", "doing", "review", "qa", "done"];
+    state.columnsById = {
+      ...state.columnsById,
+      review: {
+        id: "review",
+        name: "Review",
+        position: 2500,
+        updatedAt: null,
+        color: "default",
+      },
+      qa: {
+        id: "qa",
+        name: "QA",
+        position: 2800,
+        updatedAt: null,
+        color: "default",
+      },
+    };
+    state.taskIdsByColumn = {
+      ...state.taskIdsByColumn,
+      review: [],
+      qa: [],
+    };
+    state.taskTotalsByColumn = {
+      todo: { cards: 1, points: 20 },
+      doing: { cards: 1, points: 20 },
+      review: { cards: 0, points: 0 },
+      qa: { cards: 0, points: 0 },
+      done: { cards: 1, points: 20 },
+    };
+
+    const board = renderBoard();
+    scrollIntoViewMock.mockClear();
+    scrollIntoViewTargets.length = 0;
+
+    swipeColumn(-80);
+    expect(board.activeColumnId()).toBe("doing");
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(scrollIntoViewMock).toHaveBeenLastCalledWith({
+      block: "nearest",
+      inline: "nearest",
+    });
+    expect(scrollIntoViewTargets[0]).toBe(
+      screen.getByRole("tab", { name: /In Progress/ }),
+    );
+
+    scrollIntoViewMock.mockClear();
+    scrollIntoViewTargets.length = 0;
+
+    fireEvent.click(screen.getByRole("tab", { name: /Done/ }));
+    expect(board.activeColumnId()).toBe("done");
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(scrollIntoViewTargets[0]).toBe(
+      screen.getByRole("tab", { name: /Done/ }),
+    );
   });
 });

@@ -14,6 +14,7 @@ import KanbanConnectionBadge from "@/components/home/kanban/KanbanConnectionBadg
 import KanbanFiltersButton from "@/components/home/kanban/KanbanFiltersButton";
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanRealtimeBridge from "@/components/home/kanban/KanbanRealtimeBridge";
+import KanbanSearchButton from "@/components/home/kanban/KanbanSearchButton";
 import pathsConfig from "@/constants/global/paths";
 import {
   getAccessibleProjectIds,
@@ -164,7 +165,7 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
           ]}
         />
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[280px] flex-1">
             <H1 className="mb-0 truncate text-[30px] font-bold leading-[36px] tracking-tight text-gray-900 dark:text-[color:var(--cb-white)] sm:text-[36px] sm:leading-[44px]">
               {sprintName}
             </H1>
@@ -172,7 +173,8 @@ async function KanbanBoardContent({ params }: KanbanBoardPageProps) {
               {subtitle}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-[10px]">
+          <div className="ml-auto flex shrink-0 items-center gap-[10px]">
+            <KanbanSearchButton />
             <KanbanFiltersButton variant="labeled" />
             <KanbanConnectionBadge />
             {canManage && (
