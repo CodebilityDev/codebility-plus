@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -47,6 +47,8 @@ const PRIMARY_BOTTOM_ROUTES = ["/home", "/home/kanban", "/home/projects"];
 function MobileTopBar({ pathname }: { pathname: string }) {
   const router = useRouter();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
+  const restoreSearchFocusRef = useRef(false);
   const searchQuery = useKanbanMobileUiStore((state) => state.searchQuery);
   const setSearchQuery = useKanbanMobileUiStore(
     (state) => state.setSearchQuery,
@@ -57,6 +59,7 @@ function MobileTopBar({ pathname }: { pathname: string }) {
   const title = getMobilePageTitle(normalizedPath);
   const isHome = normalizedPath === "/home";
   const isBoardDetail = isKanbanBoardDetailPath(normalizedPath);
+  const isSearchActive = isSearchOpen && isBoardDetail;
 
   useEffect(() => {
     return () => {
@@ -64,7 +67,15 @@ function MobileTopBar({ pathname }: { pathname: string }) {
     };
   }, [clearSearch]);
 
+  useEffect(() => {
+    if (isSearchOpen || !restoreSearchFocusRef.current) return;
+
+    restoreSearchFocusRef.current = false;
+    searchToggleRef.current?.focus();
+  }, [isSearchOpen]);
+
   const closeSearch = () => {
+    restoreSearchFocusRef.current = true;
     setIsSearchOpen(false);
     clearSearch();
   };
@@ -97,9 +108,16 @@ function MobileTopBar({ pathname }: { pathname: string }) {
       onKeyDown={handleKeyDown}
       className="fixed inset-x-0 top-0 z-40 border-b border-gray-200/50 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-gray-800/50 dark:bg-gray-950/95 lg:hidden"
     >
-      <div className="grid h-14 grid-cols-[5rem_minmax(0,1fr)_5rem] items-center px-2 sm:px-3">
+      <div
+        className={cn(
+          "grid h-14 items-center px-2 sm:px-3",
+          isSearchActive
+            ? "grid-cols-[3rem_minmax(0,1fr)]"
+            : "grid-cols-[5rem_minmax(0,1fr)_5rem]",
+        )}
+      >
         <div className="flex items-center">
-          {isHome ? (
+          {isHome && !isSearchActive ? (
             <Link
               href="/home"
               aria-label="Codebility home"
@@ -117,8 +135,8 @@ function MobileTopBar({ pathname }: { pathname: string }) {
           ) : (
             <button
               type="button"
-              onClick={handleBack}
-              aria-label="Go back"
+              onClick={isSearchActive ? closeSearch : handleBack}
+              aria-label={isSearchActive ? "Close search" : "Go back"}
               className={ICON_BUTTON_CLASS}
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -127,8 +145,8 @@ function MobileTopBar({ pathname }: { pathname: string }) {
         </div>
 
         <div className="min-w-0">
-          {isSearchOpen && isBoardDetail ? (
-            <div className="relative flex min-w-0 items-center">
+          {isSearchActive ? (
+            <div className="relative flex w-full min-w-0 items-center">
               <Search
                 className="pointer-events-none absolute left-2.5 h-4 w-4 text-gray-400 dark:text-neutral-500"
                 aria-hidden="true"
@@ -165,33 +183,32 @@ function MobileTopBar({ pathname }: { pathname: string }) {
           )}
         </div>
 
-        <div className="flex items-center justify-end">
-          {isBoardDetail ? (
-            <button
-              type="button"
-              onClick={handleSearchToggle}
-              aria-label="Search tasks"
-              aria-expanded={isSearchOpen}
-              aria-controls={isSearchOpen ? "mobile-kanban-search" : undefined}
-              className={cn(
-                ICON_BUTTON_CLASS,
-                isSearchOpen && "bg-gray-100 dark:bg-gray-900",
-              )}
-            >
-              <Search className="h-5 w-5" aria-hidden="true" />
-            </button>
-          ) : null}
-          <SheetTrigger asChild>
-            <button
-              type="button"
-              aria-label="Open navigation menu"
-              aria-controls="mobile-navigation"
-              className={ICON_BUTTON_CLASS}
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </SheetTrigger>
-        </div>
+        {isSearchActive ? null : (
+          <div className="flex items-center justify-end">
+            {isBoardDetail ? (
+              <button
+                ref={searchToggleRef}
+                type="button"
+                onClick={handleSearchToggle}
+                aria-label="Search tasks"
+                aria-expanded={isSearchOpen}
+                className={ICON_BUTTON_CLASS}
+              >
+                <Search className="h-5 w-5" aria-hidden="true" />
+              </button>
+            ) : null}
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                aria-controls="mobile-navigation"
+                className={ICON_BUTTON_CLASS}
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </SheetTrigger>
+          </div>
+        )}
       </div>
     </header>
   );

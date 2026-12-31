@@ -445,11 +445,15 @@ describe("MobileNav search", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
-  it("toggles the inline search, updates the store, and clears with the X", () => {
+  it("expands the inline search, updates the store, and clears with the X", () => {
     renderWithPath("/home/kanban/project-1/sprint-2");
 
+    const header = screen.getByRole("banner");
     const toggle = screen.getByRole("button", { name: "Search tasks" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(header.firstElementChild).toHaveClass(
+      "grid-cols-[5rem_minmax(0,1fr)_5rem]",
+    );
 
     fireEvent.click(toggle);
 
@@ -457,12 +461,27 @@ describe("MobileNav search", () => {
 
     expect(input).toHaveAttribute("placeholder", "Search tasks");
     expect(input).toHaveFocus();
+    expect(header.firstElementChild).toHaveClass(
+      "grid-cols-[3rem_minmax(0,1fr)]",
+    );
+    expect(header.firstElementChild).not.toHaveClass(
+      "grid-cols-[5rem_minmax(0,1fr)_5rem]",
+    );
     expect(
       screen.queryByRole("heading", { name: "Codebility Board" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Search tasks" }),
-    ).toHaveAttribute("aria-expanded", "true");
+      screen.queryByRole("button", { name: "Search tasks" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open navigation menu" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Close search" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Go back" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "auth" } });
 
@@ -477,6 +496,9 @@ describe("MobileNav search", () => {
       screen.queryByRole("button", { name: "Clear search" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search tasks" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Close search" }),
+    ).toBeInTheDocument();
   });
 
   it("closes search and clears the query on Escape", () => {
@@ -497,9 +519,37 @@ describe("MobileNav search", () => {
     expect(
       screen.getByRole("button", { name: "Search tasks" }),
     ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("button", { name: "Go back" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Close search" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("banner").firstElementChild).toHaveClass(
+      "grid-cols-[5rem_minmax(0,1fr)_5rem]",
+    );
   });
 
-  it("closes search and clears the query with the toggle button", () => {
+  it("returns focus to the Search tasks toggle after closing search with Escape", () => {
+    renderWithPath("/home/kanban/project-1/sprint-2");
+    fireEvent.click(screen.getByRole("button", { name: "Search tasks" }));
+    const input = screen.getByRole("searchbox", { name: "Search tasks" });
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: "billing" } });
+
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(input).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Search tasks" }),
+    ).toHaveFocus();
+  });
+
+  it("closes search with the back arrow without navigating", () => {
+    setHistoryLength(2);
     renderWithPath("/home/kanban/project-1/sprint-2");
     fireEvent.click(screen.getByRole("button", { name: "Search tasks" }));
     fireEvent.change(
@@ -507,15 +557,35 @@ describe("MobileNav search", () => {
       { target: { value: "billing" } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Search tasks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
 
     expect(useKanbanMobileUiStore.getState().searchQuery).toBe("");
+    expect(backMock).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("searchbox", { name: "Search tasks" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Codebility Board" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Search tasks" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("button", { name: "Go back" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Close search" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open navigation menu" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("banner").firstElementChild).toHaveClass(
+      "grid-cols-[5rem_minmax(0,1fr)_5rem]",
+    );
+    expect(
+      screen.getByRole("button", { name: "Search tasks" }),
+    ).toHaveFocus();
   });
 
   it("clears the query and closes search when the route changes", () => {
