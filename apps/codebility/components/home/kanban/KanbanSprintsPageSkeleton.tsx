@@ -1,3 +1,4 @@
+import { Card } from "@codevs/ui/card";
 import { Skeleton } from "@codevs/ui/skeleton";
 
 import KanbanListSkeleton from "@/components/home/kanban/KanbanListSkeleton";
@@ -14,7 +15,12 @@ export default function KanbanSprintsPageSkeleton() {
         <Skeleton className="h-10 w-28 rounded-xl" />
       </div>
       <KanbanStatsSkeleton />
-      <KanbanListSkeleton />
+      <Card className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6">
+        <div className="mb-4">
+          <Skeleton className="h-10 w-full rounded-lg sm:max-w-xs" />
+        </div>
+        <KanbanListSkeleton />
+      </Card>
     </div>
   );
 }

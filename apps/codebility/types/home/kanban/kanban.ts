@@ -50,7 +50,6 @@ export interface ProjectListItem {
   projectCode: string | null;
   startDate: string | null;
   endDate: string | null;
-  kanbanDisplay: boolean;
 }
 
 export interface SprintListItem {
@@ -66,6 +65,18 @@ export interface SprintSummary {
   ready: number;
   cards: number;
   points: number;
+}
+
+export interface KanbanProjectStats {
+  total: number;
+  in_progress: number;
+  pending: number;
+  completed: number;
+}
+
+export interface KanbanListPage<T> {
+  items: T[];
+  nextOffset: number | null;
 }
 
 export interface KanbanTask {

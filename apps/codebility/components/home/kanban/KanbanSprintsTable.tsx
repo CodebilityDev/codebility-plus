@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 import { Badge } from "@codevs/ui/badge";
-import { Card } from "@codevs/ui/card";
 import {
   Table,
   TableBody,
@@ -25,12 +24,7 @@ export default function KanbanSprintsTable({
   sprints: SprintListItem[];
 }) {
   return (
-    <Card
-      role="region"
-      aria-label="Project sprints"
-      className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6"
-    >
-      <Table className="min-w-[680px] border-separate border-spacing-y-[var(--cb-space-8)]">
+    <Table className="min-w-[680px] border-separate border-spacing-y-[var(--cb-space-8)]">
         <TableCaption className="sr-only">Sprint list</TableCaption>
 
         <TableHeader className="[&_tr]:border-0">
@@ -86,7 +80,6 @@ export default function KanbanSprintsTable({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
-    </Card>
+    </Table>
   );
 }

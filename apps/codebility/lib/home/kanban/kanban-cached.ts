@@ -2,13 +2,12 @@ import type { Database } from "@/types/global/supabase";
 import type {
   KanbanBoardSnapshot,
   KanbanColumnPage,
+  KanbanProjectStats,
   KanbanTask,
   KanbanTaskAssignee,
   KanbanTaskCursor,
   KanbanTaskFilters,
   KanbanTaskTotals,
-  ProjectListItem,
-  SprintListItem,
   SprintSummary,
 } from "@/types/home/kanban/kanban";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -31,6 +30,7 @@ import { createClientServerComponent } from "@/lib/global/supabase-server";
 import { logPerf } from "@/lib/global/timing";
 import { normalizeTaskCardColor } from "@/constants/home/kanban/card-colors";
 import { normalizeColumnColor } from "@/constants/home/kanban/column-colors";
+import { getProjectStatusCounts } from "@/utils/global/project-status";
 import {
   escapeKanbanSearchTerm,
   hasActiveKanbanTaskFilters,
@@ -76,7 +76,9 @@ export const kanbanTaskFiltersSchema = z.object({
     .transform(normalizeOptionalFilter),
 });
 
-export async function getCachedProjects(): Promise<ProjectListItem[]> {
+export async function getCachedProjectName(
+  projectId: string,
+): Promise<string | null> {
   "use cache: private";
   cacheLife("hours");
   cacheTag(CACHE_TAGS.kanbanProjects);
@@ -84,45 +86,48 @@ export async function getCachedProjects(): Promise<ProjectListItem[]> {
   const supabase = await createClientServerComponent();
   const { data, error } = await supabase
     .from("projects")
-    .select(PROJECT_COLUMNS)
-    .order("name", { ascending: true });
+    .select("name")
+    .eq("id", projectId)
+    .maybeSingle();
 
   if (error) throw error;
 
-  return data.map((row) => ({
-    id: row.id,
-    name: row.name,
-    status: row.status,
-    projectCode: row.project_code,
-    startDate: row.start_date,
-    endDate: row.end_date,
-    kanbanDisplay: row.kanban_display ?? false,
-  }));
+  return data?.name ?? null;
 }
 
-export async function getCachedSprints(
-  projectId: string,
-): Promise<SprintListItem[]> {
+export async function getCachedProjectStats(
+  accessibleProjectIds: string[] | null,
+): Promise<KanbanProjectStats> {
   "use cache: private";
   cacheLife("hours");
-  cacheTag(kanbanSprintsTag(projectId));
+  cacheTag(CACHE_TAGS.kanbanProjects);
+
+  const empty: KanbanProjectStats = {
+    total: 0,
+    in_progress: 0,
+    pending: 0,
+    completed: 0,
+  };
+
+  if (accessibleProjectIds !== null && accessibleProjectIds.length === 0) {
+    return empty;
+  }
 
   const supabase = await createClientServerComponent();
-  const { data, error } = await supabase
-    .from("kanban_sprints")
-    .select(SPRINT_COLUMNS)
-    .eq("project_id", projectId)
-    .order("start_at", { ascending: false });
+  let query = supabase.from("projects").select("status");
+
+  if (accessibleProjectIds !== null) {
+    query = query.in("id", accessibleProjectIds);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
 
-  return data.map((row) => ({
-    id: row.id,
-    name: row.name,
-    startAt: row.start_at,
-    endAt: row.end_at,
-    hasBoard: row.board_id !== null,
-  }));
+  return {
+    total: data.length,
+    ...getProjectStatusCounts(data),
+  };
 }
 
 export async function getCachedSprintSummary(
@@ -344,7 +349,6 @@ interface EmbeddedProjectRow {
   project_code: string | null;
   start_date: string | null;
   end_date: string | null;
-  kanban_display: boolean | null;
 }
 
 interface EmbeddedSprintRow {

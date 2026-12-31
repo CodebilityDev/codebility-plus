@@ -4,9 +4,9 @@ import EmptyState from "@/components/global/feedback/EmptyState";
 import H1 from "@/components/global/layout/H1";
 import { KanbanStats } from "@/components/home/kanban/KanbanStats";
 import KanbanProjectsSkeleton from "@/components/home/kanban/KanbanProjectsSkeleton";
-import KanbanProjectsTable from "@/components/home/kanban/KanbanProjectsTable";
+import KanbanProjectsList from "@/components/home/kanban/KanbanProjectsList";
 import { getAccessibleProjectIds } from "@/lib/global/permissions";
-import { getCachedProjects } from "@/lib/home/kanban/kanban-cached";
+import { getCachedProjectStats } from "@/lib/home/kanban/kanban-cached";
 
 export default function KanbanProjectsPage() {
   return (
@@ -26,27 +26,22 @@ export default function KanbanProjectsPage() {
 }
 
 async function KanbanProjectsContent() {
-  const [projects, accessibleProjectIds] = await Promise.all([
-    getCachedProjects(),
-    getAccessibleProjectIds(),
-  ]);
-
-  const visibleProjects =
-    accessibleProjectIds === null
-      ? projects
-      : projects.filter((project) => accessibleProjectIds.includes(project.id));
+  const accessibleProjectIds = await getAccessibleProjectIds();
+  const stats = await getCachedProjectStats(accessibleProjectIds);
 
   return (
     <div className="flex flex-col gap-6">
-      <KanbanStats projects={visibleProjects} />
+      <KanbanStats stats={stats} />
 
-      {visibleProjects.length === 0 ? (
+      {stats.total === 0 ? (
         <EmptyState
           title="No projects assigned"
           description="Projects appear here once an admin assigns you to them."
         />
       ) : (
-        <KanbanProjectsTable projects={visibleProjects} />
+        <KanbanProjectsList
+          refreshKey={`${stats.total}:${stats.in_progress}:${stats.pending}:${stats.completed}`}
+        />
       )}
     </div>
   );
