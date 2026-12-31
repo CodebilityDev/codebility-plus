@@ -339,14 +339,15 @@ export default function TaskChecklistSection({
               type="button"
               onClick={() => void handleAdd()}
               disabled={disabled || adding || !label.trim()}
-              className="inline-flex h-[var(--cb-panel-field-height)] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-3.5 text-[13px] font-medium leading-5 text-[color:var(--cb-w75)] transition-colors hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Add subtask"
+              className="inline-flex h-[var(--cb-panel-field-height)] w-[var(--cb-panel-field-height)] shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-glass-hover)] px-0 text-[13px] font-medium leading-5 text-[color:var(--cb-w75)] transition-colors hover:bg-[color:var(--cb-glass-b)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:gap-1.5 sm:px-3.5"
             >
               {adding ? (
                 <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
               ) : (
                 <Plus aria-hidden="true" className="h-4 w-4" />
               )}
-              Add subtask
+              <span className="hidden sm:inline">Add subtask</span>
             </button>
           </div>
           {addError ? (

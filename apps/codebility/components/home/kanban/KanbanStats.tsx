@@ -3,11 +3,8 @@ import { CheckCircle2, Folder, Inbox, TrendingUp } from "lucide-react";
 
 import { Card } from "@codevs/ui/card";
 
-import type { ProjectListItem } from "@/types/home/kanban/kanban";
-import {
-  getProjectStatusCounts,
-  PROJECT_STATUS_LABELS,
-} from "@/utils/global/project-status";
+import type { KanbanProjectStats } from "@/types/home/kanban/kanban";
+import { PROJECT_STATUS_LABELS } from "@/utils/global/project-status";
 
 interface StatItem {
   id: string;
@@ -16,31 +13,30 @@ interface StatItem {
   icon: ElementType;
 }
 
-export function KanbanStats({ projects }: { projects: ProjectListItem[] }) {
-  const counts = getProjectStatusCounts(projects);
+export function KanbanStats({ stats: projectStats }: { stats: KanbanProjectStats }) {
   const stats: StatItem[] = [
     {
       id: "projects",
       label: "Projects",
-      value: projects.length,
+      value: projectStats.total,
       icon: Folder,
     },
     {
       id: "in-progress",
       label: PROJECT_STATUS_LABELS.in_progress,
-      value: counts.in_progress,
+      value: projectStats.in_progress,
       icon: TrendingUp,
     },
     {
       id: "pending",
       label: PROJECT_STATUS_LABELS.pending,
-      value: counts.pending,
+      value: projectStats.pending,
       icon: Inbox,
     },
     {
       id: "completed",
       label: PROJECT_STATUS_LABELS.completed,
-      value: counts.completed,
+      value: projectStats.completed,
       icon: CheckCircle2,
     },
   ];

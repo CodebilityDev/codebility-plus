@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
 
@@ -9,7 +10,7 @@ import KanbanMobileCreateAction from "@/components/home/kanban/KanbanMobileCreat
 import KanbanOverlays from "@/components/home/kanban/KanbanOverlays";
 import KanbanSprintCreateButton from "@/components/home/kanban/KanbanSprintCreateButton";
 import KanbanSprintsPageSkeleton from "@/components/home/kanban/KanbanSprintsPageSkeleton";
-import KanbanSprintsTable from "@/components/home/kanban/KanbanSprintsTable";
+import KanbanSprintsList from "@/components/home/kanban/KanbanSprintsList";
 import { SprintSummaryStrip } from "@/components/home/kanban/SprintSummaryStrip";
 import pathsConfig from "@/constants/global/paths";
 import {
@@ -18,8 +19,7 @@ import {
 } from "@/lib/global/permissions";
 import { getSessionIdentity } from "@/lib/global/session";
 import {
-  getCachedProjects,
-  getCachedSprints,
+  getCachedProjectName,
   getCachedSprintSummary,
 } from "@/lib/home/kanban/kanban-cached";
 import type { KanbanSprintsPageProps } from "@/types/home/kanban/kanban";
@@ -49,16 +49,14 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
     redirect(pathsConfig.app.home);
   }
 
-  const [projectAccess, projects, sprints, summary] = await Promise.all([
+  const [projectAccess, projectName, summary] = await Promise.all([
     getProjectAccess(projectId),
-    getCachedProjects(),
-    getCachedSprints(projectId),
+    getCachedProjectName(projectId),
     getCachedSprintSummary(projectId),
   ]);
 
   const canCreate = hasFullAccess || projectAccess.isTeamLeader;
-  const project = projects.find((item) => item.id === projectId);
-  const title = project?.name ?? "Project";
+  const title = projectName ?? "Project";
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,13 +77,16 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
 
       <SprintSummaryStrip summary={summary} />
 
-      {sprints.length === 0 ? (
+      {summary.sprints === 0 ? (
         <EmptyState
           title="No sprints yet"
           description="Create a sprint to open its board."
         />
       ) : (
-        <KanbanSprintsTable projectId={projectId} sprints={sprints} />
+        <KanbanSprintsList
+          projectId={projectId}
+          refreshKey={`${identity.userId ?? "anonymous"}:${randomUUID()}`}
+        />
       )}
 
       <KanbanOverlays canManage={canCreate} currentUserId={identity.userId} />
