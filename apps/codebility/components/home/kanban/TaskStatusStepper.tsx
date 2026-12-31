@@ -33,7 +33,7 @@ interface TaskStatusStepperProps {
 }
 
 const STEP_LABEL_CLASS =
-  "w-auto max-w-full truncate text-center text-[11px] leading-4 transition-colors sm:w-full sm:text-[12px]";
+  "w-full max-w-full truncate text-center text-[10px] leading-3 transition-colors sm:text-[12px] sm:leading-4";
 
 export default function TaskStatusStepper({
   columns,
@@ -48,10 +48,13 @@ export default function TaskStatusStepper({
   const activeIndex = columns.findIndex(
     (column) => column.id === activeColumnId,
   );
+  const controlsDisabled = disabled || pending;
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const activeColumn = activeIndex >= 0 ? columns[activeIndex] : undefined;
   const activeTone = getKanbanColumnTone(activeColumn?.name ?? "");
   const ActiveIcon = KANBAN_COLUMN_ICON[activeTone];
+  const activeStep = activeIndex >= 0 ? activeIndex + 1 : 0;
+  const totalSteps = columns.length;
   const activeName = activeColumn?.name ?? "Not set";
   const completedSubtasks = subtaskProgress?.completed ?? 0;
   const totalSubtasks = subtaskProgress?.total ?? 0;
@@ -72,7 +75,7 @@ export default function TaskStatusStepper({
   }, [activeColumnId, activeIndex, columns.length]);
 
   function selectColumn(index: number) {
-    if (disabled) return;
+    if (controlsDisabled) return;
 
     const column = columns[index];
     if (!column || column.id === activeColumnId) return;
@@ -84,7 +87,7 @@ export default function TaskStatusStepper({
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
   ) {
-    if (disabled || columns.length === 0) return;
+    if (columns.length === 0) return;
 
     let nextIndex: number | null = null;
 
@@ -102,12 +105,14 @@ export default function TaskStatusStepper({
 
     event.preventDefault();
 
+    if (controlsDisabled) return;
+
     const targetColumn = columns[nextIndex];
     if (!targetColumn) return;
 
     buttonRefs.current[nextIndex]?.focus();
 
-    onSelect(targetColumn.id);
+    if (targetColumn.id !== activeColumnId) onSelect(targetColumn.id);
   }
 
   return (
@@ -131,7 +136,7 @@ export default function TaskStatusStepper({
           )}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="min-w-0 text-[12px] font-medium leading-4 text-[color:var(--cb-white)]">
+          <p className="truncate text-[13px] font-medium leading-5 text-[color:var(--cb-white)]">
             {subtaskText}
           </p>
           <p className="truncate text-[12px] leading-4 text-[color:var(--cb-w60)]">
@@ -139,29 +144,12 @@ export default function TaskStatusStepper({
           </p>
         </div>
       </div>
-      {totalSubtasks > 0 ? (
-        <div
-          role="progressbar"
-          aria-label="Subtask progress"
-          aria-valuemin={0}
-          aria-valuemax={totalSubtasks}
-          aria-valuenow={completedSubtasks}
-          aria-valuetext={subtaskText}
-          className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--cb-glass-b)] sm:hidden"
-        >
-          <div
-            aria-hidden="true"
-            className="h-full rounded-full bg-[color:var(--cb-white)] transition-[width]"
-            style={{ width: `${subtaskPercent}%` }}
-          />
-        </div>
-      ) : null}
       <div
         role="radiogroup"
         aria-label={label}
         aria-busy={pending || undefined}
         className={cn(
-          "scrollbar-hide flex w-full items-center gap-1 overflow-x-auto pb-1 sm:items-start sm:gap-0",
+          "scrollbar-hide flex w-full items-start overflow-x-auto pb-1",
           disabled && "opacity-70",
           className,
         )}
@@ -176,7 +164,7 @@ export default function TaskStatusStepper({
           return (
             <div
               key={column.id}
-              className="relative flex shrink-0 flex-col items-center sm:min-w-[88px] sm:flex-1"
+              className="relative flex min-w-[40px] flex-1 flex-col items-center sm:min-w-[88px]"
             >
               {index < columns.length - 1 ? (
                 <span
@@ -211,18 +199,20 @@ export default function TaskStatusStepper({
                 tabIndex={tabbable ? 0 : -1}
                 title={column.name}
                 disabled={disabled}
+                aria-disabled={pending || undefined}
                 onClick={() => selectColumn(index)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
-                className={cn(
-                  "group relative z-10 flex min-h-8 w-auto max-w-[160px] min-w-0 shrink-0 items-center justify-center gap-1 rounded-full border px-2 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed sm:min-h-10 sm:w-full sm:max-w-none sm:flex-col sm:justify-start sm:gap-1.5 sm:rounded-[10px] sm:border-0 sm:bg-transparent sm:px-1.5 sm:py-0.5",
-                  selected
-                    ? "border-[color:var(--cb-selected-border)] bg-[color:var(--cb-selected-fill)]"
-                    : "border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)]",
-                  !selected &&
-                    !disabled &&
-                    "hover:border-[color:var(--cb-focus-border)]",
-                )}
+                className="group relative z-10 flex w-full min-w-0 flex-col items-center justify-center gap-1 rounded-[10px] px-0.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--cb-panel-bg)] disabled:cursor-not-allowed sm:min-h-10 sm:justify-start sm:gap-1.5 sm:px-1.5 sm:py-0.5"
               >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 w-full rounded-full transition-colors sm:hidden",
+                    index <= activeIndex
+                      ? "bg-[color:var(--cb-white)]"
+                      : "bg-[color:var(--cb-glass-b)]",
+                  )}
+                />
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -233,7 +223,7 @@ export default function TaskStatusStepper({
                         ? "border-[color:var(--cb-selected-border)] bg-[color:var(--cb-glass-b)]"
                         : "border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)]",
                     !selected &&
-                      !disabled &&
+                      !controlsDisabled &&
                       "group-hover:border-[color:var(--cb-focus-border)]",
                   )}
                 >
@@ -257,7 +247,7 @@ export default function TaskStatusStepper({
                         "h-[7px] w-[7px] rounded-full transition-opacity",
                         toneClass,
                         previous ? "opacity-100" : "opacity-60",
-                        !disabled && "group-hover:opacity-100",
+                        !controlsDisabled && "group-hover:opacity-100",
                       )}
                     />
                   )}
@@ -271,7 +261,7 @@ export default function TaskStatusStepper({
                         ? "text-[color:var(--cb-w75)]"
                         : "text-[color:var(--cb-w60)]",
                     !selected &&
-                      !disabled &&
+                      !controlsDisabled &&
                       "group-hover:text-[color:var(--cb-white)]",
                   )}
                 >
@@ -281,6 +271,22 @@ export default function TaskStatusStepper({
             </div>
           );
         })}
+      </div>
+      <div
+        data-testid="task-status-mobile-footer"
+        className="mt-2 flex items-center justify-between gap-2 sm:hidden"
+      >
+        <span
+          className={cn(
+            "min-w-0 truncate text-[12px] font-medium leading-4",
+            KANBAN_COLUMN_ACCENT_TEXT_CLASS[activeTone],
+          )}
+        >
+          {activeName}
+        </span>
+        <span className="shrink-0 text-[11px] leading-4 text-[color:var(--cb-w60)]">
+          Step {activeStep} of {totalSteps}
+        </span>
       </div>
     </div>
   );

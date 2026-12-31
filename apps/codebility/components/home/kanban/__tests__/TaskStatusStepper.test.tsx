@@ -12,7 +12,7 @@ const columns = [
 const mobileColumns = [
   { id: "column-1", name: "Todo", color: "default" as const },
   { id: "column-2", name: "In Progress", color: "blue" as const },
-  { id: "column-3", name: "For Review", color: "violet" as const },
+  { id: "column-3", name: "Review", color: "violet" as const },
   { id: "column-4", name: "Done", color: "teal" as const },
 ];
 
@@ -152,41 +152,6 @@ describe("TaskStatusStepper", () => {
     expect(onSelect).toHaveBeenCalledTimes(4);
   });
 
-  it("queues rapid arrow and Home/End moves within the same render", () => {
-    const onSelect = vi.fn();
-
-    render(
-      <TaskStatusStepper
-        columns={columns}
-        activeColumnId="column-1"
-        onSelect={onSelect}
-      />,
-    );
-
-    const todo = screen.getByRole("radio", { name: "Todo" });
-    const inProgress = screen.getByRole("radio", { name: "In Progress" });
-    const done = screen.getByRole("radio", { name: "Done" });
-
-    todo.focus();
-
-    fireEvent.keyDown(todo, { key: "ArrowRight" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-2");
-    expect(document.activeElement).toBe(inProgress);
-
-    fireEvent.keyDown(inProgress, { key: "ArrowLeft" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-1");
-    expect(document.activeElement).toBe(todo);
-
-    fireEvent.keyDown(todo, { key: "End" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-3");
-    expect(document.activeElement).toBe(done);
-
-    fireEvent.keyDown(done, { key: "Home" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-1");
-    expect(document.activeElement).toBe(todo);
-    expect(onSelect).toHaveBeenCalledTimes(4);
-  });
-
   it("disables every status control and dims the row for view-only users", () => {
     const onSelect = vi.fn();
 
@@ -205,7 +170,6 @@ describe("TaskStatusStepper", () => {
     expect(group).not.toHaveAttribute("aria-busy");
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).toBeDisabled();
-      expect(radio).not.toHaveAttribute("aria-disabled");
     }
 
     fireEvent.click(screen.getByRole("radio", { name: "Done" }));
@@ -215,9 +179,10 @@ describe("TaskStatusStepper", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("keeps pending status interactive while busy and spinning", () => {
+  it("marks pending state busy, blocks selection, and spins the active mark", () => {
     const onSelect = vi.fn();
-    const { rerender } = render(
+
+    render(
       <TaskStatusStepper
         columns={columns}
         activeColumnId="column-2"
@@ -227,41 +192,52 @@ describe("TaskStatusStepper", () => {
     );
 
     const group = screen.getByRole("radiogroup", { name: "Task status" });
-    const todo = screen.getByRole("radio", { name: "Todo" });
-    const inProgress = screen.getByRole("radio", { name: "In Progress" });
-    const done = screen.getByRole("radio", { name: "Done" });
+    const active = screen.getByRole("radio", { name: "In Progress" });
 
     expect(group).toHaveAttribute("aria-busy", "true");
     expect(group).not.toHaveClass("opacity-70");
-    expect(inProgress).toHaveAttribute("aria-checked", "true");
-    expect(inProgress.querySelector(".animate-spin")).not.toBeNull();
-    for (const radio of [todo, inProgress, done]) {
+    expect(active).toHaveAttribute("aria-checked", "true");
+    expect(active.querySelector(".animate-spin")).not.toBeNull();
+    for (const radio of screen.getAllByRole("radio")) {
       expect(radio).not.toBeDisabled();
-      expect(radio).not.toHaveAttribute("aria-disabled");
+      expect(radio).toHaveAttribute("aria-disabled", "true");
     }
 
-    fireEvent.click(todo);
-    expect(onSelect).toHaveBeenLastCalledWith("column-1");
-    fireEvent.click(done);
-    expect(onSelect).toHaveBeenLastCalledWith("column-3");
+    fireEvent.click(screen.getByRole("radio", { name: "Done" }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 
-    inProgress.focus();
-    fireEvent.keyDown(inProgress, { key: "ArrowRight" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-3");
-    expect(document.activeElement).toBe(done);
-
-    rerender(
+  it("keeps keyboard focus through a pending move and resumes arrow navigation", () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(
       <TaskStatusStepper
         columns={columns}
-        activeColumnId="column-3"
+        activeColumnId="column-1"
         pending
         onSelect={onSelect}
       />,
     );
 
-    expect(done).toHaveFocus();
-    expect(done).toHaveAttribute("aria-checked", "true");
-    expect(done.querySelector(".animate-spin")).not.toBeNull();
+    const active = screen.getByRole("radio", { name: "Todo" });
+    active.focus();
+
+    expect(active).toHaveFocus();
+
+    expect(fireEvent.keyDown(active, { key: "ArrowRight" })).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    rerender(
+      <TaskStatusStepper
+        columns={columns}
+        activeColumnId="column-1"
+        onSelect={onSelect}
+      />,
+    );
+
+    expect(active).toHaveFocus();
+
+    fireEvent.keyDown(active, { key: "ArrowRight" });
+    expect(onSelect).toHaveBeenCalledWith("column-2");
   });
 
   it("scrolls the active mark into view on open and when the active column changes", () => {
@@ -324,7 +300,7 @@ describe("TaskStatusStepper", () => {
     expect(radios[5]).toHaveAttribute("aria-checked", "true");
   });
 
-  it("truncates long column names inside their status pill without overflowing", () => {
+  it("truncates long column names inside their step without overflowing", () => {
     const longName = "Waiting for design review and QA sign off";
 
     render(
@@ -339,17 +315,118 @@ describe("TaskStatusStepper", () => {
     );
 
     const step = screen.getByRole("radio", { name: longName });
-    const label = within(step).getByText(longName);
 
     expect(step).toHaveAttribute("title", longName);
-    expect(step).toHaveClass(
-      "w-auto",
-      "max-w-[160px]",
-      "min-w-0",
-      "sm:w-full",
+    expect(step).toHaveClass("w-full", "min-w-0");
+    expect(within(step).getByText(longName)).toHaveClass(
+      "w-full",
+      "max-w-full",
+      "truncate",
     );
-    expect(label).toHaveClass("w-auto", "max-w-full", "truncate", "sm:w-full");
-    expect(label).not.toHaveClass("hidden");
+  });
+
+  it("shows the mobile progress card with subtask progress, status, and step count", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        subtaskProgress={{ completed: 1, total: 2 }}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    const card = group.parentElement;
+    const header = screen.getByTestId("task-status-mobile-header");
+    const footer = screen.getByTestId("task-status-mobile-footer");
+
+    if (!card) throw new Error("Status card wrapper not found");
+
+    expect(card).toHaveClass(
+      "rounded-[16px]",
+      "border",
+      "border-[color:var(--cb-panel-field-border)]",
+      "bg-[color:var(--cb-glass)]",
+      "p-3.5",
+      "sm:rounded-none",
+      "sm:border-0",
+      "sm:bg-transparent",
+      "sm:p-0",
+    );
+    expect(header).toHaveClass("sm:hidden");
+    expect(
+      within(header).getByText("50% complete · 1 of 2 subtasks done"),
+    ).toBeInTheDocument();
+    expect(within(header).getByText("Status · Review")).toBeInTheDocument();
+
+    const ring = header.firstElementChild as HTMLElement;
+
+    expect(ring).toHaveClass(
+      "h-11",
+      "w-11",
+      "rounded-full",
+      "border-[3px]",
+      "border-[color:var(--cb-board-review)]",
+      "text-[color:var(--cb-board-review)]",
+    );
+    expect(ring.querySelector("svg")).not.toBeNull();
+    expect(ring.querySelector(".animate-spin")).toBeNull();
+    expect(footer).toHaveClass("sm:hidden");
+    expect(within(footer).getByText("Review")).toBeInTheDocument();
+    expect(within(footer).getByText("Step 3 of 4")).toBeInTheDocument();
+  });
+
+  it("renders tappable mobile segments with stable aria labels and active fill", () => {
+    const onSelect = vi.fn();
+
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        onSelect={onSelect}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    const radios = within(group).getAllByRole("radio");
+
+    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Todo",
+      "In Progress",
+      "Review",
+      "Done",
+    ]);
+
+    radios.forEach((radio, index) => {
+      const segment = radio.querySelector("span[aria-hidden='true']");
+
+      expect(segment).toHaveClass(
+        "h-1.5",
+        "w-full",
+        "rounded-full",
+        "sm:hidden",
+      );
+      expect(segment).toHaveClass(
+        index <= 2
+          ? "bg-[color:var(--cb-white)]"
+          : "bg-[color:var(--cb-glass-b)]",
+      );
+    });
+
+    const firstRadio = radios[0];
+    if (!firstRadio) throw new Error("Missing first mobile segment");
+
+    const segmentLabel = within(firstRadio).getByText("Todo");
+    expect(segmentLabel).toHaveClass(
+      "text-[10px]",
+      "leading-3",
+      "sm:text-[12px]",
+      "sm:leading-4",
+    );
+    expect(segmentLabel).not.toHaveClass("hidden");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Done" }));
+    expect(onSelect).toHaveBeenCalledWith("column-4");
   });
 
   it("keeps the desktop circle, label, and connectors at sm and above", () => {
@@ -379,362 +456,105 @@ describe("TaskStatusStepper", () => {
       "overflow-x-auto",
       "flex",
       "w-full",
-      "items-center",
-      "gap-1",
+      "items-start",
       "pb-1",
-      "sm:items-start",
-      "sm:gap-0",
     );
-    expect(active).toHaveClass(
-      "min-h-8",
-      "w-auto",
-      "max-w-[160px]",
-      "rounded-full",
-      "sm:min-h-10",
-      "sm:w-full",
-      "sm:flex-col",
-      "sm:rounded-[10px]",
-      "sm:border-0",
-      "sm:bg-transparent",
-      "sm:px-1.5",
-      "sm:py-0.5",
+    expect(active.querySelector("span[aria-hidden='true']")).toHaveClass(
+      "sm:hidden",
     );
     expect(circle).toHaveClass("hidden", "sm:flex", "h-[22px]", "w-[22px]");
     expect(label).toHaveClass(
-      "w-auto",
+      "w-full",
       "max-w-full",
       "truncate",
-      "text-[11px]",
-      "leading-4",
-      "sm:w-full",
+      "text-[10px]",
+      "leading-3",
       "sm:text-[12px]",
+      "sm:leading-4",
     );
     expect(label).not.toHaveClass("hidden");
     expect(connector).toHaveClass("hidden", "sm:block");
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("shows the mobile subtask header, progressbar, and active status", () => {
-    render(
-      <TaskStatusStepper
-        columns={mobileColumns}
-        activeColumnId="column-3"
-        subtaskProgress={{ completed: 1, total: 2 }}
-        onSelect={vi.fn()}
-      />,
-    );
-
-    const group = screen.getByRole("radiogroup", { name: "Task status" });
-    const card = group.parentElement;
-    const header = screen.getByTestId("task-status-mobile-header");
-
-    if (!card) throw new Error("Status card wrapper not found");
-
-    expect(card).toHaveClass(
-      "rounded-[16px]",
-      "border",
-      "border-[color:var(--cb-panel-field-border)]",
-      "bg-[color:var(--cb-glass)]",
-      "p-3.5",
-      "sm:rounded-none",
-      "sm:border-0",
-      "sm:bg-transparent",
-      "sm:p-0",
-    );
-    expect(header).toHaveClass("sm:hidden");
-    const progressText = within(header).getByText(
-      "50% complete · 1 of 2 subtasks done",
-    );
-    expect(progressText).toBeInTheDocument();
-    expect(progressText).toHaveClass("text-[12px]", "leading-4");
-    expect(progressText).not.toHaveClass("truncate");
-    expect(within(header).getByText("Status · For Review")).toBeInTheDocument();
-
-    const ring = header.firstElementChild as HTMLElement;
-
-    expect(ring).toHaveClass(
-      "h-11",
-      "w-11",
-      "rounded-full",
-      "border-[3px]",
-      "border-[color:var(--cb-board-review)]",
-      "text-[color:var(--cb-board-review)]",
-    );
-    expect(ring.querySelector("svg")).not.toBeNull();
-    expect(ring.querySelector(".animate-spin")).toBeNull();
-
-    const progressbar = screen.getByRole("progressbar", {
-      name: "Subtask progress",
-    });
-    const fill = progressbar.firstElementChild as HTMLElement;
-
-    expect(progressbar).toHaveAttribute("aria-valuemin", "0");
-    expect(progressbar).toHaveAttribute("aria-valuemax", "2");
-    expect(progressbar).toHaveAttribute("aria-valuenow", "1");
-    expect(progressbar).toHaveAttribute(
-      "aria-valuetext",
-      "50% complete · 1 of 2 subtasks done",
-    );
-    expect(progressbar).toHaveClass(
-      "mb-3",
-      "h-1.5",
-      "w-full",
-      "overflow-hidden",
-      "rounded-full",
-      "bg-[color:var(--cb-glass-b)]",
-      "sm:hidden",
-    );
-    expect(fill).toHaveStyle({ width: "50%" });
-    expect(fill).toHaveClass("bg-[color:var(--cb-white)]");
-    expect(within(group).queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("task-status-mobile-footer"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Step \d+ of \d+/)).not.toBeInTheDocument();
-  });
-
-  it.each([
-    { completed: 0, total: 2, text: "0% complete · 0 of 2 subtasks done", width: "0%" },
-    { completed: 1, total: 2, text: "50% complete · 1 of 2 subtasks done", width: "50%" },
-    { completed: 2, total: 2, text: "100% complete · 2 of 2 subtasks done", width: "100%" },
-    { completed: 1, total: 1, text: "100% complete · 1 of 1 subtask done", width: "100%" },
-    { completed: 0, total: 1, text: "0% complete · 0 of 1 subtask done", width: "0%" },
-  ])(
-    "renders subtask progress for $completed of $total",
-    ({ completed, total, text, width }) => {
-      render(
-        <TaskStatusStepper
-          columns={columns}
-          activeColumnId="column-2"
-          subtaskProgress={{ completed, total }}
-          onSelect={vi.fn()}
-        />,
-      );
-
-      const header = screen.getByTestId("task-status-mobile-header");
-      const progressbar = screen.getByRole("progressbar", {
-        name: "Subtask progress",
-      });
-      const fill = progressbar.firstElementChild as HTMLElement;
-
-      expect(within(header).getByText(text)).toBeInTheDocument();
-      expect(progressbar).toHaveAttribute("aria-valuemin", "0");
-      expect(progressbar).toHaveAttribute("aria-valuemax", String(total));
-      expect(progressbar).toHaveAttribute("aria-valuenow", String(completed));
-      expect(progressbar).toHaveAttribute("aria-valuetext", text);
-      expect(fill).toHaveStyle({ width });
-    },
-  );
-
-  it("shows No subtasks yet and omits the progressbar for zero subtasks", () => {
-    const { rerender } = render(
-      <TaskStatusStepper
-        columns={mobileColumns}
-        activeColumnId="column-3"
-        subtaskProgress={{ completed: 0, total: 0 }}
-        onSelect={vi.fn()}
-      />,
-    );
-
-    const header = screen.getByTestId("task-status-mobile-header");
-
-    expect(within(header).getByText("No subtasks yet")).toBeInTheDocument();
-    expect(within(header).getByText("Status · For Review")).toBeInTheDocument();
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("task-status-mobile-footer"),
-    ).not.toBeInTheDocument();
-
-    rerender(
-      <TaskStatusStepper
-        columns={mobileColumns}
-        activeColumnId="column-3"
-        onSelect={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
-      "No subtasks yet",
-    );
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-  });
-
-  it("renders compact labelled status pills with stable aria labels and active highlight", () => {
-    const onSelect = vi.fn();
-
-    render(
-      <TaskStatusStepper
-        columns={mobileColumns}
-        activeColumnId="column-3"
-        onSelect={onSelect}
-      />,
-    );
-
-    const group = screen.getByRole("radiogroup", { name: "Task status" });
-    const radios = within(group).getAllByRole("radio");
-    const todo = screen.getByRole("radio", { name: "Todo" });
-    const review = screen.getByRole("radio", { name: "For Review" });
-
-    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
-      "Todo",
-      "In Progress",
-      "For Review",
-      "Done",
-    ]);
-    expect(radios.map((radio) => radio.textContent)).toEqual([
-      "Todo",
-      "In Progress",
-      "For Review",
-      "Done",
-    ]);
-
-    for (const radio of radios) {
-      expect(radio).toHaveClass(
-        "min-h-8",
-        "w-auto",
-        "max-w-[160px]",
-        "shrink-0",
-        "rounded-full",
-        "border",
-        "px-2",
-        "sm:min-h-10",
-        "sm:w-full",
-        "sm:flex-col",
-        "sm:rounded-[10px]",
-        "sm:border-0",
-        "sm:bg-transparent",
-      );
-    }
-
-    expect(todo).toHaveAttribute("aria-checked", "false");
-    expect(todo).toHaveClass(
-      "border-[color:var(--cb-panel-field-border)]",
-      "bg-[color:var(--cb-panel-field-bg)]",
-    );
-    expect(review).toHaveAttribute("aria-checked", "true");
-    expect(review).toHaveClass(
-      "border-[color:var(--cb-selected-border)]",
-      "bg-[color:var(--cb-selected-fill)]",
-    );
-
-    const reviewLabel = within(review).getByText("For Review");
-
-    expect(reviewLabel).not.toHaveClass("hidden");
-    expect(reviewLabel).toHaveClass("w-auto", "sm:w-full", "truncate");
-    expect(within(group).queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("task-status-mobile-footer"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("radio", { name: "Done" }));
-    expect(onSelect).toHaveBeenCalledWith("column-4");
-  });
-
-  it("shows the pending spinner in the mobile header while pills stay tappable", () => {
-    const onSelect = vi.fn();
-
+  it("shows a spinner in the mobile header while pending and keeps controls focusable", () => {
     render(
       <TaskStatusStepper
         columns={mobileColumns}
         activeColumnId="column-3"
         pending
-        subtaskProgress={{ completed: 1, total: 2 }}
-        onSelect={onSelect}
+        onSelect={vi.fn()}
       />,
     );
 
     const header = screen.getByTestId("task-status-mobile-header");
     const ring = header.firstElementChild as HTMLElement;
     const spinner = ring.querySelector(".animate-spin");
-    const group = screen.getByRole("radiogroup", { name: "Task status" });
 
     expect(spinner).not.toBeNull();
     expect(spinner?.tagName.toLowerCase()).toBe("svg");
     expect(
-      within(header).getByText("50% complete · 1 of 2 subtasks done"),
+      within(header).getByText("No subtasks yet"),
     ).toBeInTheDocument();
-    expect(within(header).getByText("Status · For Review")).toBeInTheDocument();
-    expect(group).toHaveAttribute("aria-busy", "true");
+    expect(within(header).getByText("Status · Review")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Task status" }),
+    ).toHaveAttribute("aria-busy", "true");
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).not.toBeDisabled();
-      expect(radio).not.toHaveAttribute("aria-disabled");
+      expect(radio).toHaveAttribute("aria-disabled", "true");
     }
-
-    const review = screen.getByRole("radio", { name: "For Review" });
-    const done = screen.getByRole("radio", { name: "Done" });
-
-    fireEvent.click(done);
-    expect(onSelect).toHaveBeenLastCalledWith("column-4");
-
-    review.focus();
-    fireEvent.keyDown(review, { key: "ArrowRight" });
-    expect(onSelect).toHaveBeenLastCalledWith("column-4");
-    expect(document.activeElement).toBe(done);
   });
 
-  it("dims mobile pills and keeps the summary for view-only users", () => {
-    const onSelect = vi.fn();
-
+  it("dims the mobile segments and keeps the summary for view-only users", () => {
     render(
       <TaskStatusStepper
         columns={mobileColumns}
         activeColumnId="column-3"
         disabled
-        subtaskProgress={{ completed: 1, total: 2 }}
-        onSelect={onSelect}
+        onSelect={vi.fn()}
       />,
     );
 
     const group = screen.getByRole("radiogroup", { name: "Task status" });
-    const header = screen.getByTestId("task-status-mobile-header");
-    const done = screen.getByRole("radio", { name: "Done" });
-    const todo = screen.getByRole("radio", { name: "Todo" });
 
     expect(group).toHaveClass("opacity-70");
-    expect(header).toHaveTextContent("50% complete · 1 of 2 subtasks done");
-    expect(header).toHaveTextContent("Status · For Review");
-    expect(
-      screen.getByRole("progressbar", { name: "Subtask progress" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("task-status-mobile-footer"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "Status · Review",
+    );
+    expect(screen.getByTestId("task-status-mobile-footer")).toHaveTextContent(
+      "Step 3 of 4",
+    );
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).toBeDisabled();
-      expect(radio).not.toHaveAttribute("aria-disabled");
     }
-
-    fireEvent.click(done);
-    fireEvent.keyDown(todo, { key: "ArrowRight" });
-    expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("handles an active column missing from the list while keeping subtask progress", () => {
+  it("handles an active column that is missing from the list", () => {
     render(
       <TaskStatusStepper
         columns={mobileColumns}
         activeColumnId="column-missing"
-        subtaskProgress={{ completed: 1, total: 2 }}
         onSelect={vi.fn()}
       />,
     );
 
     const header = screen.getByTestId("task-status-mobile-header");
+    const footer = screen.getByTestId("task-status-mobile-footer");
     const ring = header.firstElementChild as HTMLElement;
+
+    expect(within(header).getByText("No subtasks yet")).toBeInTheDocument();
+    expect(within(header).getByText("Status · Not set")).toBeInTheDocument();
+    expect(ring).toHaveClass("border-[color:var(--cb-w60)]", "text-[color:var(--cb-w60)]");
+    expect(within(footer).getByText("Not set")).toBeInTheDocument();
+    expect(within(footer).getByText("Step 0 of 4")).toBeInTheDocument();
+
     const radios = screen.getAllByRole("radio");
 
-    expect(header).toHaveTextContent("50% complete · 1 of 2 subtasks done");
-    expect(header).toHaveTextContent("Status · Not set");
-    expect(ring).toHaveClass(
-      "border-[color:var(--cb-w60)]",
-      "text-[color:var(--cb-w60)]",
-    );
-    expect(
-      screen.getByRole("progressbar", { name: "Subtask progress" }),
-    ).toBeInTheDocument();
     expect(radios[0]).toHaveAttribute("tabindex", "0");
     for (const radio of radios) {
-      expect(radio).toHaveAttribute("aria-checked", "false");
+      expect(
+        radio.querySelector("span[aria-hidden='true']"),
+      ).toHaveClass("bg-[color:var(--cb-glass-b)]");
     }
   });
 
@@ -747,14 +567,57 @@ describe("TaskStatusStepper", () => {
       />,
     );
 
-    const header = screen.getByTestId("task-status-mobile-header");
-
-    expect(header).toHaveTextContent("No subtasks yet");
-    expect(header).toHaveTextContent("Status · Not set");
-    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "No subtasks yet",
+    );
+    expect(screen.getByTestId("task-status-mobile-footer")).toHaveTextContent(
+      "Step 0 of 0",
+    );
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  });
+
+  it.each([
+    { completed: 0, total: 2, text: "0% complete · 0 of 2 subtasks done" },
+    { completed: 2, total: 2, text: "100% complete · 2 of 2 subtasks done" },
+    { completed: 1, total: 1, text: "100% complete · 1 of 1 subtask done" },
+    { completed: 0, total: 1, text: "0% complete · 0 of 1 subtask done" },
+  ])(
+    "renders subtask progress for $completed of $total",
+    ({ completed, total, text }) => {
+      render(
+        <TaskStatusStepper
+          columns={mobileColumns}
+          activeColumnId="column-2"
+          subtaskProgress={{ completed, total }}
+          onSelect={vi.fn()}
+        />,
+      );
+
+      const header = screen.getByTestId("task-status-mobile-header");
+
+      expect(within(header).getByText(text)).toBeInTheDocument();
+      expect(within(header).getByText("Status · In Progress")).toBeInTheDocument();
+      expect(screen.getByTestId("task-status-mobile-footer")).toHaveTextContent(
+        "Step 2 of 4",
+      );
+    },
+  );
+
+  it("shows No subtasks yet for zero subtasks", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        subtaskProgress={{ completed: 0, total: 0 }}
+        onSelect={vi.fn()}
+      />,
+    );
+
     expect(
-      screen.queryByTestId("task-status-mobile-footer"),
-    ).not.toBeInTheDocument();
+      within(screen.getByTestId("task-status-mobile-header")).getByText(
+        "No subtasks yet",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });
