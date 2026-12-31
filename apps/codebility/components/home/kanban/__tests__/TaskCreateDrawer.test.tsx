@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type {
   InputHTMLAttributes,
   LabelHTMLAttributes,
@@ -14,7 +21,11 @@ import {
   vi,
 } from "vitest";
 
-import type { KanbanTask, TaskPanelData } from "@/types/home/kanban/kanban";
+import type {
+  KanbanChecklistItem,
+  KanbanTask,
+  TaskPanelData,
+} from "@/types/home/kanban/kanban";
 import {
   clearTaskPanelCache,
   getCachedTaskPanel,
@@ -64,12 +75,23 @@ const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
     onOpen: () => undefined,
   };
 
+  const listeners = new Set<() => void>();
+
   return {
     getTaskPanelDataMock: vi.fn(),
     moveTaskMock: vi.fn(),
     modal,
     store: {
       task,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      notify() {
+        for (const listener of listeners) listener();
+      },
       state: {
         tasksById: { "task-1": task },
         columnsById: {
@@ -99,7 +121,7 @@ const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
         taskIdsByColumn: {
           "column-1": ["task-1"],
           "column-2": ["task-9"],
-          "column-3": [],
+          "column-3": [] as string[],
         },
         projectId: "project-1",
       },
@@ -134,7 +156,8 @@ vi.mock("@/hooks/global/use-modal", () => ({
   useModal: (selector: (state: typeof modal) => unknown) => selector(modal),
 }));
 
-vi.mock("@/providers/home/kanban/KanbanStoreProvider", () => {
+vi.mock("@/providers/home/kanban/KanbanStoreProvider", async () => {
+  const React = await import("react");
   const api = {
     getState: () => store.state,
     updateTask: vi.fn(),
@@ -146,7 +169,11 @@ vi.mock("@/providers/home/kanban/KanbanStoreProvider", () => {
 
   return {
     useKanbanStore: (selector: (state: typeof store.state) => unknown) =>
-      selector(store.state),
+      React.useSyncExternalStore(
+        store.subscribe,
+        () => selector(store.state),
+        () => selector(store.state),
+      ),
     useKanbanStoreApi: () => api,
   };
 });
@@ -316,10 +343,24 @@ afterAll(() => {
   }
 });
 
-function loadedPanel(updatedAt = "2026-12-29T10:00:00.000Z"): TaskPanelData {
+function checklistItem(id: string, done: boolean): KanbanChecklistItem {
+  return {
+    id,
+    taskId: "task-1",
+    label: id,
+    done,
+    commitHash: null,
+    position: 1000,
+  };
+}
+
+function loadedPanel(
+  updatedAt = "2026-12-29T10:00:00.000Z",
+  checklist: KanbanChecklistItem[] = [],
+): TaskPanelData {
   return {
     task: { ...store.task, title: "Server task", updatedAt },
-    checklist: [],
+    checklist,
     attachments: [],
     assignees: [],
     skillCategories: [{ id: "skill-1", name: "Frontend" }],
@@ -334,6 +375,9 @@ describe("TaskCreateDrawer", () => {
     moveTaskMock.mockResolvedValue({ ok: true });
     modal.data = { taskId: "task-1" };
     store.state.tasksById["task-1"] = store.task;
+    store.state.taskIdsByColumn["column-1"] = ["task-1"];
+    store.state.taskIdsByColumn["column-2"] = ["task-9"];
+    store.state.taskIdsByColumn["column-3"] = [];
   });
 
   it("opens the existing task form immediately while details load", async () => {
@@ -655,7 +699,6 @@ describe("TaskCreateDrawer", () => {
     });
     for (const radio of within(group).getAllByRole("radio")) {
       expect(radio).not.toBeDisabled();
-      expect(radio).toHaveAttribute("aria-disabled", "true");
     }
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
@@ -667,6 +710,198 @@ describe("TaskCreateDrawer", () => {
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     });
     expect(moveTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues a second status move while the first is still pending", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+    let resolveFirst: (result: { ok: boolean; error?: string }) => void =
+      () => undefined;
+    let resolveSecond: (result: { ok: boolean; error?: string }) => void =
+      () => undefined;
+
+    moveTaskMock
+      .mockImplementationOnce(() => {
+        store.state.tasksById["task-1"] = {
+          ...store.task,
+          columnId: "column-2",
+        };
+        store.state.taskIdsByColumn["column-1"] = [];
+        store.state.taskIdsByColumn["column-2"] = ["task-1", "task-9"];
+        store.notify();
+        return new Promise<{ ok: boolean; error?: string }>((resolve) => {
+          resolveFirst = resolve;
+        });
+      })
+      .mockImplementationOnce(() => {
+        store.state.tasksById["task-1"] = {
+          ...store.task,
+          columnId: "column-3",
+        };
+        store.state.taskIdsByColumn["column-2"] = ["task-9"];
+        store.state.taskIdsByColumn["column-3"] = ["task-1"];
+        store.notify();
+        return new Promise<{ ok: boolean; error?: string }>((resolve) => {
+          resolveSecond = resolve;
+        });
+      });
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const inProgress = await screen.findByRole("radio", {
+      name: "In Progress",
+    });
+    await waitFor(() => expect(inProgress).toBeEnabled());
+
+    fireEvent.click(inProgress);
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole("radio", { name: "In Progress" }),
+      ).toHaveAttribute("aria-checked", "true");
+    });
+
+    const done = screen.getByRole("radio", { name: "Done" });
+    expect(done).toBeEnabled();
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("radio", { name: "Done" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
+
+    expect(moveTaskMock).toHaveBeenNthCalledWith(1, {
+      taskId: "task-1",
+      toColumnId: "column-2",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: "task-9",
+    });
+    expect(moveTaskMock).toHaveBeenNthCalledWith(2, {
+      taskId: "task-1",
+      toColumnId: "column-3",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: null,
+    });
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    expect(group).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await act(async () => {
+      resolveFirst({ ok: true });
+      await Promise.resolve();
+    });
+
+    expect(group).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await act(async () => {
+      resolveSecond({ ok: true });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(group).not.toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+  });
+
+  it("shows subtask progress from the loaded checklist", async () => {
+    getTaskPanelDataMock.mockResolvedValue(
+      loadedPanel("2026-12-29T10:00:00.000Z", [
+        checklistItem("item-1", true),
+        checklistItem("item-2", true),
+        checklistItem("item-3", false),
+      ]),
+    );
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
+    });
+
+    const progress = screen.getByRole("progressbar", {
+      name: "Subtask progress",
+    });
+    expect(progress).toHaveAttribute("aria-valuemin", "0");
+    expect(progress).toHaveAttribute("aria-valuemax", "3");
+    expect(progress).toHaveAttribute("aria-valuenow", "2");
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "67% complete · 2 of 3 subtasks done",
+    );
+  });
+
+  it("shows board subtask counts while the panel is still loading", async () => {
+    store.state.tasksById["task-1"] = {
+      ...store.task,
+      checklistDone: 1,
+      checklistTotal: 4,
+    };
+    let resolveRequest: (value: TaskPanelData) => void = () => undefined;
+    getTaskPanelDataMock.mockReturnValue(
+      new Promise<TaskPanelData>((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const progress = screen.getByRole("progressbar", {
+      name: "Subtask progress",
+    });
+    expect(progress).toHaveAttribute("aria-valuemax", "4");
+    expect(progress).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "25% complete · 1 of 4 subtasks done",
+    );
+
+    resolveRequest(loadedPanel());
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
+    });
+    expect(
+      screen.queryByRole("progressbar", { name: "Subtask progress" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "No subtasks yet",
+    );
+  });
+
+  it("keeps board subtask counts when panel details fail to load", async () => {
+    store.state.tasksById["task-1"] = {
+      ...store.task,
+      checklistDone: 2,
+      checklistTotal: 5,
+    };
+    getTaskPanelDataMock.mockRejectedValue(new Error("network"));
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    expect(
+      await screen.findByText("Could not load task details. Try again."),
+    ).toBeInTheDocument();
+
+    const progress = screen.getByRole("progressbar", {
+      name: "Subtask progress",
+    });
+    expect(progress).toHaveAttribute("aria-valuemax", "5");
+    expect(progress).toHaveAttribute("aria-valuenow", "2");
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "40% complete · 2 of 5 subtasks done",
+    );
   });
 
   it("shows the current status with disabled controls for view-only users", async () => {
