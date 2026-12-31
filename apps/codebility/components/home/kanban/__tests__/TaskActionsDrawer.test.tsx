@@ -124,11 +124,13 @@ vi.mock("@codevs/ui/drawer", () => ({
   DrawerContent: ({
     children,
     side,
+    className,
   }: {
     children?: ReactNode;
     side?: string;
+    className?: string;
   }) => (
-    <div role="dialog" data-side={side}>
+    <div role="dialog" data-side={side} className={className}>
       {children}
     </div>
   ),
@@ -669,5 +671,33 @@ describe("TaskActionsDrawer", () => {
     );
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the sheet content-sized and scrolls the capped inner container", () => {
+    render(<TaskActionsDrawer canManage currentUserId="manager-1" />);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass(
+      "h-auto",
+      "!rounded-t-[20px]",
+      "pb-[calc(16px+env(safe-area-inset-bottom))]",
+    );
+    expect(dialog).not.toHaveClass("overflow-y-auto");
+    expect(dialog.className).not.toMatch(/(^|\s)max-h-/);
+
+    const scroller = dialog.firstElementChild as HTMLElement | null;
+    expect(scroller).toHaveClass(
+      "flex",
+      "max-h-[calc(82dvh_-_1.5rem)]",
+      "flex-col",
+      "overflow-y-auto",
+      "overscroll-contain",
+    );
+    expect(scroller).toContainElement(
+      screen.getByRole("heading", { name: "Task actions" }),
+    );
+    expect(scroller).toContainElement(
+      screen.getByRole("button", { name: "Delete task" }),
+    );
   });
 });
