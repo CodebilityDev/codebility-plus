@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KanbanTask } from "@/types/home/kanban/kanban";
@@ -126,7 +126,12 @@ vi.mock("@/components/home/kanban/KanbanColumn", () => ({
 }));
 
 vi.mock("@/components/home/kanban/KanbanBoardSummary", () => ({
-  default: () => <div data-testid="board-summary" />,
+  default: (props: { compact?: boolean }) => (
+    <div
+      data-testid="board-summary"
+      data-compact={String(Boolean(props.compact))}
+    />
+  ),
 }));
 
 vi.mock("@/components/home/kanban/KanbanMobileMembersSheet", () => ({
@@ -333,7 +338,10 @@ describe("KanbanMobileBoard", () => {
 
     expect(screen.queryByTestId("board-summary")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show board summary" }));
-    expect(screen.getByTestId("board-summary")).toBeInTheDocument();
+    const summary = screen.getByTestId("board-summary");
+    expect(summary).toBeInTheDocument();
+    expect(summary).toHaveAttribute("data-compact", "true");
+    expect(summary.parentElement).toHaveClass("px-4");
     expect(screen.getByRole("button", { name: "Hide board summary" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -345,7 +353,7 @@ describe("KanbanMobileBoard", () => {
     expect(screen.queryByRole("button", { name: "Column options" })).not.toBeInTheDocument();
   });
 
-  it("adds top spacing before the meta row and makes the column panel full-bleed while chips keep their padding", () => {
+  it("keeps the meta top gap and 16px chip gutters while the column panel stays full-bleed with an 8px bottom gap", () => {
     renderBoard();
 
     expect(screen.getByTestId("kanban-mobile-meta")).toHaveClass(
@@ -353,13 +361,62 @@ describe("KanbanMobileBoard", () => {
       "px-4",
       "pb-3",
     );
-    expect(
-      screen.getByRole("tablist", { name: "Board columns" }),
-    ).toHaveClass("px-4");
+    const chips = screen.getByRole("tablist", { name: "Board columns" });
+    expect(chips).toHaveClass("px-4", "pb-2");
+    expect(chips).not.toHaveClass("pb-3");
 
     const panel = screen.getByRole("tabpanel");
     expect(panel).toHaveClass("pb-3", "touch-pan-y");
     expect(panel).not.toHaveClass("px-4");
+  });
+
+  it("renders compact Taskflow-style column chips with a tone glyph and smaller badge", () => {
+    renderBoard();
+
+    const todoTab = screen.getByRole("tab", { name: /Todo/ });
+    expect(todoTab).toHaveClass(
+      "h-8",
+      "gap-1.5",
+      "px-2.5",
+      "text-[12px]",
+      "bg-[color:var(--cb-violet)]",
+      "text-[color:var(--cb-on-action)]",
+    );
+    expect(todoTab).not.toHaveClass("h-9");
+    expect(within(todoTab).getByText("5")).toHaveClass(
+      "h-[18px]",
+      "min-w-[18px]",
+      "px-1",
+      "text-[10px]",
+    );
+    const todoGlyph = todoTab.querySelector("svg");
+    expect(todoGlyph).toHaveClass(
+      "h-3.5",
+      "w-3.5",
+      "text-[color:var(--cb-on-action)]",
+    );
+
+    const doingTab = screen.getByRole("tab", { name: /In Progress/ });
+    expect(doingTab).toHaveClass(
+      "h-8",
+      "border-gray-200",
+      "bg-white/80",
+      "text-gray-600",
+      "dark:border-[color:var(--cb-border)]",
+      "dark:bg-[color:var(--cb-glass)]",
+      "dark:text-[color:var(--cb-w75)]",
+    );
+    expect(doingTab).not.toHaveClass("bg-[color:var(--cb-violet)]");
+    expect(within(doingTab).getByText("2")).toHaveClass(
+      "h-[18px]",
+      "min-w-[18px]",
+      "bg-gray-100",
+      "text-[10px]",
+    );
+    expect(doingTab.querySelector("svg")).toHaveClass(
+      "text-cyan-600",
+      "dark:text-[color:var(--cb-cyan)]",
+    );
   });
 
   it("swipes between columns in order, updates the active chip and store, and clamps at the ends", () => {

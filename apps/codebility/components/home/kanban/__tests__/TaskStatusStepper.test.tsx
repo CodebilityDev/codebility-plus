@@ -9,6 +9,13 @@ const columns = [
   { id: "column-3", name: "Done", color: "teal" as const },
 ];
 
+const mobileColumns = [
+  { id: "column-1", name: "Todo", color: "default" as const },
+  { id: "column-2", name: "In Progress", color: "blue" as const },
+  { id: "column-3", name: "Review", color: "violet" as const },
+  { id: "column-4", name: "Done", color: "teal" as const },
+];
+
 const scrollTargets: HTMLElement[] = [];
 const scrollIntoViewMock = vi.fn(function recordScrollTarget(
   this: HTMLElement,
@@ -316,5 +323,257 @@ describe("TaskStatusStepper", () => {
       "max-w-full",
       "truncate",
     );
+  });
+
+  it("shows the mobile progress card with percent, status, and step count", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    const card = group.parentElement;
+    const header = screen.getByTestId("task-status-mobile-header");
+    const footer = screen.getByTestId("task-status-mobile-footer");
+
+    if (!card) throw new Error("Status card wrapper not found");
+
+    expect(card).toHaveClass(
+      "rounded-[16px]",
+      "border",
+      "border-[color:var(--cb-panel-field-border)]",
+      "bg-[color:var(--cb-glass)]",
+      "p-3.5",
+      "sm:rounded-none",
+      "sm:border-0",
+      "sm:bg-transparent",
+      "sm:p-0",
+    );
+    expect(header).toHaveClass("sm:hidden");
+    expect(
+      within(header).getByText("75% complete · Step 3 of 4"),
+    ).toBeInTheDocument();
+    expect(within(header).getByText("Status · Review")).toBeInTheDocument();
+
+    const ring = header.firstElementChild as HTMLElement;
+
+    expect(ring).toHaveClass(
+      "h-11",
+      "w-11",
+      "rounded-full",
+      "border-[3px]",
+      "border-[color:var(--cb-board-review)]",
+      "text-[color:var(--cb-board-review)]",
+    );
+    expect(ring.querySelector("svg")).not.toBeNull();
+    expect(ring.querySelector(".animate-spin")).toBeNull();
+    expect(footer).toHaveClass("sm:hidden");
+    expect(within(footer).getByText("Review")).toBeInTheDocument();
+    expect(within(footer).getByText("Step 3 of 4")).toBeInTheDocument();
+  });
+
+  it("renders tappable mobile segments with stable aria labels and active fill", () => {
+    const onSelect = vi.fn();
+
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        onSelect={onSelect}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    const radios = within(group).getAllByRole("radio");
+
+    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Todo",
+      "In Progress",
+      "Review",
+      "Done",
+    ]);
+
+    radios.forEach((radio, index) => {
+      const segment = radio.querySelector("span[aria-hidden='true']");
+
+      expect(segment).toHaveClass(
+        "h-1.5",
+        "w-full",
+        "rounded-full",
+        "sm:hidden",
+      );
+      expect(segment).toHaveClass(
+        index <= 2
+          ? "bg-[color:var(--cb-white)]"
+          : "bg-[color:var(--cb-glass-b)]",
+      );
+    });
+
+    const firstRadio = radios[0];
+    if (!firstRadio) throw new Error("Missing first mobile segment");
+
+    const segmentLabel = within(firstRadio).getByText("Todo");
+    expect(segmentLabel).toHaveClass(
+      "text-[10px]",
+      "leading-3",
+      "sm:text-[12px]",
+      "sm:leading-4",
+    );
+    expect(segmentLabel).not.toHaveClass("hidden");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Done" }));
+    expect(onSelect).toHaveBeenCalledWith("column-4");
+  });
+
+  it("keeps the desktop circle, label, and connectors at sm and above", () => {
+    render(
+      <TaskStatusStepper
+        columns={columns}
+        activeColumnId="column-2"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+    const active = screen.getByRole("radio", { name: "In Progress" });
+    const label = within(active).getByText("In Progress");
+    const circle = label.previousElementSibling;
+    const connector = active.parentElement?.querySelector("span.absolute");
+
+    if (!(circle instanceof HTMLElement)) {
+      throw new Error("Desktop status circle not found");
+    }
+    if (!(connector instanceof HTMLElement)) {
+      throw new Error("Desktop status connector not found");
+    }
+
+    expect(group).toHaveClass(
+      "scrollbar-hide",
+      "overflow-x-auto",
+      "flex",
+      "w-full",
+      "items-start",
+      "pb-1",
+    );
+    expect(active.querySelector("span[aria-hidden='true']")).toHaveClass(
+      "sm:hidden",
+    );
+    expect(circle).toHaveClass("hidden", "sm:flex", "h-[22px]", "w-[22px]");
+    expect(label).toHaveClass(
+      "w-full",
+      "max-w-full",
+      "truncate",
+      "text-[10px]",
+      "leading-3",
+      "sm:text-[12px]",
+      "sm:leading-4",
+    );
+    expect(label).not.toHaveClass("hidden");
+    expect(connector).toHaveClass("hidden", "sm:block");
+  });
+
+  it("shows a spinner in the mobile header while pending and keeps controls focusable", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        pending
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const header = screen.getByTestId("task-status-mobile-header");
+    const ring = header.firstElementChild as HTMLElement;
+    const spinner = ring.querySelector(".animate-spin");
+
+    expect(spinner).not.toBeNull();
+    expect(spinner?.tagName.toLowerCase()).toBe("svg");
+    expect(
+      within(header).getByText("75% complete · Step 3 of 4"),
+    ).toBeInTheDocument();
+    expect(within(header).getByText("Status · Review")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Task status" }),
+    ).toHaveAttribute("aria-busy", "true");
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).not.toBeDisabled();
+      expect(radio).toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("dims the mobile segments and keeps the summary for view-only users", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-3"
+        disabled
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+
+    expect(group).toHaveClass("opacity-70");
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "Status · Review",
+    );
+    expect(screen.getByTestId("task-status-mobile-footer")).toHaveTextContent(
+      "Step 3 of 4",
+    );
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).toBeDisabled();
+    }
+  });
+
+  it("handles an active column that is missing from the list", () => {
+    render(
+      <TaskStatusStepper
+        columns={mobileColumns}
+        activeColumnId="column-missing"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const header = screen.getByTestId("task-status-mobile-header");
+    const footer = screen.getByTestId("task-status-mobile-footer");
+    const ring = header.firstElementChild as HTMLElement;
+
+    expect(
+      within(header).getByText("0% complete · Step 0 of 4"),
+    ).toBeInTheDocument();
+    expect(within(header).getByText("Status · Not set")).toBeInTheDocument();
+    expect(ring).toHaveClass("border-[color:var(--cb-w60)]", "text-[color:var(--cb-w60)]");
+    expect(within(footer).getByText("Not set")).toBeInTheDocument();
+    expect(within(footer).getByText("Step 0 of 4")).toBeInTheDocument();
+
+    const radios = screen.getAllByRole("radio");
+
+    expect(radios[0]).toHaveAttribute("tabindex", "0");
+    for (const radio of radios) {
+      expect(
+        radio.querySelector("span[aria-hidden='true']"),
+      ).toHaveClass("bg-[color:var(--cb-glass-b)]");
+    }
+  });
+
+  it("renders gracefully when the board has no columns", () => {
+    render(
+      <TaskStatusStepper
+        columns={[]}
+        activeColumnId="column-missing"
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("task-status-mobile-header")).toHaveTextContent(
+      "0% complete · Step 0 of 0",
+    );
+    expect(screen.getByTestId("task-status-mobile-footer")).toHaveTextContent(
+      "Step 0 of 0",
+    );
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
   });
 });
