@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { cn } from "@codevs/ui";
 import type { PrepareSendMessagesRequest, UIMessage } from "ai";
 import { DefaultChatTransport, isToolUIPart } from "ai";
-import { Loader2, Lock, SendHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, Loader2, Lock, SendHorizontal, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 
@@ -20,6 +20,12 @@ import {
 
 import type { AssistantVariant } from "@/components/global/assistant/assistant-copy";
 import { getAssistantCopy } from "@/components/global/assistant/assistant-copy";
+import {
+  ASSISTANT_MOBILE_FULLSCREEN_CLASS,
+  ASSISTANT_MOBILE_QUERY,
+  getAssistantFocusableElements,
+  isAssistantMobileModal,
+} from "@/components/global/assistant/assistant-mobile-layout";
 import { collectAutoOpenTargets } from "@/components/global/assistant/assistant-navigation";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import type {
@@ -44,7 +50,6 @@ import { useMediaQuery } from "@/hooks/global/useMediaQuery";
 
 const HOME_ASSISTANT_PROPOSAL_ENDPOINT =
   HOME_ASSISTANT_ENDPOINT + "/proposal";
-const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const COMPACT_HEADER_SLIME_SIZE = 40;
 const FULL_HEADER_SLIME_SIZE = 48;
 const THREAD_WRITE_DELAY_MS = 350;
@@ -113,7 +118,8 @@ export function AssistantPanel({
   const pathname = usePathname() || "/";
   const embedded = presentation === "embedded";
   const closable = !embedded && Boolean(onClose);
-  const compact = useMediaQuery(MOBILE_QUERY);
+  const compact = useMediaQuery(ASSISTANT_MOBILE_QUERY);
+  const mobileModal = isAssistantMobileModal({ compact, embedded, closable });
   const isMember = userId !== null;
   const tier: AssistantTier = isMember ? "member" : "public";
   const theme = assistantTheme[variant];
@@ -140,6 +146,8 @@ export function AssistantPanel({
   const [clearFailed, setClearFailed] = React.useState(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLElement>(null);
+  const backButtonRef = React.useRef<HTMLButtonElement>(null);
   const stickToBottomRef = React.useRef(true);
   const pendingApprovalRef = React.useRef<string | null>(null);
   const autoOpenedRef = React.useRef(new Set<string>());
@@ -355,8 +363,98 @@ export function AssistantPanel({
   React.useEffect(() => {
     if (embedded) return;
 
+    if (mobileModal) {
+      (backButtonRef.current ?? panelRef.current)?.focus();
+      return;
+    }
+
     inputRef.current?.focus();
-  }, [embedded]);
+  }, [embedded, mobileModal]);
+
+  React.useEffect(() => {
+    if (!mobileModal) return;
+
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    const inerted: {
+      element: Element;
+      hadInert: boolean;
+      value: string | null;
+    }[] = [];
+
+    let node: HTMLElement = panel;
+
+    while (node.parentElement) {
+      const parent = node.parentElement;
+
+      for (const sibling of Array.from(parent.children)) {
+        if (sibling === node) continue;
+
+        inerted.push({
+          element: sibling,
+          hadInert: sibling.hasAttribute("inert"),
+          value: sibling.getAttribute("inert"),
+        });
+        sibling.setAttribute("inert", "");
+      }
+
+      if (parent === document.body) break;
+
+      node = parent;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+
+      const focusables = getAssistantFocusableElements(panel);
+      const first = focusables[0];
+      const last = focusables.at(-1);
+      const active = document.activeElement;
+
+      if (!first || !last) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+
+      if (event.shiftKey) {
+        if (active === panel || !panel.contains(active) || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+        return;
+      }
+
+      if (active === panel || !panel.contains(active) || active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+
+      for (const entry of inerted) {
+        if (entry.hadInert) {
+          entry.element.setAttribute("inert", entry.value ?? "");
+        } else {
+          entry.element.removeAttribute("inert");
+        }
+      }
+
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+    };
+  }, [mobileModal]);
 
   React.useEffect(() => {
     if (!closable || !onClose) return;
@@ -545,14 +643,20 @@ export function AssistantPanel({
 
   return (
     <section
+      ref={panelRef}
       id={panelId}
       role={embedded ? "region" : "dialog"}
+      aria-modal={mobileModal ? "true" : undefined}
       aria-labelledby={titleId}
+      tabIndex={mobileModal ? -1 : undefined}
       className={cn(
         "pointer-events-auto flex flex-col overflow-hidden rounded-[26px] border",
         embedded
           ? "relative h-[min(40rem,calc(100dvh-8rem))] w-full"
-          : "fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]",
+          : cn(
+              "fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))]",
+              ASSISTANT_MOBILE_FULLSCREEN_CLASS,
+            ),
         theme.panel,
       )}
     >
@@ -567,6 +671,20 @@ export function AssistantPanel({
         )}
       >
         <div className="flex min-w-0 items-center gap-3 mobile:gap-2.5">
+          {mobileModal && showClose ? (
+            <button
+              ref={backButtonRef}
+              type="button"
+              onClick={() => onClose?.()}
+              aria-label="Back"
+              className={cn(
+                "hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:inline-flex",
+                theme.close,
+              )}
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            </button>
+          ) : null}
           <AssistantSlime
             state="open"
             expression={busy ? "talking" : "happy"}
@@ -617,13 +735,13 @@ export function AssistantPanel({
               <Trash2 className="h-4 w-4" />
             </button>
           ) : null}
-          {closable && showClose ? (
+          {closable && showClose && !compact ? (
             <button
               type="button"
               onClick={() => onClose?.()}
               aria-label="Close MOCHI"
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 mobile:hidden",
                 theme.close,
               )}
             >

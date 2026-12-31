@@ -18,14 +18,15 @@ function subscribe(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-function getSnapshot() {
-  return document.querySelector(OPEN_MENU_SELECTOR) !== null;
-}
-
 function getServerSnapshot() {
   return false;
 }
 
-export function useMenuOpen() {
+export function useMenuOpen(ignoreId?: string) {
+  const getSnapshot = () =>
+    Array.from(document.querySelectorAll(OPEN_MENU_SELECTOR)).some(
+      (element) => element.id !== ignoreId,
+    );
+
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

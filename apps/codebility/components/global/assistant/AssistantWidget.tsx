@@ -33,6 +33,11 @@ import type {
   AssistantSlimeState,
 } from "@/components/global/assistant/AssistantSlime";
 import { getAssistantLauncherPositionClass } from "@/components/global/assistant/assistant-launcher-position";
+import {
+  ASSISTANT_MOBILE_FULLSCREEN_CLASS,
+  ASSISTANT_MOBILE_QUERY,
+  shouldShowAssistantLauncher,
+} from "@/components/global/assistant/assistant-mobile-layout";
 import { assistantTheme } from "@/components/global/assistant/assistant-theme";
 import { useMenuOpen } from "@/components/global/assistant/use-menu-open";
 import { useAssistantIdentity } from "@/hooks/global/useAssistantIdentity";
@@ -46,7 +51,12 @@ const AssistantPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] rounded-[26px] border border-white/10 bg-[#0b0813]/90 motion-safe:animate-pulse mobile:bottom-[calc(5rem+env(safe-area-inset-bottom))] mobile:left-2 mobile:right-auto mobile:h-[min(32rem,calc(100dvh-7rem))] mobile:w-[calc(100vw-1rem)]" />
+      <div
+        className={cn(
+          "fixed bottom-[calc(var(--cb-space-24)+5.5rem)] right-4 z-[60] h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-1.5rem))] rounded-[26px] border border-white/10 bg-[#0b0813]/90 motion-safe:animate-pulse mobile:bg-[#0b0813]",
+          ASSISTANT_MOBILE_FULLSCREEN_CLASS,
+        )}
+      />
     ),
   },
 );
@@ -56,7 +66,6 @@ const trueSnapshot = () => true;
 const falseSnapshot = () => false;
 const LAUNCHER_SLIME_SIZE = 88;
 const COMPACT_LAUNCHER_SLIME_SIZE = 72;
-const MOBILE_QUERY = "(min-width: 300px) and (max-width: 639px)";
 const BUBBLE_SPACE_QUERY = "(min-height: 13rem)";
 const OFFLINE_BUBBLE = "Signal lost. Reconnecting...";
 const PEEK_RETURN_MS = 1_600;
@@ -127,8 +136,11 @@ export function AssistantWidget({
   const { userId } = useAssistantIdentity();
   const pathname = usePathname();
   const mode: AssistantVariant = userId ? "member" : "public";
-  const menuOpen = useMenuOpen();
-  const compact = useMediaQuery(MOBILE_QUERY);
+  const baseId = React.useId();
+  const panelId = baseId + "-panel";
+  const titleId = baseId + "-title";
+  const menuOpen = useMenuOpen(panelId);
+  const compact = useMediaQuery(ASSISTANT_MOBILE_QUERY);
   const bubbleHasSpace = useMediaQuery(BUBBLE_SPACE_QUERY);
   const mounted = React.useSyncExternalStore(
     emptySubscribe,
@@ -174,9 +186,6 @@ export function AssistantWidget({
     clientX: number;
     clientY: number;
   } | null>(null);
-  const baseId = React.useId();
-  const panelId = baseId + "-panel";
-  const titleId = baseId + "-title";
   const theme = assistantTheme[mode];
   const interacting = hovered || focused;
 
@@ -209,7 +218,17 @@ export function AssistantWidget({
     if (!target) return;
 
     restoreFocusRef.current = null;
-    target.focus();
+
+    if (
+      target !== document.body &&
+      target !== document.documentElement &&
+      target.isConnected
+    ) {
+      target.focus();
+      return;
+    }
+
+    launcherRef.current?.focus();
   }, [open]);
 
   React.useEffect(() => {
@@ -388,6 +407,7 @@ export function AssistantWidget({
     !open && !interacting && disconnected && bubbleHasSpace && peeked
       ? OFFLINE_BUBBLE
       : null;
+  const showLauncher = shouldShowAssistantLauncher({ compact, open });
 
   return createPortal(
     <>
@@ -403,13 +423,14 @@ export function AssistantWidget({
           onConnectionErrorsChange={handleConnectionErrorsChange}
         />
       ) : null}
-      <div
-        className={cn(
-          "fixed bottom-[var(--cb-space-24)] right-0 z-[60] mobile:right-0",
-          getAssistantLauncherPositionClass(mobileBottomOffset),
-          theme.status,
-        )}
-      >
+      {showLauncher ? (
+        <div
+          className={cn(
+            "fixed bottom-[var(--cb-space-24)] right-0 z-[60] mobile:right-0",
+            getAssistantLauncherPositionClass(mobileBottomOffset),
+            theme.status,
+          )}
+        >
         {connectionNotice ? (
           <AssistantNudge text={connectionNotice} variant={mode} offline />
         ) : nudge && bubbleHasSpace ? (
@@ -471,7 +492,8 @@ export function AssistantWidget({
             className="relative"
           />
         </button>
-      </div>
+        </div>
+      ) : null}
     </>,
     document.body,
   );
