@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KanbanListPage, ProjectListItem } from "@/types/home/kanban/kanban";
+import { KANBAN_LIST_PAGE_SIZE } from "@/constants/home/kanban/kanban";
 import { formatDateRange } from "@/utils/global/date";
 
 const { getKanbanProjectsPageMock, getKanbanSprintsPageMock } = vi.hoisted(() => ({
@@ -68,8 +69,25 @@ function stubIntersectionObserver() {
   return instances;
 }
 
+function stubViewport(isDesktop: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: isDesktop,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
 describe("KanbanProjectsList", () => {
   beforeEach(() => {
+    stubViewport(false);
     getKanbanProjectsPageMock.mockReset();
   });
 
@@ -135,7 +153,9 @@ describe("KanbanProjectsList", () => {
 
   it("loads more projects when the Load more button is clicked", async () => {
     getKanbanProjectsPageMock
-      .mockResolvedValueOnce(result([project("a", { name: "Alpha" })], 10))
+      .mockResolvedValueOnce(
+        result([project("a", { name: "Alpha" })], KANBAN_LIST_PAGE_SIZE),
+      )
       .mockResolvedValueOnce(result([project("b", { name: "Beta" })], null));
 
     render(<KanbanProjectsList refreshKey="projects-more" />);
@@ -146,7 +166,7 @@ describe("KanbanProjectsList", () => {
     await waitFor(() => {
       expect(getKanbanProjectsPageMock).toHaveBeenLastCalledWith({
         query: "",
-        offset: 10,
+        offset: KANBAN_LIST_PAGE_SIZE,
       });
     });
     await screen.findAllByText("Beta");
@@ -243,5 +263,99 @@ describe("KanbanProjectsList", () => {
     await screen.findAllByText("Alpha");
     expect(getKanbanProjectsPageMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("paginates the desktop table with Previous and Next", async () => {
+    stubViewport(true);
+    getKanbanProjectsPageMock
+      .mockResolvedValueOnce(
+        result([project("a", { name: "Alpha" })], KANBAN_LIST_PAGE_SIZE),
+      )
+      .mockResolvedValueOnce(result([project("b", { name: "Beta" })], null));
+
+    render(<KanbanProjectsList refreshKey="projects-desktop" />);
+
+    await screen.findAllByText("Alpha");
+
+    const previous = await screen.findByRole("button", {
+      name: "Previous page",
+    });
+    const next = screen.getByRole("button", { name: "Next page" });
+
+    expect(previous).toBeDisabled();
+    expect(next).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Load more" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+
+    fireEvent.click(next);
+
+    await waitFor(() => {
+      expect(getKanbanProjectsPageMock).toHaveBeenLastCalledWith({
+        query: "",
+        offset: KANBAN_LIST_PAGE_SIZE,
+      });
+    });
+    await screen.findAllByText("Beta");
+    expect(screen.getByText("Page 2")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous page" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+
+    await screen.findAllByText("Alpha");
+    expect(getKanbanProjectsPageMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+  });
+
+  it("resets desktop pagination when the search changes", async () => {
+    stubViewport(true);
+    getKanbanProjectsPageMock.mockImplementation(
+      ({ query, offset }: { query: string; offset: number }) => {
+        if (query === "beta") {
+          return Promise.resolve(result([project("b", { name: "Beta" })], null));
+        }
+
+        return Promise.resolve(
+          offset === 0
+            ? result(
+                [project("a", { name: "Alpha" })],
+                KANBAN_LIST_PAGE_SIZE,
+              )
+            : result([project("c", { name: "Gamma" })], null),
+        );
+      },
+    );
+
+    render(<KanbanProjectsList refreshKey="projects-desktop-search" />);
+
+    await screen.findAllByText("Alpha");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findAllByText("Gamma");
+    expect(screen.getByText("Page 2")).toBeInTheDocument();
+
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search projects" }),
+      { target: { value: "beta" } },
+    );
+
+    await waitFor(
+      () => {
+        expect(getKanbanProjectsPageMock).toHaveBeenLastCalledWith({
+          query: "beta",
+          offset: 0,
+        });
+      },
+      { timeout: 1500 },
+    );
+    await screen.findAllByText("Beta");
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous page" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
   });
 });

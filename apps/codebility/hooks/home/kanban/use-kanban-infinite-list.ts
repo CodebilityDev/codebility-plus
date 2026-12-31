@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { KANBAN_LIST_PAGE_SIZE } from "@/constants/home/kanban/kanban";
 import type { KanbanListPage } from "@/types/home/kanban/kanban";
 
 const DEFAULT_DEBOUNCE_MS = 300;
@@ -22,6 +23,7 @@ interface ListState<T> {
   cacheKey: string;
   items: T[];
   nextOffset: number | null;
+  offset: number;
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
@@ -32,6 +34,7 @@ interface UseKanbanInfiniteListOptions<T> {
   refreshKey: string;
   queryKey: string;
   fetchPage: (offset: number) => Promise<KanbanListPage<T>>;
+  mode?: "infinite" | "paged";
   enabled?: boolean;
   debounceMs?: number;
   cacheTtlMs?: number;
@@ -42,8 +45,12 @@ export interface KanbanInfiniteListResult<T> {
   isLoading: boolean;
   isFetchingNextPage: boolean;
   hasNextPage: boolean;
+  hasPreviousPage: boolean;
+  pageIndex: number;
   error: string | null;
   fetchNextPage: () => Promise<void>;
+  goToNextPage: () => void;
+  goToPreviousPage: () => void;
   retry: () => void;
   sentinelRef: (node: HTMLDivElement | null) => void;
 }
@@ -51,8 +58,10 @@ export interface KanbanInfiniteListResult<T> {
 function toCacheKey(
   scope: string,
   query: { refreshKey: string; queryKey: string },
+  offset: number,
+  mode: "infinite" | "paged",
 ) {
-  return `${scope}\u0000${query.refreshKey}\u0000${query.queryKey}`;
+  return `${scope}\u0000${mode}\u0000${query.refreshKey}\u0000${query.queryKey}\u0000${offset}`;
 }
 
 function readFreshCache<T>(
@@ -92,6 +101,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
   refreshKey,
   queryKey,
   fetchPage,
+  mode = "infinite",
   enabled = true,
   debounceMs = DEFAULT_DEBOUNCE_MS,
   cacheTtlMs = DEFAULT_CACHE_TTL_MS,
@@ -106,6 +116,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
   const [state, setState] = useState<ListState<T> | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const [inView, setInView] = useState(false);
+  const [pageOffset, setPageOffset] = useState(0);
   const fetchPageRef = useRef(fetchPage);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const stateRef = useRef(state);
@@ -121,6 +132,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
   useEffect(() => {
     if (settled.refreshKey !== refreshKey) {
       setSettled({ refreshKey, queryKey, fetchPage: fetchPageRef.current });
+      setPageOffset(0);
       return;
     }
 
@@ -128,12 +140,18 @@ export function useKanbanInfiniteList<T extends { id: string }>({
 
     const timer = setTimeout(() => {
       setSettled({ refreshKey, queryKey, fetchPage: fetchPageRef.current });
+      setPageOffset(0);
     }, debounceMs);
 
     return () => clearTimeout(timer);
   }, [debounceMs, queryKey, refreshKey, settled.queryKey, settled.refreshKey]);
 
-  const currentCacheKey = toCacheKey(scope, settled);
+  useEffect(() => {
+    setPageOffset((offset) => (offset === 0 ? offset : 0));
+  }, [mode]);
+
+  const requestOffset = mode === "paged" ? pageOffset : 0;
+  const currentCacheKey = toCacheKey(scope, settled, requestOffset, mode);
 
   useEffect(() => {
     const token = ++requestTokenRef.current;
@@ -150,6 +168,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
         cacheKey: key,
         items: cached.items,
         nextOffset: cached.nextOffset,
+        offset: requestOffset,
         loading: false,
         loadingMore: false,
         error: null,
@@ -161,12 +180,13 @@ export function useKanbanInfiniteList<T extends { id: string }>({
       cacheKey: key,
       items: [],
       nextOffset: null,
+      offset: requestOffset,
       loading: true,
       loadingMore: false,
       error: null,
     });
 
-    settled.fetchPage(0)
+    settled.fetchPage(requestOffset)
       .then((page) => {
         if (token !== requestTokenRef.current) return;
 
@@ -175,6 +195,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
           cacheKey: key,
           items: page.items,
           nextOffset: page.nextOffset,
+          offset: requestOffset,
           loading: false,
           loadingMore: false,
           error: null,
@@ -187,20 +208,28 @@ export function useKanbanInfiniteList<T extends { id: string }>({
           cacheKey: key,
           items: [],
           nextOffset: null,
+          offset: requestOffset,
           loading: false,
           loadingMore: false,
           error: toErrorMessage(caught),
         });
       });
-  }, [cacheTtlMs, currentCacheKey, enabled, retryToken, settled]);
+  }, [
+    cacheTtlMs,
+    currentCacheKey,
+    enabled,
+    requestOffset,
+    retryToken,
+    settled,
+  ]);
 
   const loadMore = useCallback(
     async (force: boolean) => {
-      if (!enabled) return;
+      if (!enabled || mode !== "infinite") return;
 
       const current = stateRef.current;
       const query = settledRef.current;
-      const key = toCacheKey(scope, query);
+      const key = toCacheKey(scope, query, 0, "infinite");
 
       if (current?.cacheKey !== key) return;
       if (current.loading || current.loadingMore) return;
@@ -222,7 +251,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
         const page = await query.fetchPage(offset);
 
         if (token !== requestTokenRef.current) return;
-        if (toCacheKey(scope, settledRef.current) !== key) return;
+        if (toCacheKey(scope, settledRef.current, 0, "infinite") !== key) return;
 
         setState((previous) => {
           if (previous?.cacheKey !== key) return previous;
@@ -243,7 +272,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
         });
       } catch (caught) {
         if (token !== requestTokenRef.current) return;
-        if (toCacheKey(scope, settledRef.current) !== key) return;
+        if (toCacheKey(scope, settledRef.current, 0, "infinite") !== key) return;
 
         setState((previous) =>
           previous?.cacheKey === key
@@ -258,24 +287,43 @@ export function useKanbanInfiniteList<T extends { id: string }>({
         if (token === requestTokenRef.current) loadingMoreRef.current = false;
       }
     },
-    [enabled, scope],
+    [enabled, mode, scope],
   );
 
   useEffect(() => {
+    if (mode !== "infinite") return;
     if (!inView || !enabled || !state) return;
     if (state.cacheKey !== currentCacheKey) return;
     if (state.loading || state.loadingMore || state.error !== null) return;
     if (state.nextOffset === null) return;
 
     void loadMore(false);
-  }, [currentCacheKey, enabled, inView, loadMore, state]);
+  }, [currentCacheKey, enabled, inView, loadMore, mode, state]);
 
   const fetchNextPage = useCallback(() => loadMore(false), [loadMore]);
+
+  const goToNextPage = useCallback(() => {
+    if (mode !== "paged" || !enabled) return;
+
+    const current = stateRef.current;
+
+    if (!current || current.loading || current.error !== null) return;
+    if (current.nextOffset === null) return;
+
+    setPageOffset(current.nextOffset);
+  }, [enabled, mode]);
+
+  const goToPreviousPage = useCallback(() => {
+    if (mode !== "paged" || !enabled || pageOffset <= 0) return;
+    if (stateRef.current?.loading) return;
+
+    setPageOffset(Math.max(0, pageOffset - KANBAN_LIST_PAGE_SIZE));
+  }, [enabled, mode, pageOffset]);
 
   const retry = useCallback(() => {
     const current = stateRef.current;
     const query = settledRef.current;
-    const key = toCacheKey(scope, query);
+    const key = toCacheKey(scope, query, requestOffset, mode);
 
     if (
       current?.cacheKey === key &&
@@ -288,7 +336,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
     }
 
     setRetryToken((value) => value + 1);
-  }, [loadMore, scope]);
+  }, [loadMore, mode, requestOffset, scope]);
 
   const sentinelRef = useCallback((node: HTMLDivElement | null) => {
     observerRef.current?.disconnect();
@@ -312,12 +360,17 @@ export function useKanbanInfiniteList<T extends { id: string }>({
   return {
     items: current?.items ?? [],
     isLoading: enabled && (current === null || current.loading),
-    isFetchingNextPage: current?.loadingMore ?? false,
+    isFetchingNextPage: mode === "infinite" && (current?.loadingMore ?? false),
     hasNextPage: Boolean(
       current && current.nextOffset !== null && current.error === null,
     ),
+    hasPreviousPage: mode === "paged" && pageOffset > 0,
+    pageIndex:
+      mode === "paged" ? Math.floor(pageOffset / KANBAN_LIST_PAGE_SIZE) : 0,
     error: current?.error ?? null,
     fetchNextPage,
+    goToNextPage,
+    goToPreviousPage,
     retry,
     sentinelRef,
   };
