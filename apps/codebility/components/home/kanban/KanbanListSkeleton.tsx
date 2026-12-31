@@ -1,4 +1,5 @@
 import { Skeleton } from "@codevs/ui/skeleton";
+import { KANBAN_LIST_PAGE_SIZE } from "@/constants/home/kanban/kanban";
 import {
   Table,
   TableBody,
@@ -9,14 +10,17 @@ import {
   TableRow,
 } from "@codevs/ui/table";
 
-const ROW_SLOTS = [0, 1, 2, 3, 4, 5];
+const ROW_SLOTS = Array.from(
+  { length: KANBAN_LIST_PAGE_SIZE },
+  (_, index) => index,
+);
 const COLUMN_WIDTHS = ["w-28", "w-20", "w-20", "w-16"];
 
 export default function KanbanListSkeleton() {
   return (
     <div aria-busy="true">
       <div className="grid grid-cols-1 gap-3 md:hidden">
-        {ROW_SLOTS.slice(0, 4).map((row) => (
+        {ROW_SLOTS.map((row) => (
           <div
             key={row}
             className="rounded-2xl border border-gray-200/60 bg-white p-4 dark:border-gray-800/60 dark:bg-[#0f0f12]"
@@ -25,12 +29,15 @@ export default function KanbanListSkeleton() {
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-6 w-16 rounded-full" />
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-3 w-24" />
+            <div className="mt-3 space-y-2">
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-4 w-32" />
             </div>
           </div>
         ))}
+      </div>
+      <div className="flex justify-center pt-4 md:hidden">
+        <Skeleton className="h-9 w-24 rounded-lg" />
       </div>
       <div className="hidden md:block">
         <Table className="min-w-[680px] border-separate border-spacing-y-[var(--cb-space-8)]">
@@ -43,7 +50,7 @@ export default function KanbanListSkeleton() {
                   scope="col"
                   className="h-auto px-[var(--cb-space-16)] pb-[var(--cb-space-8)]"
                 >
-                  <Skeleton className={`h-3 ${width}`} />
+                  <Skeleton className={`h-4 ${width}`} />
                 </TableHead>
               ))}
             </TableRow>
@@ -56,7 +63,7 @@ export default function KanbanListSkeleton() {
                     key={index}
                     className="px-[var(--cb-space-16)] py-[var(--cb-space-12)]"
                   >
-                    <Skeleton className={`h-4 ${width}`} />
+                    <Skeleton className={`h-[26px] ${width}`} />
                   </TableCell>
                 ))}
               </TableRow>
