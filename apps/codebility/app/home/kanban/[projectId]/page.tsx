@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
 
@@ -84,7 +85,7 @@ async function KanbanSprintsContent({ params }: KanbanSprintsPageProps) {
       ) : (
         <KanbanSprintsList
           projectId={projectId}
-          refreshKey={`${projectId}:${summary.sprints}:${summary.ready}`}
+          refreshKey={`${identity.userId ?? "anonymous"}:${randomUUID()}`}
         />
       )}
 

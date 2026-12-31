@@ -48,8 +48,6 @@ export interface KanbanInfiniteListResult<T> {
   sentinelRef: (node: HTMLDivElement | null) => void;
 }
 
-const pageCache = new Map<string, CacheEntry<unknown>>();
-
 function toCacheKey(
   scope: string,
   query: { refreshKey: string; queryKey: string },
@@ -58,15 +56,16 @@ function toCacheKey(
 }
 
 function readFreshCache<T>(
+  cache: Map<string, CacheEntry<T>>,
   key: string,
   ttlMs: number,
 ): CacheEntry<T> | null {
-  const entry = pageCache.get(key) as CacheEntry<T> | undefined;
+  const entry = cache.get(key);
 
   if (!entry) return null;
 
   if (Date.now() - entry.at >= ttlMs) {
-    pageCache.delete(key);
+    cache.delete(key);
     return null;
   }
 
@@ -74,11 +73,12 @@ function readFreshCache<T>(
 }
 
 function writeCache<T>(
+  cache: Map<string, CacheEntry<T>>,
   key: string,
   items: T[],
   nextOffset: number | null,
 ) {
-  pageCache.set(key, { items, nextOffset, at: Date.now() });
+  cache.set(key, { items, nextOffset, at: Date.now() });
 }
 
 function toErrorMessage(caught: unknown) {
@@ -112,6 +112,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
   const settledRef = useRef(settled);
   const requestTokenRef = useRef(0);
   const loadingMoreRef = useRef(false);
+  const cacheRef = useRef(new Map<string, CacheEntry<T>>());
 
   fetchPageRef.current = fetchPage;
   stateRef.current = state;
@@ -140,7 +141,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
     if (!enabled) return;
 
     const key = currentCacheKey;
-    const cached = readFreshCache<T>(key, cacheTtlMs);
+    const cached = readFreshCache<T>(cacheRef.current, key, cacheTtlMs);
 
     loadingMoreRef.current = false;
 
@@ -169,7 +170,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
       .then((page) => {
         if (token !== requestTokenRef.current) return;
 
-        writeCache(key, page.items, page.nextOffset);
+        writeCache(cacheRef.current, key, page.items, page.nextOffset);
         setState({
           cacheKey: key,
           items: page.items,
@@ -230,7 +231,7 @@ export function useKanbanInfiniteList<T extends { id: string }>({
           const additions = page.items.filter((item) => !seen.has(item.id));
           const items = [...previous.items, ...additions];
 
-          writeCache(key, items, page.nextOffset);
+          writeCache(cacheRef.current, key, items, page.nextOffset);
 
           return {
             ...previous,

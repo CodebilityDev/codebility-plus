@@ -196,6 +196,42 @@ describe("useKanbanInfiniteList", () => {
     expect(result.current.items.map((item) => item.id)).toEqual(["second"]);
   });
 
+  it("does not share cached pages between separate hook instances", async () => {
+    const firstFetch = vi
+      .fn<(offset: number) => Promise<KanbanListPage<Item>>>()
+      .mockResolvedValue(page(["first-user"], null));
+    const secondFetch = vi
+      .fn<(offset: number) => Promise<KanbanListPage<Item>>>()
+      .mockResolvedValue(page(["second-user"], null));
+    const first = setup({
+      scope: "isolated",
+      refreshKey: "user-a:v1",
+      fetchPage: firstFetch,
+    });
+
+    await settle();
+
+    expect(first.result.current.items.map((item) => item.id)).toEqual([
+      "first-user",
+    ]);
+
+    const second = setup({
+      scope: "isolated",
+      refreshKey: "user-b:v1",
+      fetchPage: secondFetch,
+    });
+
+    await settle();
+
+    expect(secondFetch).toHaveBeenCalledTimes(1);
+    expect(second.result.current.items.map((item) => item.id)).toEqual([
+      "second-user",
+    ]);
+    expect(first.result.current.items.map((item) => item.id)).toEqual([
+      "first-user",
+    ]);
+  });
+
   it("shows a first-page error and retries on demand", async () => {
     const fetchPage = vi
       .fn<(offset: number) => Promise<KanbanListPage<Item>>>()
