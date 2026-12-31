@@ -4,10 +4,21 @@ import type {
   LabelHTMLAttributes,
   ReactNode,
 } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { KanbanTask, TaskPanelData } from "@/types/home/kanban/kanban";
-import { clearTaskPanelCache } from "@/utils/home/kanban/task-panel-cache";
+import {
+  clearTaskPanelCache,
+  getCachedTaskPanel,
+} from "@/utils/home/kanban/task-panel-cache";
 
 const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
   const task: KanbanTask = {
@@ -41,15 +52,22 @@ const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
     },
   };
 
+  const modal: {
+    isOpen: boolean;
+    data: Record<string, string>;
+    onClose: () => void;
+    onOpen: () => void;
+  } = {
+    isOpen: true,
+    data: { taskId: "task-1" },
+    onClose: () => undefined,
+    onOpen: () => undefined,
+  };
+
   return {
     getTaskPanelDataMock: vi.fn(),
     moveTaskMock: vi.fn(),
-    modal: {
-      isOpen: true,
-      data: { taskId: "task-1" },
-      onClose: () => undefined,
-      onOpen: () => undefined,
-    },
+    modal,
     store: {
       task,
       state: {
@@ -69,9 +87,20 @@ const { getTaskPanelDataMock, moveTaskMock, modal, store } = vi.hoisted(() => {
             updatedAt: null,
             color: "blue",
           },
+          "column-3": {
+            id: "column-3",
+            name: "Done",
+            position: 3000,
+            updatedAt: null,
+            color: "teal",
+          },
         },
-        columnOrder: ["column-1", "column-2"],
-        taskIdsByColumn: { "column-1": ["task-1"], "column-2": ["task-9"] },
+        columnOrder: ["column-1", "column-2", "column-3"],
+        taskIdsByColumn: {
+          "column-1": ["task-1"],
+          "column-2": ["task-9"],
+          "column-3": [],
+        },
         projectId: "project-1",
       },
     },
@@ -156,9 +185,27 @@ vi.mock("@codevs/ui/drawer", () => ({
   DrawerContent: ({ children }: { children?: ReactNode }) => (
     <div role="dialog">{children}</div>
   ),
-  DrawerDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+  DrawerDescription: ({
+    children,
+    className,
+  }: {
+    children?: ReactNode;
+    className?: string;
+  }) => <p className={className}>{children}</p>,
   DrawerHeader: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  DrawerTitle: ({
+    children,
+    className,
+    title,
+  }: {
+    children?: ReactNode;
+    className?: string;
+    title?: string;
+  }) => (
+    <h2 className={className} title={title}>
+      {children}
+    </h2>
+  ),
 }));
 
 vi.mock("@codevs/ui/input", () => ({
@@ -246,6 +293,29 @@ vi.mock("@codevs/ui/select", async () => {
 
 import TaskCreateDrawer from "@/components/home/kanban/TaskCreateDrawer";
 
+const scrollIntoViewMock = vi.fn();
+const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+  HTMLElement.prototype,
+  "scrollIntoView",
+);
+
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+});
+
+afterAll(() => {
+  if (originalScrollIntoView) {
+    Object.defineProperty(
+      HTMLElement.prototype,
+      "scrollIntoView",
+      originalScrollIntoView,
+    );
+  } else {
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown })
+      .scrollIntoView;
+  }
+});
+
 function loadedPanel(updatedAt = "2026-12-29T10:00:00.000Z"): TaskPanelData {
   return {
     task: { ...store.task, title: "Server task", updatedAt },
@@ -262,6 +332,8 @@ describe("TaskCreateDrawer", () => {
     getTaskPanelDataMock.mockReset();
     moveTaskMock.mockReset();
     moveTaskMock.mockResolvedValue({ ok: true });
+    modal.data = { taskId: "task-1" };
+    store.state.tasksById["task-1"] = store.task;
   });
 
   it("opens the existing task form immediately while details load", async () => {
@@ -274,6 +346,10 @@ describe("TaskCreateDrawer", () => {
 
     render(<TaskCreateDrawer canManage currentUserId="user-1" />);
 
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Existing task" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Editing:/i)).not.toBeInTheDocument();
     const titleInput = screen.getByLabelText(/Task Title/i);
 
     expect(titleInput).toHaveValue("Existing task");
@@ -309,22 +385,75 @@ describe("TaskCreateDrawer", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
-  it("moves the task to the top of another column from the panel", async () => {
+  it("shows the task title as the heading without an Editing pill or Column field", async () => {
     getTaskPanelDataMock.mockResolvedValue(loadedPanel());
 
     render(<TaskCreateDrawer canManage currentUserId="user-1" />);
 
-    const columnSelect = screen
-      .getAllByRole("combobox")
-      .find((select) =>
-        within(select).queryByRole("option", { name: "In Progress" }),
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Existing task" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Edit Task" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Editing:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("View only")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Column")).not.toBeInTheDocument();
+    for (const combobox of screen.getAllByRole("combobox")) {
+      expect(
+        within(combobox).queryByRole("option", { name: "In Progress" }),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("radiogroup", { name: "Task status" }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
       );
+    });
+  });
 
-    expect(columnSelect).toBeDefined();
+  it("truncates long task titles in the panel header", async () => {
+    const longTitle = "Fluid Image responsive hero section polish and spacing pass";
 
-    if (!columnSelect) throw new Error("Column select not found");
+    store.state.tasksById["task-1"] = { ...store.task, title: longTitle };
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
 
-    fireEvent.change(columnSelect, { target: { value: "column-2" } });
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const heading = screen.getByRole("heading", { level: 2, name: longTitle });
+
+    expect(heading).toHaveClass("truncate");
+    expect(heading).toHaveAttribute("title", longTitle);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
+    });
+  });
+
+  it("moves the task to the top of another column from the status stepper", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const inProgress = await screen.findByRole("radio", {
+      name: "In Progress",
+    });
+
+    await waitFor(() => expect(inProgress).toBeEnabled());
+    expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(getCachedTaskPanel("task-1")).not.toBeNull();
+
+    fireEvent.click(inProgress);
 
     await waitFor(() => {
       expect(moveTaskMock).toHaveBeenCalledWith({
@@ -334,6 +463,281 @@ describe("TaskCreateDrawer", () => {
         beforeTaskId: null,
         afterTaskId: "task-9",
       });
+    });
+    await waitFor(() => {
+      expect(getCachedTaskPanel("task-1")).toBeNull();
+      expect(screen.getByRole("radio", { name: "In Progress" })).toBeEnabled();
+    });
+  });
+
+  it("moves into an empty target column with no after anchor", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const done = await screen.findByRole("radio", { name: "Done" });
+
+    await waitFor(() => expect(done).toBeEnabled());
+
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledWith({
+        taskId: "task-1",
+        toColumnId: "column-3",
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: null,
+      });
+    });
+  });
+
+  it("does not move the task when the current status is clicked", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const todo = await screen.findByRole("radio", { name: "Todo" });
+
+    await waitFor(() => expect(todo).toBeEnabled());
+
+    fireEvent.click(todo);
+
+    expect(moveTaskMock).not.toHaveBeenCalled();
+  });
+
+  it("moves the task to the next column with the keyboard", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const todo = await screen.findByRole("radio", { name: "Todo" });
+
+    await waitFor(() => expect(todo).toBeEnabled());
+    todo.focus();
+    fireEvent.keyDown(todo, { key: "ArrowRight" });
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledWith({
+        taskId: "task-1",
+        toColumnId: "column-2",
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: "task-9",
+      });
+    });
+  });
+
+  it("lets an assigned non-manager move the task from the status stepper", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage={false} currentUserId="user-1" />);
+
+    const done = await screen.findByRole("radio", { name: "Done" });
+
+    await waitFor(() => expect(done).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(screen.queryByText("View only")).not.toBeInTheDocument();
+
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(moveTaskMock).toHaveBeenCalledWith({
+        taskId: "task-1",
+        toColumnId: "column-3",
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: null,
+      });
+    });
+  });
+
+  it("moves the active mark optimistically and rolls it back when the move fails", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+    let resolveMove: (result: { ok: boolean; error?: string }) => void =
+      () => undefined;
+
+    moveTaskMock.mockImplementation(() => {
+      store.state.tasksById["task-1"] = {
+        ...store.task,
+        columnId: "column-2",
+      };
+
+      return new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        resolveMove = resolve;
+      });
+    });
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const inProgress = await screen.findByRole("radio", {
+      name: "In Progress",
+    });
+
+    await waitFor(() => expect(inProgress).toBeEnabled());
+
+    fireEvent.click(inProgress);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("radio", { name: "In Progress" }),
+      ).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+    });
+
+    store.state.tasksById["task-1"] = store.task;
+    resolveMove({ ok: false, error: "Move rejected" });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Move rejected");
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(
+        screen.getByRole("radio", { name: "In Progress" }),
+      ).toHaveAttribute("aria-checked", "false");
+    });
+  });
+
+  it("shows the default error and re-enables controls when the move promise rejects", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+    moveTaskMock.mockRejectedValue(new Error("network"));
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const inProgress = await screen.findByRole("radio", {
+      name: "In Progress",
+    });
+
+    await waitFor(() => expect(inProgress).toBeEnabled());
+
+    fireEvent.click(inProgress);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not move the task. Try again.",
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: "In Progress" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+    expect(moveTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks status controls busy while moving and surfaces move errors", async () => {
+    let resolveMove: (result: { ok: boolean; error?: string }) => void =
+      () => undefined;
+
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+    moveTaskMock.mockReturnValue(
+      new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        resolveMove = resolve;
+      }),
+    );
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    const inProgress = await screen.findByRole("radio", {
+      name: "In Progress",
+    });
+
+    await waitFor(() => expect(inProgress).toBeEnabled());
+
+    fireEvent.click(inProgress);
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+
+    await waitFor(() => {
+      expect(group).toHaveAttribute("aria-busy", "true");
+    });
+    for (const radio of within(group).getAllByRole("radio")) {
+      expect(radio).not.toBeDisabled();
+      expect(radio).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    resolveMove({ ok: false, error: "Move rejected" });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Move rejected");
+    await waitFor(() => {
+      expect(screen.getByRole("radio", { name: "In Progress" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+    expect(moveTaskMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the current status with disabled controls for view-only users", async () => {
+    getTaskPanelDataMock.mockResolvedValue(loadedPanel());
+
+    render(<TaskCreateDrawer canManage={false} currentUserId="viewer-1" />);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Existing task" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Editing:/i)).not.toBeInTheDocument();
+    expect(screen.getByText("View only")).toBeInTheDocument();
+    expect(screen.getByText("Task details")).toHaveClass("sr-only");
+
+    const group = screen.getByRole("radiogroup", { name: "Task status" });
+
+    expect(group).toBeInTheDocument();
+    expect(group).toHaveClass("opacity-70");
+    expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
+    });
+    for (const radio of within(group).getAllByRole("radio")) {
+      expect(radio).toBeDisabled();
+    }
+
+    fireEvent.click(screen.getByRole("radio", { name: "In Progress" }));
+
+    expect(moveTaskMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the create heading and target column without a status stepper", async () => {
+    modal.data = { columnId: "column-1" };
+    getTaskPanelDataMock.mockResolvedValue({
+      task: null,
+      checklist: [],
+      attachments: [],
+      assignees: [],
+      skillCategories: [{ id: "skill-1", name: "Frontend" }],
+    });
+
+    render(<TaskCreateDrawer canManage currentUserId="user-1" />);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Add New Task" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Adding to: Todo")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("radiogroup", { name: "Task status" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Editing:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("View only")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create Task" }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("task-checklist")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
     });
   });
 });

@@ -66,7 +66,7 @@ const mocks = vi.hoisted(() => {
       "column-1": [task.id],
       "column-2": ["task-9", "task-8"],
       "column-3": [],
-    },
+    } as Record<string, string[]>,
     projectId: "project-1",
   });
 
@@ -187,9 +187,65 @@ describe("TaskActionsDrawer", () => {
       "aria-checked",
       "true",
     );
+    expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(screen.getByRole("radio", { name: "In Progress" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    expect(screen.getByRole("radio", { name: "Done" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    expect(screen.getByRole("radio", { name: "High" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(screen.getByRole("radio", { name: "Urgent" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    expect(screen.getByRole("radio", { name: "Low" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
     expect(
       screen.getByRole("button", { name: "Close task actions" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the first option tabbable when the current value is missing from a group", () => {
+    mocks.store.state = {
+      ...mocks.createState(),
+      tasksById: {
+        "task-1": {
+          ...mocks.task,
+          columnId: "column-missing",
+          priority: "critical",
+        },
+      },
+    };
+
+    render(<TaskActionsDrawer canManage currentUserId="manager-1" />);
+
+    expect(screen.getByRole("radio", { name: "Todo" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(screen.getByRole("radio", { name: "In Progress" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    expect(screen.getByRole("radio", { name: "Urgent" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    expect(screen.getByRole("radio", { name: "High" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
   });
 
   it("moves the task to the top of another column with its loaded anchor and closes", async () => {
@@ -226,6 +282,90 @@ describe("TaskActionsDrawer", () => {
     expect(mocks.modal.onClose).toHaveBeenCalled();
   });
 
+  it("moves focus and selection through columns with arrow keys and End", async () => {
+    const { rerender } = render(
+      <TaskActionsDrawer canManage currentUserId="manager-1" />,
+    );
+
+    const applyMove = (columnId: string) => {
+      mocks.store.state = {
+        ...mocks.createState(),
+        tasksById: { "task-1": { ...mocks.task, columnId } },
+        taskIdsByColumn: {
+          "column-1": [],
+          "column-2":
+            columnId === "column-2" ? ["task-1", "task-9"] : ["task-9"],
+          "column-3": columnId === "column-3" ? ["task-1"] : [],
+        },
+      };
+      rerender(<TaskActionsDrawer canManage currentUserId="manager-1" />);
+    };
+
+    const todo = screen.getByRole("radio", { name: "Todo" });
+    const inProgress = screen.getByRole("radio", { name: "In Progress" });
+    const done = screen.getByRole("radio", { name: "Done" });
+
+    todo.focus();
+    fireEvent.keyDown(todo, { key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(inProgress);
+    expect(mocks.api.moveTask).toHaveBeenLastCalledWith({
+      taskId: "task-1",
+      toColumnId: "column-2",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: "task-9",
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    applyMove("column-2");
+    inProgress.focus();
+
+    expect(inProgress).toHaveAttribute("tabindex", "0");
+    expect(todo).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(inProgress, { key: "End" });
+
+    expect(document.activeElement).toBe(done);
+    expect(mocks.api.moveTask).toHaveBeenLastCalledWith({
+      taskId: "task-1",
+      toColumnId: "column-3",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: null,
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(2);
+    });
+
+    applyMove("column-3");
+    done.focus();
+
+    fireEvent.keyDown(done, { key: "ArrowRight" });
+
+    expect(mocks.api.moveTask).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(done);
+
+    fireEvent.keyDown(done, { key: "ArrowLeft" });
+
+    expect(document.activeElement).toBe(inProgress);
+    expect(mocks.api.moveTask).toHaveBeenLastCalledWith({
+      taskId: "task-1",
+      toColumnId: "column-2",
+      targetIndex: 0,
+      beforeTaskId: null,
+      afterTaskId: "task-9",
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(3);
+    });
+  });
+
   it("updates the priority and closes on success", async () => {
     render(<TaskActionsDrawer canManage currentUserId="manager-1" />);
 
@@ -237,6 +377,74 @@ describe("TaskActionsDrawer", () => {
       });
     });
     expect(mocks.modal.onClose).toHaveBeenCalled();
+  });
+
+  it("moves focus and selection through priorities with arrow keys, Home, and End", async () => {
+    const { rerender } = render(
+      <TaskActionsDrawer canManage currentUserId="manager-1" />,
+    );
+
+    const applyPriority = (priority: string) => {
+      mocks.store.state = {
+        ...mocks.createState(),
+        tasksById: {
+          "task-1": { ...mocks.task, priority },
+        },
+      };
+      rerender(<TaskActionsDrawer canManage currentUserId="manager-1" />);
+    };
+
+    const urgent = screen.getByRole("radio", { name: "Urgent" });
+    const high = screen.getByRole("radio", { name: "High" });
+    const low = screen.getByRole("radio", { name: "Low" });
+
+    high.focus();
+    fireEvent.keyDown(high, { key: "ArrowUp" });
+
+    expect(document.activeElement).toBe(urgent);
+    expect(mocks.api.updateTask).toHaveBeenLastCalledWith("task-1", {
+      priority: "urgent",
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    applyPriority("urgent");
+    urgent.focus();
+
+    expect(urgent).toHaveAttribute("tabindex", "0");
+    expect(high).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(urgent, { key: "End" });
+
+    expect(document.activeElement).toBe(low);
+    expect(mocks.api.updateTask).toHaveBeenLastCalledWith("task-1", {
+      priority: "low",
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(2);
+    });
+
+    applyPriority("low");
+    low.focus();
+
+    fireEvent.keyDown(low, { key: "ArrowDown" });
+
+    expect(mocks.api.updateTask).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(low);
+
+    fireEvent.keyDown(low, { key: "Home" });
+
+    expect(document.activeElement).toBe(urgent);
+    expect(mocks.api.updateTask).toHaveBeenLastCalledWith("task-1", {
+      priority: "urgent",
+    });
+
+    await waitFor(() => {
+      expect(mocks.modal.onClose).toHaveBeenCalledTimes(3);
+    });
   });
 
   it("disables move and priority controls while pending and shows move errors inline", async () => {
@@ -256,6 +464,15 @@ describe("TaskActionsDrawer", () => {
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).toBeDisabled();
     }
+
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Done" }), {
+      key: "ArrowRight",
+    });
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Urgent" }), {
+      key: "End",
+    });
+    expect(mocks.api.moveTask).toHaveBeenCalledTimes(1);
+    expect(mocks.api.updateTask).not.toHaveBeenCalled();
 
     resolveMove({ ok: false, error: "Move rejected" });
 
@@ -320,6 +537,14 @@ describe("TaskActionsDrawer", () => {
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).toBeDisabled();
     }
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Todo" }), {
+      key: "End",
+    });
+    fireEvent.keyDown(screen.getByRole("radio", { name: "High" }), {
+      key: "Home",
+    });
+    expect(mocks.api.moveTask).not.toHaveBeenCalled();
+    expect(mocks.api.updateTask).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: "Delete task" }),
     ).not.toBeInTheDocument();
@@ -353,6 +578,36 @@ describe("TaskActionsDrawer", () => {
     expect(
       screen.queryByRole("button", { name: "Delete task" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("moves the task as an assigned non-manager sidekick", async () => {
+    mocks.store.state = {
+      ...mocks.createState(),
+      tasksById: {
+        "task-1": {
+          ...mocks.task,
+          codevId: "owner-1",
+          sidekickIds: ["helper-1"],
+          assignee: null,
+        },
+      },
+    };
+    mocks.api.moveTask.mockResolvedValue({ ok: true });
+
+    render(<TaskActionsDrawer canManage={false} currentUserId="helper-1" />);
+
+    fireEvent.click(screen.getByRole("radio", { name: "In Progress" }));
+
+    await waitFor(() => {
+      expect(mocks.api.moveTask).toHaveBeenCalledWith({
+        taskId: "task-1",
+        toColumnId: "column-2",
+        targetIndex: 0,
+        beforeTaskId: null,
+        afterTaskId: "task-9",
+      });
+    });
+    expect(mocks.modal.onClose).toHaveBeenCalled();
   });
 
   it("assigns the task to the current member and applies the returned task patch", async () => {

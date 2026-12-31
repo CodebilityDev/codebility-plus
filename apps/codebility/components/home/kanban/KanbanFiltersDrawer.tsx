@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
-import { ChevronDown, Loader2, Search, X } from "lucide-react";
+import { ChevronDown, Loader2, X } from "lucide-react";
 
 import { getKanbanFilterOptions } from "@/actions/home/kanban/filters";
 import {
@@ -24,7 +24,6 @@ import {
   UNASSIGNED_ASSIGNEE_FILTER,
 } from "@/utils/home/kanban/filters";
 
-import { cn } from "@codevs/ui";
 import {
   Sheet,
   SheetContent,
@@ -35,8 +34,6 @@ import {
 
 const FIELD_LABEL_CLASS =
   "text-[13px] font-medium leading-5 text-[color:var(--cb-w75)]";
-const INPUT_CLASS =
-  "h-11 w-full rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] px-3 text-[14px] text-[color:var(--cb-white)] placeholder:text-[color:var(--cb-w40)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)]";
 const SELECT_CLASS =
   "h-11 w-full appearance-none rounded-[var(--cb-panel-radius)] border border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-field-bg)] pl-3 pr-9 text-[14px] text-[color:var(--cb-white)] focus-visible:border-[color:var(--cb-focus-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-glow)] [&>option]:bg-[color:var(--cb-panel-bg)] [&>option]:text-[color:var(--cb-white)]";
 const CLOSE_BUTTON_CLASS =
@@ -106,8 +103,6 @@ export default function KanbanFiltersDrawer() {
     (state) => state.taskTotalsByColumn,
   );
   const api = useKanbanStoreApi();
-  const searchQuery = useKanbanMobileUiStore((state) => state.searchQuery);
-  const setSearchQuery = useKanbanMobileUiStore((state) => state.setSearchQuery);
   const [loadedOptions, setLoadedOptions] = useState<
     Record<string, KanbanFilterOptions>
   >({});
@@ -235,36 +230,6 @@ export default function KanbanFiltersDrawer() {
               </button>
             </div>
           ) : null}
-          <FilterField id="kanban-filter-search" label="Search by task name">
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--cb-w40)]"
-              />
-              <input
-                id="kanban-filter-search"
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search tasks by name"
-                aria-label="Search tasks by name"
-                className={cn(
-                  INPUT_CLASS,
-                  "pl-9 pr-10 [&::-webkit-search-cancel-button]:hidden",
-                )}
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[color:var(--cb-w40)] transition-colors hover:bg-[color:var(--cb-glass-hover)] hover:text-[color:var(--cb-white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)]"
-                >
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-          </FilterField>
           <FilterField id="kanban-filter-assignee" label="Assignee">
             <FilterSelect
               id="kanban-filter-assignee"

@@ -28,8 +28,16 @@ vi.mock("@/providers/home/kanban/KanbanStoreProvider", () => ({
 vi.mock("@codevs/ui/drawer", () => ({
   Drawer: ({ open, children }: { open: boolean; children?: ReactNode }) =>
     open ? <div>{children}</div> : null,
-  DrawerContent: ({ children }: { children?: ReactNode }) => (
-    <div role="dialog">{children}</div>
+  DrawerContent: ({
+    children,
+    className,
+  }: {
+    children?: ReactNode;
+    className?: string;
+  }) => (
+    <div role="dialog" className={className}>
+      {children}
+    </div>
   ),
   DrawerDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
   DrawerHeader: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -80,5 +88,36 @@ describe("KanbanQuickCreateDrawer", () => {
     render(<KanbanQuickCreateDrawer canManage={false} />);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the sheet content-sized and scrolls the capped inner container", () => {
+    render(<KanbanQuickCreateDrawer canManage />);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass(
+      "h-auto",
+      "!rounded-t-[20px]",
+      "pb-[calc(16px+env(safe-area-inset-bottom))]",
+    );
+    expect(dialog).not.toHaveClass("overflow-y-auto");
+    expect(dialog.className).not.toMatch(/(^|\s)max-h-/);
+
+    const scroller = dialog.firstElementChild as HTMLElement | null;
+    expect(scroller).toHaveClass(
+      "flex",
+      "max-h-[calc(82dvh_-_1.5rem)]",
+      "flex-col",
+      "overflow-y-auto",
+      "overscroll-contain",
+    );
+    expect(scroller).toContainElement(
+      screen.getByRole("heading", { name: "Create" }),
+    );
+    expect(scroller).toContainElement(
+      screen.getByRole("button", { name: /Add task/ }),
+    );
+    expect(scroller).toContainElement(
+      screen.getByRole("button", { name: /Add column/ }),
+    );
   });
 });
