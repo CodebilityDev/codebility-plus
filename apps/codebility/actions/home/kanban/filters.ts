@@ -27,7 +27,7 @@ const boardInputSchema = z.object({
 const projectIdSchema = z.string().min(1);
 
 const ASSIGNEE_COLUMNS =
-  "id, first_name, last_name, image_url, display_position, username";
+  "id, first_name, last_name, image_url, display_position";
 
 const ASSIGNEE_LIMIT = 200;
 
@@ -37,7 +37,6 @@ function toAssigneeOption(row: {
   last_name: string;
   image_url: string | null;
   display_position: string | null;
-  username: string | null;
 }): AssigneeOption {
   return {
     id: row.id,
@@ -45,7 +44,6 @@ function toAssigneeOption(row: {
     lastName: row.last_name,
     imageUrl: row.image_url,
     displayPosition: row.display_position,
-    username: row.username,
   };
 }
 
@@ -93,7 +91,7 @@ export async function getKanbanFilterOptions(
   const [{ data, error }, categories] = await Promise.all([
     supabase
       .from("codev")
-      .select(`${ASSIGNEE_COLUMNS}, project_members!inner(project_id)`)
+      .select(`${ASSIGNEE_COLUMNS}, project_members!inner()`)
       .eq("application_status", "passed")
       .not("role_id", "is", null)
       .neq("role_id", 7)

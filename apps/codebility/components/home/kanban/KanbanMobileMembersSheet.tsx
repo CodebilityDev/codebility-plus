@@ -171,9 +171,7 @@ export default function KanbanMobileMembersSheet({
               {members.map((member) => {
                 const name =
                   `${member.firstName} ${member.lastName}`.trim() || "Member";
-                const detail = member.username
-                  ? `@${member.username}`
-                  : member.displayPosition;
+                const detail = member.displayPosition;
 
                 return (
                   <li

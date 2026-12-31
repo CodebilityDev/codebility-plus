@@ -19,9 +19,7 @@ const membersPageSchema = z.object({
 });
 
 const ASSIGNEE_COLUMNS =
-  "id, first_name, last_name, image_url, display_position, username";
-
-const ASSIGNEE_LIMIT = 20;
+  "id, first_name, last_name, image_url, display_position";
 
 const MEMBERS_PAGE_SIZE = 10;
 
@@ -37,7 +35,6 @@ function toAssigneeOption(row: {
   last_name: string;
   image_url: string | null;
   display_position: string | null;
-  username: string | null;
 }): AssigneeOption {
   return {
     id: row.id,
@@ -45,7 +42,6 @@ function toAssigneeOption(row: {
     lastName: row.last_name,
     imageUrl: row.image_url,
     displayPosition: row.display_position,
-    username: row.username,
   };
 }
 
@@ -65,7 +61,7 @@ function eligibleProjectMembers(
 ) {
   let builder = supabase
     .from("codev")
-    .select(`${ASSIGNEE_COLUMNS}, project_members!inner(project_id)`)
+    .select(`${ASSIGNEE_COLUMNS}, project_members!inner()`)
     .eq("application_status", "passed")
     .not("role_id", "is", null)
     .neq("role_id", 7)
@@ -76,27 +72,6 @@ function eligibleProjectMembers(
   }
 
   return builder;
-}
-
-export async function searchAssignees(
-  query: string,
-  projectId: string,
-): Promise<AssigneeOption[]> {
-  const term = querySchema.parse(query).trim();
-  const id = projectIdSchema.parse(projectId);
-
-  await authorize("kanban");
-  await requireProjectAccess(id);
-
-  const supabase = await createClientServerComponent();
-
-  const { data, error } = await eligibleProjectMembers(supabase, id, term)
-    .order("first_name", { ascending: true })
-    .limit(ASSIGNEE_LIMIT);
-
-  if (error) throw error;
-
-  return data.map(toAssigneeOption);
 }
 
 export async function getProjectMembersPage(input: {

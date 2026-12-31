@@ -25,7 +25,6 @@ function member(id: string): AssigneeOption {
     lastName: `Last-${id}`,
     imageUrl: null,
     displayPosition: null,
-    username: `user-${id}`,
   };
 }
 
@@ -81,6 +80,7 @@ describe("useProjectMembersInfinite", () => {
       offset: 0,
     });
     expect(result.current.members.map((entry) => entry.id)).toEqual(["a", "b"]);
+    expect(result.current.members[0]).not.toHaveProperty("username");
     expect(result.current.hasNextPage).toBe(true);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isFetchingNextPage).toBe(false);

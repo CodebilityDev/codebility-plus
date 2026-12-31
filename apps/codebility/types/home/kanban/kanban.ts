@@ -148,7 +148,6 @@ export interface AssigneeOption {
   lastName: string;
   imageUrl: string | null;
   displayPosition: string | null;
-  username: string | null;
 }
 
 export interface SkillCategoryOption {

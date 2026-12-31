@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => {
         lastName: "Lovelace",
         imageUrl: null,
         displayPosition: "Frontend Developer",
-        username: "ada",
       },
       {
         id: "member-2",
@@ -29,7 +28,6 @@ const mocks = vi.hoisted(() => {
         lastName: "Hopper",
         imageUrl: null,
         displayPosition: null,
-        username: null,
       },
     ],
     skillCategories: [

@@ -32,15 +32,13 @@ const {
       lastName: "Lovelace",
       imageUrl: null,
       displayPosition: "Frontend Developer",
-      username: "ada",
     },
     {
       id: "member-2",
       firstName: "Grace",
       lastName: "Hopper",
       imageUrl: null,
-      displayPosition: null,
-      username: null,
+      displayPosition: "Engineering Manager",
     },
   ] satisfies AssigneeOption[],
 }));
@@ -164,8 +162,10 @@ describe("KanbanMobileMembersSheet", () => {
 
     expect(screen.getByRole("heading", { name: "Members" })).toBeInTheDocument();
     expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
-    expect(screen.getByText("@ada")).toBeInTheDocument();
+    expect(screen.getByText("Frontend Developer")).toBeInTheDocument();
     expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
+    expect(screen.getByText("Engineering Manager")).toBeInTheDocument();
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+\s+members/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
     expect(useProjectMembersInfiniteMock).toHaveBeenLastCalledWith(
