@@ -82,7 +82,11 @@ export default function TaskAssigneePicker({
   });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
+    null,
+  );
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const {
     members,
     isLoading,
@@ -183,7 +187,7 @@ export default function TaskAssigneePicker({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div ref={rootRef} className="flex flex-wrap items-center gap-2">
       {value.map((id) => {
         const member = lookup(id);
 
@@ -221,6 +225,11 @@ export default function TaskAssigneePicker({
         onOpenChange={(next) => {
           if (disabled) return;
           if (!next) setQuery("");
+          if (next) {
+            setPortalContainer(
+              rootRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
+            );
+          }
           setOpen(next);
         }}
       >
@@ -236,6 +245,7 @@ export default function TaskAssigneePicker({
         </PopoverTrigger>
         <PopoverContent
           align="start"
+          portalContainer={portalContainer}
           aria-label={`Select ${label}`}
           className="w-72 border-[color:var(--cb-panel-field-border)] bg-[color:var(--cb-panel-bg)] p-0 text-[color:var(--cb-white)]"
         >

@@ -132,14 +132,25 @@ vi.mock("@codevs/ui/popover", async () => {
   function PopoverContent({
     children,
     "aria-label": ariaLabel,
+    portalContainer,
   }: {
     children?: ReactNode;
     "aria-label"?: string;
+    portalContainer?: Element | null;
   }) {
     const { open } = React.useContext(OpenContext);
 
     return open ? (
-      <div role="dialog" aria-label={ariaLabel}>
+      <div
+        role="dialog"
+        aria-label={ariaLabel}
+        data-portal-target={
+          portalContainer
+            ? (portalContainer.getAttribute("data-testid") ??
+              portalContainer.tagName)
+            : "none"
+        }
+      >
         {children}
       </div>
     ) : null;
@@ -537,5 +548,25 @@ describe("TaskAssigneePicker", () => {
       screen.getByRole("button", { name: "Remove Dorothy Vaughan" }),
     ).toBeInTheDocument();
     expect(getAssigneesByIdsMock).not.toHaveBeenCalled();
+  });
+
+  it("portals its list inside the enclosing dialog", () => {
+    render(
+      <div role="dialog" data-testid="task-drawer">
+        <TaskAssigneePicker
+          label="primary assignee"
+          multiple={false}
+          projectId="project-1"
+          value={[]}
+          onChange={vi.fn()}
+        />
+      </div>,
+    );
+
+    openPicker();
+
+    expect(
+      screen.getByRole("dialog", { name: "Select primary assignee" }),
+    ).toHaveAttribute("data-portal-target", "task-drawer");
   });
 });
