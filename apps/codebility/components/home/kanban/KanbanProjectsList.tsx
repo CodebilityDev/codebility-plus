@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 
 import { getKanbanProjectsPage } from "@/actions/home/kanban/lists";
 import EmptyState from "@/components/global/feedback/EmptyState";
@@ -10,6 +10,7 @@ import KanbanProjectListSkeleton from "@/components/home/kanban/KanbanProjectLis
 import KanbanProjectsTable from "@/components/home/kanban/KanbanProjectsTable";
 import pathsConfig from "@/constants/global/paths";
 import { useKanbanInfiniteList } from "@/hooks/home/kanban/use-kanban-infinite-list";
+import { useKanbanListLayout } from "@/hooks/home/kanban/use-kanban-list-layout";
 import type { ProjectListItem } from "@/types/home/kanban/kanban";
 import { cn } from "@/utils/global/cn";
 import { formatDateRange } from "@/utils/global/date";
@@ -38,6 +39,7 @@ export default function KanbanProjectsList({
 }) {
   const [search, setSearch] = useState("");
   const query = search.trim();
+  const { mounted, isDesktop } = useKanbanListLayout();
   const fetchPage = useCallback(
     (offset: number) => getKanbanProjectsPage({ query, offset }),
     [query],
@@ -47,8 +49,12 @@ export default function KanbanProjectsList({
     isLoading,
     isFetchingNextPage,
     hasNextPage,
+    hasPreviousPage,
+    pageIndex,
     error,
     fetchNextPage,
+    goToNextPage,
+    goToPreviousPage,
     retry,
     sentinelRef,
   } = useKanbanInfiniteList<ProjectListItem>({
@@ -56,16 +62,18 @@ export default function KanbanProjectsList({
     refreshKey,
     queryKey: query,
     fetchPage,
+    mode: isDesktop ? "paged" : "infinite",
+    enabled: mounted,
   });
 
   return (
     <Card
       role="region"
       aria-label="Kanban projects"
-      aria-busy={isLoading || isFetchingNextPage || undefined}
+      aria-busy={!mounted || isLoading || isFetchingNextPage || undefined}
       className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-3 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6"
     >
-      <div className="mb-3 sm:mb-4">
+      <div className="mb-3 flex flex-col gap-3 sm:mb-4 sm:flex-row sm:items-center sm:justify-between">
         <label className="relative block w-full sm:max-w-xs">
           <span className="sr-only">Search projects</span>
           <Search
@@ -81,9 +89,36 @@ export default function KanbanProjectsList({
             className={SEARCH_INPUT_CLASS}
           />
         </label>
+        {isDesktop && (isLoading || items.length > 0) ? (
+          <div className="flex items-center gap-2">
+            <span className="mr-1 text-xs text-gray-500 dark:text-neutral-400">
+              Page {pageIndex + 1}
+            </span>
+            <button
+              type="button"
+              onClick={goToPreviousPage}
+              disabled={!mounted || isLoading || !hasPreviousPage}
+              aria-label="Previous page"
+              className={cn(ACTION_BUTTON_CLASS, "gap-1")}
+            >
+              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={goToNextPage}
+              disabled={!mounted || isLoading || !hasNextPage}
+              aria-label="Next page"
+              className={cn(ACTION_BUTTON_CLASS, "gap-1")}
+            >
+              Next
+              <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      {isLoading ? (
+      {!mounted || isLoading ? (
         <KanbanProjectListSkeleton />
       ) : error && items.length === 0 ? (
         <div
@@ -202,7 +237,9 @@ export default function KanbanProjectsList({
                 Try again
               </button>
             </div>
-          ) : hasNextPage ? (
+          ) : null}
+
+          {!isDesktop && !error && hasNextPage ? (
             <div
               ref={sentinelRef}
               className="flex justify-center pt-4"

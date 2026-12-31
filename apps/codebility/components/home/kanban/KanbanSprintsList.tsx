@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 
 import { getKanbanSprintsPage } from "@/actions/home/kanban/lists";
 import EmptyState from "@/components/global/feedback/EmptyState";
@@ -10,6 +10,7 @@ import KanbanListSkeleton from "@/components/home/kanban/KanbanListSkeleton";
 import KanbanSprintsTable from "@/components/home/kanban/KanbanSprintsTable";
 import pathsConfig from "@/constants/global/paths";
 import { useKanbanInfiniteList } from "@/hooks/home/kanban/use-kanban-infinite-list";
+import { useKanbanListLayout } from "@/hooks/home/kanban/use-kanban-list-layout";
 import type { SprintListItem } from "@/types/home/kanban/kanban";
 import { cn } from "@/utils/global/cn";
 import { formatShortDate } from "@/utils/global/date";
@@ -40,6 +41,7 @@ export default function KanbanSprintsList({
 }) {
   const [search, setSearch] = useState("");
   const query = search.trim();
+  const { mounted, isDesktop } = useKanbanListLayout();
   const fetchPage = useCallback(
     (offset: number) => getKanbanSprintsPage({ projectId, query, offset }),
     [projectId, query],
@@ -49,8 +51,12 @@ export default function KanbanSprintsList({
     isLoading,
     isFetchingNextPage,
     hasNextPage,
+    hasPreviousPage,
+    pageIndex,
     error,
     fetchNextPage,
+    goToNextPage,
+    goToPreviousPage,
     retry,
     sentinelRef,
   } = useKanbanInfiniteList<SprintListItem>({
@@ -58,16 +64,18 @@ export default function KanbanSprintsList({
     refreshKey,
     queryKey: query,
     fetchPage,
+    mode: isDesktop ? "paged" : "infinite",
+    enabled: mounted,
   });
 
   return (
     <Card
       role="region"
       aria-label="Project sprints"
-      aria-busy={isLoading || isFetchingNextPage || undefined}
+      aria-busy={!mounted || isLoading || isFetchingNextPage || undefined}
       className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6"
     >
-      <div className="mb-4">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <label className="relative block w-full sm:max-w-xs">
           <span className="sr-only">Search sprints</span>
           <Search
@@ -83,9 +91,36 @@ export default function KanbanSprintsList({
             className={SEARCH_INPUT_CLASS}
           />
         </label>
+        {isDesktop && (isLoading || items.length > 0) ? (
+          <div className="flex items-center gap-2">
+            <span className="mr-1 text-xs text-gray-500 dark:text-neutral-400">
+              Page {pageIndex + 1}
+            </span>
+            <button
+              type="button"
+              onClick={goToPreviousPage}
+              disabled={!mounted || isLoading || !hasPreviousPage}
+              aria-label="Previous page"
+              className={cn(ACTION_BUTTON_CLASS, "gap-1")}
+            >
+              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={goToNextPage}
+              disabled={!mounted || isLoading || !hasNextPage}
+              aria-label="Next page"
+              className={cn(ACTION_BUTTON_CLASS, "gap-1")}
+            >
+              Next
+              <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      {isLoading ? (
+      {!mounted || isLoading ? (
         <KanbanListSkeleton />
       ) : error && items.length === 0 ? (
         <div
@@ -193,7 +228,9 @@ export default function KanbanSprintsList({
                 Try again
               </button>
             </div>
-          ) : hasNextPage ? (
+          ) : null}
+
+          {!isDesktop && !error && hasNextPage ? (
             <div
               ref={sentinelRef}
               className="flex justify-center pt-4"

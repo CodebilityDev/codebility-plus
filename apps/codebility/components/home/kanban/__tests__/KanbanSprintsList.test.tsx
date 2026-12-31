@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { KanbanListPage, SprintListItem } from "@/types/home/kanban/kanban";
+import { KANBAN_LIST_PAGE_SIZE } from "@/constants/home/kanban/kanban";
 import { formatShortDate } from "@/utils/global/date";
 
 const { getKanbanProjectsPageMock, getKanbanSprintsPageMock } = vi.hoisted(() => ({
@@ -37,10 +38,31 @@ function result(
   return { items, nextOffset };
 }
 
+function stubViewport(isDesktop: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: isDesktop,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
 describe("KanbanSprintsList", () => {
   beforeEach(() => {
+    stubViewport(false);
     getKanbanSprintsPageMock.mockReset();
     getKanbanProjectsPageMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("loads the first page and renders mobile cards plus the desktop table", async () => {
@@ -113,7 +135,12 @@ describe("KanbanSprintsList", () => {
 
   it("loads more sprints when the Load more button is clicked", async () => {
     getKanbanSprintsPageMock
-      .mockResolvedValueOnce(result([sprint("one", { name: "Sprint One" })], 10))
+      .mockResolvedValueOnce(
+        result(
+          [sprint("one", { name: "Sprint One" })],
+          KANBAN_LIST_PAGE_SIZE,
+        ),
+      )
       .mockResolvedValueOnce(result([sprint("two", { name: "Sprint Two" })], null));
 
     render(
@@ -127,7 +154,7 @@ describe("KanbanSprintsList", () => {
       expect(getKanbanSprintsPageMock).toHaveBeenLastCalledWith({
         projectId: "project-1",
         query: "",
-        offset: 10,
+        offset: KANBAN_LIST_PAGE_SIZE,
       });
     });
     await screen.findAllByText("Sprint Two");
@@ -206,5 +233,59 @@ describe("KanbanSprintsList", () => {
     await screen.findAllByText("Sprint One");
     expect(getKanbanSprintsPageMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("paginates the desktop table with Previous and Next", async () => {
+    stubViewport(true);
+    getKanbanSprintsPageMock
+      .mockResolvedValueOnce(
+        result(
+          [sprint("one", { name: "Sprint One" })],
+          KANBAN_LIST_PAGE_SIZE,
+        ),
+      )
+      .mockResolvedValueOnce(
+        result([sprint("two", { name: "Sprint Two" })], null),
+      );
+
+    render(
+      <KanbanSprintsList projectId="project-1" refreshKey="sprints-desktop" />,
+    );
+
+    await screen.findAllByText("Sprint One");
+
+    const previous = await screen.findByRole("button", {
+      name: "Previous page",
+    });
+    const next = screen.getByRole("button", { name: "Next page" });
+
+    expect(previous).toBeDisabled();
+    expect(next).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Load more" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
+
+    fireEvent.click(next);
+
+    await waitFor(() => {
+      expect(getKanbanSprintsPageMock).toHaveBeenLastCalledWith({
+        projectId: "project-1",
+        query: "",
+        offset: KANBAN_LIST_PAGE_SIZE,
+      });
+    });
+    await screen.findAllByText("Sprint Two");
+    expect(screen.getByText("Page 2")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous page" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+
+    await screen.findAllByText("Sprint One");
+    expect(getKanbanSprintsPageMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Page 1")).toBeInTheDocument();
   });
 });

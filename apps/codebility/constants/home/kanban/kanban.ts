@@ -8,7 +8,7 @@ export const PROJECT_LIST_COLUMNS =
 
 export const SPRINT_LIST_COLUMNS = "id, name, start_at, end_at, board_id";
 
-export const KANBAN_LIST_PAGE_SIZE = 10;
+export const KANBAN_LIST_PAGE_SIZE = 8;
 
 export const TASK_COLUMNS =
   "id, title, priority, due_date, kanban_column_id, position, updated_at, version";
