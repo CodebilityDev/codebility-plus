@@ -205,7 +205,7 @@ describe("useKanbanInfiniteList", () => {
       .mockResolvedValue(page(["second-user"], null));
     const first = setup({
       scope: "isolated",
-      refreshKey: "user-a:v1",
+      refreshKey: "shared:v1",
       fetchPage: firstFetch,
     });
 
@@ -217,7 +217,7 @@ describe("useKanbanInfiniteList", () => {
 
     const second = setup({
       scope: "isolated",
-      refreshKey: "user-b:v1",
+      refreshKey: "shared:v1",
       fetchPage: secondFetch,
     });
 
