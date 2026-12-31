@@ -23,7 +23,7 @@ const EMPTY_VALUE = "\u2014";
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cb-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#020617]";
 const SEARCH_INPUT_CLASS = cn(
-  "h-10 rounded-lg border border-gray-200 bg-white pl-9 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-[#18181b] dark:text-white dark:placeholder:text-neutral-400 md:text-sm lg:text-sm",
+  "h-9 rounded-lg border border-gray-200 bg-white pl-9 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-[#18181b] dark:text-white dark:placeholder:text-neutral-400 sm:h-10 md:text-sm lg:text-sm",
   FOCUS_RING,
 );
 const ACTION_BUTTON_CLASS = cn(
@@ -63,9 +63,9 @@ export default function KanbanProjectsList({
       role="region"
       aria-label="Kanban projects"
       aria-busy={isLoading || isFetchingNextPage || undefined}
-      className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-4 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6"
+      className="overflow-hidden rounded-2xl border-gray-200/60 bg-white p-3 shadow-none dark:border-gray-800/60 dark:bg-[#0f0f12] sm:p-6"
     >
-      <div className="mb-4">
+      <div className="mb-3 sm:mb-4">
         <label className="relative block w-full sm:max-w-xs">
           <span className="sr-only">Search projects</span>
           <Search

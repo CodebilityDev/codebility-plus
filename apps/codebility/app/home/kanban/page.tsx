@@ -12,11 +12,14 @@ import { getCachedProjectStats } from "@/lib/home/kanban/kanban-cached";
 
 export default function KanbanProjectsPage() {
   return (
-    <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-6 p-4 lg:p-8">
+    <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-3 p-3 sm:gap-6 sm:p-4 lg:p-8">
       <div>
-        <H1 className="mb-1 text-2xl font-bold tracking-tight">Kanban</H1>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-          All projects you have access to. Open a project to manage its sprints.
+        <H1 className="mb-0.5 text-xl font-bold tracking-tight sm:mb-1 sm:text-2xl">Kanban</H1>
+        <p className="text-xs text-gray-600 dark:text-gray-400 sm:mt-1 sm:text-sm">
+          <span className="sm:hidden">All projects you have access to.</span>
+          <span className="hidden sm:inline">
+            All projects you have access to. Open a project to manage its sprints.
+          </span>
         </p>
       </div>
 
@@ -36,7 +39,7 @@ async function KanbanProjectsContent() {
   const listVersion = `${user?.id ?? "anonymous"}:${randomUUID()}`;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3 sm:gap-6">
       <KanbanStats stats={stats} />
 
       {stats.total === 0 ? (
